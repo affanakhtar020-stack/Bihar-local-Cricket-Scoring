@@ -45,7 +45,7 @@ CREATE TABLE IF NOT EXISTS matches (
   stage TEXT DEFAULT 'normal',       -- normal | league | semi | final
   config TEXT NOT NULL,              -- JSON
   events TEXT NOT NULL DEFAULT '[]', -- JSON event list (undo = aakhri event hatao)
-  status TEXT NOT NULL DEFAULT 'pending_approval', -- pending_approval|live|innings_break|complete|cancelled
+  status TEXT NOT NULL DEFAULT 'pending_approval', -- pending_approval|live|innings_break|complete|band (live band kiya gaya)
   approvals TEXT NOT NULL DEFAULT '{}', -- JSON playerId -> 1 approved
   winner TEXT,
   motm_player_id TEXT,

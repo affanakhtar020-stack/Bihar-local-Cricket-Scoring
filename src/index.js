@@ -220,6 +220,8 @@ function matchView(row) {
   const cfg = JSON.parse(row.config), events = JSON.parse(row.events), approvals = JSON.parse(row.approvals);
   let state = null;
   if (row.status !== 'pending_approval') { try { state = replay(cfg, events); } catch { state = null; } }
+  // Live band kiya gaya match: scorecard waisa hi rahega, lekin haalat 'band' dikhegi (scoring pad nahi khulega)
+  if (state && row.status === 'band') state.status = 'band';
   return { id: row.id, creatorId: row.creator_id, tournamentId: row.tournament_id, stage: row.stage,
     status: row.status, config: cfg, approvals, state, result: row.result, winner: row.winner,
     motmPlayerId: row.motm_player_id, updatedAt: row.updated_at };
@@ -393,7 +395,7 @@ export default {
           `${me.name} ne aapko "${c.teamA} vs ${c.teamB}" match mein add karna chaha hai.`);
         return json({ ok: true, matchId: id, message: 'Har khiladi ke email par approval OTP bheja gaya hai' });
       }
-      const mRoute = path.match(/^\/api\/matches\/([\w-]+)(\/(approve|start|ball|undo|second-innings|resend-otp))?$/);
+      const mRoute = path.match(/^\/api\/matches\/([\w-]+)(\/(approve|start|ball|undo|second-innings|resend-otp|band))?$/);
       if (mRoute) {
         const row = await env.DB.prepare('SELECT * FROM matches WHERE id=?').bind(mRoute[1]).first();
         if (!row) return err('Match nahi mila', 404);
@@ -411,8 +413,21 @@ export default {
           await createApprovalOtps(env, 'match_approval', row.id, [body.playerId], `Match "${cfg.teamA} vs ${cfg.teamB}" ke liye approval OTP dobara bheja gaya hai.`);
           return json({ ok: true });
         }
-        if (!me || me.id !== row.creator_id) return err('Scoring sirf match banane wala kar sakta hai', 403);
+        if (!me || me.id !== row.creator_id)
+          return err(action === 'band' ? 'Live sirf match banane wala band kar sakta hai' : 'Scoring sirf match banane wala kar sakta hai', 403);
+        // Live Band Karo — sirf match banane wala, sirf chalte hue match par
+        if (action === 'band') {
+          if (row.status === 'band') return err('Match pehle se band hai');
+          if (row.status === 'complete') return err('Match khatam ho chuka hai, band karne ki zaroorat nahi');
+          if (row.status !== 'live' && row.status !== 'innings_break') return err('Match abhi shuru nahi hua hai, live band nahi ho sakta');
+          await env.DB.prepare("UPDATE matches SET status='band',updated_at=? WHERE id=?").bind(now(), row.id).run();
+          const freshBand = await env.DB.prepare('SELECT * FROM matches WHERE id=?').bind(row.id).first();
+          return json({ ok: true, match: matchView(freshBand), message: 'Live band ho gaya hai' });
+        }
+        // Band match par dobara scoring bilkul nahi hogi
+        if (row.status === 'band') return err('Match band ho gaya hai, ab scoring nahi hogi');
         if (action === 'start') {
+          if (row.status !== 'pending_approval') return err('Match pehle se shuru ho chuka hai');
           const all = [...cfg.teamAPlayers, ...cfg.teamBPlayers];
           const pending = all.filter(pid => !approvals[pid]);
           if (pending.length) return err(`Abhi ${pending.length} khiladiyon ka OTP approval baaki hai`);
@@ -421,6 +436,8 @@ export default {
           await env.DB.prepare("UPDATE matches SET config=?,status='live',updated_at=? WHERE id=?").bind(JSON.stringify(cfg), now(), row.id).run();
           return json({ ok: true });
         }
+        if (row.status !== 'live' && row.status !== 'innings_break')
+          return err(row.status === 'complete' ? 'Match khatam ho chuka hai' : 'Match abhi shuru nahi hua hai');
         const events = JSON.parse(row.events);
         if (action === 'ball') events.push(body.event);
         else if (action === 'undo') events.pop();
