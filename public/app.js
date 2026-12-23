@@ -696,11 +696,24 @@ function useSavedTeam(side) {
   renderChosen(key);
   toast(team.name + ' ke khiladi aa gaye');
 }
-async function viewNewMatch(tournamentId = null) {
+async function viewNewMatch(tournamentId = null, fixtureId = null) {
   if (!me) { app.innerHTML = '<div class="card">Match karwane ke liye pehle <a href="#/login">login</a> karo. Account nahi hai to <a href="#/register">free account banao</a>.</div>'; return; }
   chosen.teamA = [{ id: me.id, name: me.name }]; chosen.teamB = [];
   matchLogos = { A: null, B: null };
   await loadMyTeams();
+  let fixture = null;
+  if (tournamentId && fixtureId) {
+    try {
+      const d = await api('/api/tournaments/' + tournamentId);
+      fixture = (d.fixtures || []).find(f => f.id === fixtureId);
+      if (fixture && fixture.teamA && fixture.teamB) {
+        await loadNames([...fixture.teamA.playerIds, ...fixture.teamB.playerIds]);
+        chosen.teamA = fixture.teamA.playerIds.map(pid => ({ id: pid, name: (playerInfo[pid] || {}).name || pid }));
+        chosen.teamB = fixture.teamB.playerIds.map(pid => ({ id: pid, name: (playerInfo[pid] || {}).name || pid }));
+        matchLogos = { A: fixture.teamA.logoId, B: fixture.teamB.logoId };
+      }
+    } catch { fixture = null; }
+  }
   app.innerHTML = `<div class="nm-wrap">
   <div class="nm-header"><span class="nm-ball" aria-hidden="true"></span>
     <div class="nm-headtext"><h2>${tournamentId ? 'Tournament Match' : 'Normal Match'} Banao</h2><p>Apne match ko aasani se create karein</p></div>
@@ -734,7 +747,14 @@ async function viewNewMatch(tournamentId = null) {
   ${nmPlayerPicker('teamB', 'Team B ke Khiladi')}
   <div class="nm-otpnote"><span class="nm-bulb" aria-hidden="true">💡</span><p>Match banate hi har khiladi ke email par OTP jayega. Woh approve karega tabhi add hoga — bina ijazat kisi ki profile kharab nahi hogi.</p></div>
   <button class="nm-submit" type="submit"><span aria-hidden="true">▶</span> Match Banao, OTP Bhejo <span aria-hidden="true">→</span></button></form></div>`;
-  renderChosen('teamA');
+  renderChosen('teamA'); renderChosen('teamB');
+  if (fixture && fixture.teamA && fixture.teamB) {
+    document.getElementById('teamAname').value = fixture.teamA.name;
+    document.getElementById('teamBname').value = fixture.teamB.name;
+    document.getElementById('logoAprev').innerHTML = teamLogo(fixture.teamA.logoId) + `<div class="muted">${esc(fixture.teamA.name)}</div>`;
+    document.getElementById('logoBprev').innerHTML = teamLogo(fixture.teamB.logoId) + `<div class="muted">${esc(fixture.teamB.name)}</div>`;
+    toast('Fixture ki dono team aa gayi — bas Match Banao dabao');
+  }
   document.getElementById('matchform').onsubmit = async e => {
     e.preventDefault();
     const fd = new FormData(e.target);
@@ -744,7 +764,7 @@ async function viewNewMatch(tournamentId = null) {
       teamALogo: matchLogos.A, teamBLogo: matchLogos.B,
       rules: { bye: !!fd.get('bye'), noBallRun: !!fd.get('noBallRun'), freeHit: !!fd.get('freeHit'), wideRun: !!fd.get('wideRun') } };
     try {
-      const d = await post('/api/matches', { config, tournamentId });
+      const d = await post('/api/matches', { config, tournamentId, fixtureId });
       toast(d.message); location.hash = '#/match/' + d.matchId; route();
     } catch (err) { toast(err.message); }
   };
@@ -1269,7 +1289,8 @@ async function viewTournament(id) {
   <div class="card"><h3>Points Table</h3><table>
     <tr><th>Team</th><th>P</th><th>W</th><th>L</th><th>T</th><th>Pts</th><th>NRR</th></tr>
     ${d.pointsTable.map(r => `<tr><td>${teamLogo(r.logoId, 'small')} ${esc(r.team)}</td><td>${r.played}</td><td>${r.won}</td><td>${r.lost}</td><td>${r.tied}</td><td><strong>${r.points}</strong></td><td>${r.nrr}</td></tr>`).join('') || '<tr><td colspan="7" class="muted">Team judne par table banegi</td></tr>'}</table>
-    <p class="muted">Upar wali 4 team Semi-Final khelegi, jeetne wale Final. Match banate waqt stage chuno.</p></div>
+    <p class="muted">Upar wali 4 team Semi-Final khelegi, jeetne wale Final.</p></div>
+  ${fixturesHtml(d, t)}
   <div class="card">${bestPlayersHtml(d.leaderboard || [])}
     <p class="muted" style="margin:8px 0 0">Orange Cap sabse zyada run wale ko, Purple Cap sabse zyada wicket wale ko — is tournament ke asal record se.</p></div>
   <div class="card"><h3>Teams</h3>
@@ -1315,6 +1336,36 @@ async function joinTeam(tid) {
     toast('Team jud gayi, khiladiyon ko OTP gaya hai'); viewTournament(tid);
   } catch (e) { toast(e.message); }
 }
+// Fixtures + Semi/Final bracket
+function fixturesHtml(d, t) {
+  const fx = d.fixtures || [];
+  const isCreator = me && me.id === t.creator_id;
+  const stageName = s => ({ league: 'League', semi: 'Semi-Final', final: '🏆 Final' })[s] || s;
+  const row = f => `<div class="switch"><span>${teamLogo(f.teamA?.logoId, 'small')} <strong>${esc(f.teamA?.name || '?')}</strong>
+      <span class="muted">vs</span> ${teamLogo(f.teamB?.logoId, 'small')} <strong>${esc(f.teamB?.name || '?')}</strong>
+      <span class="chip">${stageName(f.stage)}</span><br>
+      <span class="muted">${f.result ? esc(f.result) : f.matchStatus === 'live' ? 'Match live hai' : f.matchId ? 'Match bana hai, approval/shuruaat baaki' : 'Match baaki hai'}</span></span>
+    <span style="flex:0">${f.matchId
+      ? `<a class="btn ghost" href="#/match/${f.matchId}">${f.matchStatus === 'live' ? 'Live Dekho' : 'Match Kholo'}</a>`
+      : isCreator ? `<a class="btn" href="#/new-match?t=${t.id}&fx=${f.id}">Match Khelo</a>` : ''}</span></div>`;
+  const league = fx.filter(f => f.stage === 'league');
+  const bracket = fx.filter(f => f.stage !== 'league');
+  return `<div class="card"><h3>📅 Fixtures</h3>
+    ${league.length ? league.map(row).join('')
+      : '<p class="muted">Abhi fixtures nahi bane hain. Team pakki (approved) ho jayein to ek tap mein saare match ki list ban jayegi — har team har team se khelegi.</p>'}
+    ${isCreator && !league.length ? `<button class="btn" style="width:100%" onclick="makeFixtures('${t.id}')">Fixtures Banao (Apne Aap)</button>` : ''}
+    ${bracket.length ? `<h3 style="margin-top:14px">🏆 Semi-Final / Final</h3>${bracket.map(row).join('')}` : ''}
+    ${isCreator && league.length ? `<button class="btn ok" style="width:100%;margin-top:10px" onclick="makeBracket('${t.id}')">${bracket.some(f => f.stage === 'semi') && !bracket.some(f => f.stage === 'final') ? 'Final Banao (Semi Jeetne Walon Se)' : 'Semi-Final Banao (Top 4 Se)'}</button>` : ''}
+  </div>`;
+}
+async function makeFixtures(id) {
+  try { const d = await post(`/api/tournaments/${id}/fixtures`, {}); toast(d.message); viewTournament(id); }
+  catch (e) { toast(e.message); }
+}
+async function makeBracket(id) {
+  try { const d = await post(`/api/tournaments/${id}/bracket`, {}); toast(d.message); viewTournament(id); }
+  catch (e) { toast(e.message); }
+}
 async function finishTournament(id) {
   try { const d = await post(`/api/tournaments/${id}/finish`, {});
     toast(d.motsPlayerId ? 'Man of the Series tay ho gaya!' : 'Tournament khatam'); viewTournament(id); }
@@ -1339,7 +1390,7 @@ async function route() {
     if (parts[0] === 'players') return await viewPlayers();
     if (parts[0] === 'player') return await viewPlayer(parts[1]);
     if (parts[0] === 'profile') return me ? await viewPlayer(me.id) : authForm(false);
-    if (parts[0] === 'new-match') return await viewNewMatch(new URLSearchParams(query || '').get('t'));
+    if (parts[0] === 'new-match') { const q = new URLSearchParams(query || ''); return await viewNewMatch(q.get('t'), q.get('fx')); }
     if (parts[0] === 'match') return await viewMatch(parts[1]);
     if (parts[0] === 'my-teams') return await viewMyTeams();
     if (parts[0] === 'teams') return await viewAllTeams();
@@ -1371,4 +1422,4 @@ if ('serviceWorker' in navigator) {
 }
 (async () => { me = (await api('/api/me').catch(() => ({}))).user || null; route(); flushQueue(); })();
 
-// version: 20261224-5-profile-leaderboard
+// version: 20261224-6-fixtures
