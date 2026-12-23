@@ -12,8 +12,8 @@
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "bihar-local-cricket-scoring-db",
-      "database_id": "REPLACE_WITH_D1_DATABASE_ID"
+      "database_name": "bihar-local-cricket-scoring",
+      "database_id": "39ece479-12de-4e9a-9234-fdfc8195bbad"
     }
   ],
   "observability": { "enabled": true }
