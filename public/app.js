@@ -10,6 +10,36 @@ async function api(path, opts = {}) {
   return d;
 }
 const post = (path, body) => api(path, { method: 'POST', body: JSON.stringify(body) });
+// DP (profile photo) — na ho to naam ke pehle akshar wala gol design
+const avatar = (player, cls = '') => player && player.hasPhoto
+  ? `<img class="avatar ${cls}" src="/api/players/${player.id}/photo" alt="" onerror="this.outerHTML='<span class=\'avatar ${cls} initial\'>${esc((player.name || '?')[0].toUpperCase())}</span>'">`
+  : `<span class="avatar ${cls} initial">${esc(((player && player.name) || '?')[0].toUpperCase())}</span>`;
+const nameJersey = player => esc(player.name) + (player.jerseyNumber ? ` <span class="jersey">#${player.jerseyNumber}</span>` : '');
+// Photo ko browser mein chhota karo (512px, JPEG) taaki lagbhag 200KB ke andar rahe
+function compressPhoto(file) {
+  return new Promise((resolve, reject) => {
+    if (!file || !file.type.startsWith('image/')) return reject(new Error('DP sirf photo honi chahiye'));
+    const img = new Image();
+    img.onload = () => {
+      let size = 512, quality = 0.82, out = '';
+      for (let i = 0; i < 6; i++) {
+        const scale = Math.min(1, size / Math.max(img.width, img.height));
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(img.width * scale));
+        c.height = Math.max(1, Math.round(img.height * scale));
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        out = c.toDataURL('image/jpeg', quality);
+        if (out.length <= 270000) break;
+        size = Math.round(size * 0.75); quality = Math.max(0.5, quality - 0.1);
+      }
+      URL.revokeObjectURL(img.src);
+      if (out.length > 280000) reject(new Error('DP bahut badi hai, chhoti photo chuno'));
+      else resolve(out);
+    };
+    img.onerror = () => reject(new Error('Photo khul nahi rahi, dusri photo chuno'));
+    img.src = URL.createObjectURL(file);
+  });
+}
 function nav() {
   const links = [['#/','🏠','Home'],['#/live','🔴','Live'],['#/tournament','🏆','Tournament'],['#/players','👤','Khiladi'],
     me ? ['#/profile','⭐','Meri Profile'] : ['#/login','🔑','Login']];
@@ -79,17 +109,28 @@ function authForm(isRegister) {
   <div><label>Role</label><select name="role"><option>Batsman</option><option>Bowler</option><option>All-rounder</option><option>Wicket-keeper</option></select></div></div>
   <div class="row"><div><label>Bowling Hand</label><select name="bowlingHand"><option>Right</option><option>Left</option></select></div>
   <div><label>Bowling Style</label><select name="bowlingStyle"><option>None</option><option>Fast</option><option>Medium</option><option>Spin</option><option>Off-Spin</option><option>Leg-Spin</option></select></div></div>
-  <label>Batting Position</label><select name="battingPosition"><option>Opener</option><option>Middle Order</option><option>Finisher</option><option>Tail Ender</option></select>` : ''}
+  <label>Batting Position</label><select name="battingPosition"><option>Opener</option><option>Middle Order</option><option>Finisher</option><option>Tail Ender</option></select>
+  <label>Jersey Number (1-999, chaaho to)</label><input name="jerseyNumber" type="number" min="1" max="999" placeholder="Jaise: 18">
+  <label>DP — Profile Photo (chaaho to)</label><input id="dpfile" type="file" accept="image/*">
+  <div id="dppreview"></div>` : ''}
   <label>Email (Gmail)</label><input name="email" type="email" required>
   <label>Password</label><input name="password" type="password" required minlength="6">
   <button class="btn" style="width:100%">${isRegister ? 'Email par Code Bhejo' : 'Login'}</button></form>
   <div id="codebox"></div>
   <p class="muted">${isRegister ? 'Code aapke email par jayega. Code dalne par hi account khulega.' : 'Account nahi hai? <a href="#/register">Account banao</a>'}</p></div>`;
+  const dpInput = document.getElementById('dpfile');
+  if (dpInput) dpInput.onchange = async () => {
+    try { const data = await compressPhoto(dpInput.files[0]);
+      document.getElementById('dppreview').innerHTML = `<img class="avatar big" src="${data}" alt="">`; }
+    catch (err) { toast(err.message); }
+  };
   document.getElementById('authform').onsubmit = async e => {
     e.preventDefault();
     const fd = Object.fromEntries(new FormData(e.target));
     try {
       if (!isRegister) { me = (await post('/api/login', fd)).user; nav(); location.hash = '#/'; route(); return; }
+      const dpFile = document.getElementById('dpfile')?.files?.[0];
+      if (dpFile) fd.photo = await compressPhoto(dpFile);
       await post('/api/register', fd);
       document.getElementById('codebox').innerHTML = `<hr><label>Email par aaya 6-ank ka code dalo</label>
         <input id="otpcode" inputmode="numeric" maxlength="6" placeholder="123456">
@@ -111,7 +152,7 @@ async function viewPlayers() {
   const search = async () => {
     const { players } = await api('/api/players/search?q=' + encodeURIComponent(input.value));
     document.getElementById('results').innerHTML = players.map(p =>
-      `<div class="switch"><span><strong>${esc(p.name)}</strong> <span class="chip">${esc(p.id)}</span><br><span class="muted">${esc(p.style)} • ${esc(p.city)}</span></span>
+      `<div class="switch"><span class="playerline">${avatar(p)}<span><strong>${nameJersey(p)}</strong> <span class="chip">${esc(p.id)}</span><br><span class="muted">${esc(p.style)} • ${esc(p.city)}</span></span></span>
        <a class="btn ghost" href="#/player/${p.id}">Profile</a></div>`).join('') || '<p class="muted">Koi khiladi nahi mila. Jiski ID nahi bani, woh match mein add nahi hoga.</p>';
   };
   input.oninput = search; search();
@@ -122,11 +163,32 @@ async function viewPlayer(id) {
     ['Shatak', career.hundreds || 0], ['Ardhashatak', career.fifties || 0], ['Sabse Bada Score', career.best],
     ['Strike Rate', career.strikeRate], ['Average', career.average], ['Wicket', career.wickets],
     ['Man of the Match', career.motm], ['Man of the Series', career.mots]];
-  app.innerHTML = `<div class="card center"><div style="font-size:44px">👤</div>
-    <h2>${esc(player.name)}</h2><span class="chip">${esc(player.id)}</span>
+  const isMe = me && me.id === player.id;
+  app.innerHTML = `<div class="card center">${avatar(player, 'big')}
+    <h2>${nameJersey(player)}</h2><span class="chip">${esc(player.id)}</span>
     <p class="muted">${esc(player.style)} • ${esc(player.battingPosition)} • ${esc(player.city)}</p></div>
+    ${isMe ? `<div class="card"><h3>DP aur Jersey Number Badlo</h3>
+      <label>Jersey Number (1-999)</label><input id="editjersey" type="number" min="1" max="999" value="${player.jerseyNumber ?? ''}" placeholder="Jaise: 18">
+      <label>DP — Nayi Profile Photo</label><input id="editdp" type="file" accept="image/*">
+      <div class="row"><button class="btn" onclick="saveProfile()">Save Karo</button>
+      ${player.hasPhoto ? '<button class="btn ghost" onclick="removeDp()">DP Hatao</button>' : ''}</div></div>` : ''}
     <div class="card"><h3>Career Record</h3><div class="statgrid">
     ${stats.map(([k, v]) => `<div class="stat"><b>${v}</b><span>${k}</span></div>`).join('')}</div></div>`;
+}
+
+async function saveProfile() {
+  try {
+    const body = { jerseyNumber: document.getElementById('editjersey').value };
+    const f = document.getElementById('editdp').files[0];
+    if (f) body.photo = await compressPhoto(f);
+    me = (await post('/api/me/profile', body)).user;
+    playerInfo[me.id] = me; nav(); toast('DP / jersey save ho gaya'); viewPlayer(me.id);
+  } catch (e) { toast(e.message); }
+}
+async function removeDp() {
+  try { me = (await post('/api/me/profile', { photo: null })).user;
+    playerInfo[me.id] = me; toast('DP hata di gayi'); viewPlayer(me.id); }
+  catch (e) { toast(e.message); }
 }
 
 // ---------- Match banana ----------
@@ -140,7 +202,7 @@ async function searchPick(id) {
   const q = document.getElementById(id + '-search').value;
   const { players } = await api('/api/players/search?q=' + encodeURIComponent(q));
   document.getElementById(id + '-results').innerHTML = players.map(p =>
-    `<div class="switch"><span>${esc(p.name)} <span class="chip">${esc(p.id)}</span> <span class="muted">${esc(p.style)}</span></span>
+    `<div class="switch"><span class="playerline">${avatar(p)}<span>${nameJersey(p)} <span class="chip">${esc(p.id)}</span> <span class="muted">${esc(p.style)}</span></span></span>
      <button type="button" class="btn ghost" onclick="pickPlayer('${id}','${p.id}','${esc(p.name)}')">Add Karo</button></div>`).join('')
     || '<p class="muted">Nahi mila. Bina Player ID koi add nahi hoga — pehle uska account banwao.</p>';
 }
@@ -187,13 +249,15 @@ async function viewNewMatch(tournamentId = null) {
 }
 
 // ---------- Match screen (live + scoring) ----------
-let playerNames = {};
+let playerInfo = {};
 async function loadNames(ids) {
-  for (const id of ids) if (!playerNames[id]) {
-    try { playerNames[id] = (await api('/api/players/' + id)).player.name; } catch { playerNames[id] = id; }
+  for (const id of ids) if (!playerInfo[id]) {
+    try { playerInfo[id] = (await api('/api/players/' + id)).player; }
+    catch { playerInfo[id] = { id, name: id }; }
   }
 }
-const pname = id => esc(playerNames[id] || id);
+const pname = id => playerInfo[id] ? nameJersey(playerInfo[id]) : esc(id);
+const pavatar = (id, cls = 'small') => avatar(playerInfo[id] || { id, name: id }, cls);
 async function viewMatch(id) {
   const { match: m } = await api('/api/matches/' + id);
   await loadNames([...m.config.teamAPlayers, ...m.config.teamBPlayers]);
@@ -202,7 +266,7 @@ async function viewMatch(id) {
     const all = [...m.config.teamAPlayers, ...m.config.teamBPlayers];
     app.innerHTML = `<div class="card"><h2>${esc(m.config.teamA)} vs ${esc(m.config.teamB)}</h2>
     <p>Har khiladi ko apne email par aaya OTP dal kar approve karna hai. Sab approve karein tab match shuru hoga.</p>
-    ${all.map(pid => `<div class="switch"><span>${pname(pid)} <span class="chip">${esc(pid)}</span></span>
+    ${all.map(pid => `<div class="switch"><span class="playerline">${pavatar(pid)}<span>${pname(pid)} <span class="chip">${esc(pid)}</span></span></span>
       ${m.approvals[pid] ? '<span style="color:var(--ok);font-weight:800">✓ Approved</span>'
         : `<span class="row" style="flex:0"><input id="otp-${pid}" placeholder="OTP" maxlength="6" style="width:90px;margin:0">
            <button class="btn" onclick="approvePlayer('${m.id}','${pid}')">Approve</button></span>`}</div>`).join('')}
@@ -256,7 +320,7 @@ function renderMatch(m, isCreator) {
   const st = m.state, inn = st.innings[st.current];
   const teamName = inn.battingTeam === 'A' ? m.config.teamA : m.config.teamB;
   const batRow = pid => { const b = inn.batting[pid] || { runs: 0, balls: 0 };
-    return `<div class="${pid === inn.strikerId ? 'striker' : ''}">${pid === inn.strikerId ? '🏏 ' : ''}${pname(pid)}<br><strong>${b.runs}</strong> <span class="muted">(${b.balls})</span></div>`; };
+    return `<div class="${pid === inn.strikerId ? 'striker' : ''}">${pavatar(pid)} ${pid === inn.strikerId ? '🏏 ' : ''}${pname(pid)}<br><strong>${b.runs}</strong> <span class="muted">(${b.balls})</span></div>`; };
   const bw = inn.bowling[inn.bowlerId] || { balls: 0, maidens: 0, runs: 0, wickets: 0 };
   const needRun = st.current === 1 && st.target ? st.target - inn.runs : null;
   const ballsLeft = m.config.overs * 6 - inn.legalBalls;
@@ -277,7 +341,7 @@ function renderMatch(m, isCreator) {
       <strong>Man of the Match: ${pname(st.motm.playerId)}</strong><div class="muted">${esc(st.motm.reason)}</div></div>` : ''}
   </div>
   <div class="batsmen">${batRow(inn.strikerId)}${batRow(inn.nonStrikerId)}</div>
-  <div class="bowlerline"><span>⚾ ${pname(inn.bowlerId)}</span><strong>${overs(bw.balls)}-${bw.maidens}-${bw.runs}-${bw.wickets}</strong></div>
+  <div class="bowlerline"><span>${pavatar(inn.bowlerId)} ⚾ ${pname(inn.bowlerId)}</span><strong>${overs(bw.balls)}-${bw.maidens}-${bw.runs}-${bw.wickets}</strong></div>
   <div class="center">${(inn.overBalls.length ? inn.overBalls : inn.lastOverBalls).map(ballChip).join('') || '<span class="muted">Over shuru hone wala hai</span>'}</div>
   ${isCreator && st.status === 'live' ? scoringPad(m, inn) : ''}
   ${isCreator && st.status === 'innings_break' ? secondInningsForm(m) : ''}
@@ -368,9 +432,9 @@ function voiceScore(id) {
 function scorecardHtml(m) {
   return m.state.innings.map((inn, i) => `<div class="card"><h3>${i === 0 ? 'Pehli' : 'Dusri'} Innings — ${esc(inn.battingTeam === 'A' ? m.config.teamA : m.config.teamB)} ${inn.runs}/${inn.wickets} (${overs(inn.legalBalls)} over)</h3>
   <table><tr><th>Batsman</th><th>R</th><th>B</th><th>4s</th><th>6s</th><th>SR</th></tr>
-  ${Object.entries(inn.batting).map(([pid, b]) => `<tr><td>${pname(pid)}${b.out ? ' <span class="muted">out</span>' : ' *'}</td><td>${b.runs}</td><td>${b.balls}</td><td>${b.fours}</td><td>${b.sixes}</td><td>${b.balls ? (b.runs / b.balls * 100).toFixed(0) : 0}</td></tr>`).join('')}</table>
+  ${Object.entries(inn.batting).map(([pid, b]) => `<tr><td>${pavatar(pid)} ${pname(pid)}${b.out ? ' <span class="muted">out</span>' : ' *'}</td><td>${b.runs}</td><td>${b.balls}</td><td>${b.fours}</td><td>${b.sixes}</td><td>${b.balls ? (b.runs / b.balls * 100).toFixed(0) : 0}</td></tr>`).join('')}</table>
   <table style="margin-top:8px"><tr><th>Bowler</th><th>O</th><th>M</th><th>R</th><th>W</th></tr>
-  ${Object.entries(inn.bowling).map(([pid, bw]) => `<tr><td>${pname(pid)}</td><td>${overs(bw.balls)}</td><td>${bw.maidens}</td><td>${bw.runs}</td><td>${bw.wickets}</td></tr>`).join('')}</table>
+  ${Object.entries(inn.bowling).map(([pid, bw]) => `<tr><td>${pavatar(pid)} ${pname(pid)}</td><td>${overs(bw.balls)}</td><td>${bw.maidens}</td><td>${bw.runs}</td><td>${bw.wickets}</td></tr>`).join('')}</table>
   <p class="muted">Extras: Wide ${inn.extras.wide}, No Ball ${inn.extras.noball}, Bye ${inn.extras.bye}, Leg Bye ${inn.extras.legbye}</p></div>`).join('');
 }
 
@@ -409,7 +473,7 @@ async function viewTournament(id) {
     <p class="muted">Upar wali 4 team Semi-Final khelegi, jeetne wale Final. Match banate waqt stage chuno.</p></div>
   <div class="card"><h3>Teams</h3>
     ${d.teams.map(team => `<div class="switch"><span><strong>${esc(team.team_name)}</strong> <span class="chip">${esc(team.status)}</span><br>
-      <span class="muted">${JSON.parse(team.player_ids).map(pid => pname(pid)).join(', ')}</span></span></div>`).join('') || '<p class="muted">Abhi koi team nahi judi.</p>'}
+      <span class="muted">${JSON.parse(team.player_ids).map(pid => pavatar(pid) + ' ' + pname(pid)).join(' &nbsp; ')}</span></span></div>`).join('') || '<p class="muted">Abhi koi team nahi judi.</p>'}
     ${me ? `<hr><h3>Apni Team Jodo</h3><label>Team ka Naam</label><input id="teamname" placeholder="Jaise: Gaya Strikers">
       ${playerPicker('tourney', 'Team ke Khiladi')}
       <p class="muted">Har khiladi ke email par OTP jayega, approve karne par hi team pakki hogi.</p>

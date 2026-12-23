@@ -68,3 +68,12 @@ footer{text-align:center;color:var(--subtle);font-size:12px;padding:18px}
 .hstat.gold b{color:var(--warn)}
 .hstat span{display:block;color:var(--muted);font-size:12px;font-weight:600;margin-top:4px;overflow-wrap:break-word}
 @media(max-width:420px){.hstat b{font-size:26px}.hstat span{font-size:11px}}
+/* DP (profile photo) aur jersey number */
+.avatar{width:44px;height:44px;border-radius:50%;object-fit:cover;vertical-align:middle;border:2px solid var(--warn);background:var(--soft);flex:0 0 auto}
+.avatar.small{width:28px;height:28px;border-width:1px}
+.avatar.big{width:104px;height:104px;border-width:3px}
+.avatar.initial{display:inline-flex;align-items:center;justify-content:center;font-weight:900;color:var(--warn);background:linear-gradient(160deg,var(--soft),var(--elev));font-size:19px}
+.avatar.small.initial{font-size:13px}
+.avatar.big.initial{font-size:44px}
+.playerline{display:flex;align-items:center;gap:10px;min-width:0}
+.jersey{color:var(--warn);font-weight:900}

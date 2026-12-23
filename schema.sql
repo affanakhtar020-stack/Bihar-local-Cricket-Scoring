@@ -10,6 +10,8 @@ CREATE TABLE IF NOT EXISTS users (
   bowling_style TEXT DEFAULT 'None',
   role TEXT DEFAULT 'Batsman',
   batting_position TEXT DEFAULT 'Middle Order',
+  jersey_number INTEGER,             -- 1-999, khaali ho sakta hai
+  photo TEXT,                        -- DP, chhoti base64 image (lagbhag 200KB tak)
   created_at INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS pending_registrations (
