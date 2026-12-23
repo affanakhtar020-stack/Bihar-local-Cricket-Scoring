@@ -145,17 +145,48 @@ function authForm(isRegister) {
   };
 }
 
+// ---------- Public player search (naam ya Player ID se) ----------
+function playerResultCard(p) {
+  const c = p.careerSummary || {};
+  return `<a class="searchresult" href="#/player/${esc(p.id)}" onclick="closePlayerSearch()">${avatar(p)}
+    <span class="grow"><strong>${nameJersey(p)}</strong> <span class="chip">${esc(p.id)}</span><br>
+    <span class="muted">${esc(p.style)}${p.city ? ' • ' + esc(p.city) : ''}</span><br>
+    <span class="muted">Match ${c.matches || 0} • Run ${c.runs || 0} • Wicket ${c.wickets || 0} • Man of the Match ${c.motm || 0}</span></span>
+    <span class="go">›</span></a>`;
+}
+let searchSeq = 0;
+function wirePlayerSearch(input, box) {
+  let timer = null;
+  input.oninput = () => {
+    clearTimeout(timer);
+    const q = input.value.trim();
+    if (!q) { box.innerHTML = '<p class="muted">Player ka naam ya Player ID likho, profile yahin aa jayegi.</p>'; return; }
+    timer = setTimeout(async () => {
+      const seq = ++searchSeq;
+      try {
+        const { players } = await api('/api/players/search?q=' + encodeURIComponent(q));
+        if (seq !== searchSeq) return;
+        box.innerHTML = players.length ? players.map(playerResultCard).join('')
+          : '<p class="muted">Is naam/ID ka koi player nahi mila</p>';
+      } catch { if (seq === searchSeq) box.innerHTML = '<p class="muted">Search nahi ho paya, phir try karo.</p>'; }
+    }, 220);
+  };
+}
+function openPlayerSearch() {
+  const sheet = document.getElementById('searchsheet');
+  sheet.hidden = false;
+  const input = document.getElementById('globalsearch');
+  wirePlayerSearch(input, document.getElementById('globalsearchresults'));
+  setTimeout(() => input.focus(), 60);
+}
+function closePlayerSearch() { document.getElementById('searchsheet').hidden = true; }
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closePlayerSearch(); });
+
 async function viewPlayers() {
   app.innerHTML = `<div class="card"><h2>Khiladi Dhundho</h2>
-    <input id="q" placeholder="Naam ya Player ID likho (jaise BLCS-XXXX)"><div id="results"></div></div>`;
-  const input = document.getElementById('q');
-  const search = async () => {
-    const { players } = await api('/api/players/search?q=' + encodeURIComponent(input.value));
-    document.getElementById('results').innerHTML = players.map(p =>
-      `<div class="switch"><span class="playerline">${avatar(p)}<span><strong>${nameJersey(p)}</strong> <span class="chip">${esc(p.id)}</span><br><span class="muted">${esc(p.style)} • ${esc(p.city)}</span></span></span>
-       <a class="btn ghost" href="#/player/${p.id}">Profile</a></div>`).join('') || '<p class="muted">Koi khiladi nahi mila. Jiski ID nahi bani, woh match mein add nahi hoga.</p>';
-  };
-  input.oninput = search; search();
+    <input id="q" type="search" autocomplete="off" placeholder="Naam ya Player ID likho (jaise BLCS-XXXX)">
+    <div id="results"><p class="muted">Player ka naam ya Player ID likho, profile yahin aa jayegi.</p></div></div>`;
+  wirePlayerSearch(document.getElementById('q'), document.getElementById('results'));
 }
 async function viewPlayer(id) {
   const { player, career } = await api('/api/players/' + id);
@@ -166,7 +197,8 @@ async function viewPlayer(id) {
   const isMe = me && me.id === player.id;
   app.innerHTML = `<div class="card center">${avatar(player, 'big')}
     <h2>${nameJersey(player)}</h2><span class="chip">${esc(player.id)}</span>
-    <p class="muted">${esc(player.style)} • ${esc(player.battingPosition)} • ${esc(player.city)}</p></div>
+    <p class="muted">${esc(player.style)} • ${esc(player.battingPosition)}${player.city ? ' • ' + esc(player.city) : ''}</p>
+    <p class="muted">Batting: ${esc(player.battingHand)}-hand • Bowling: ${esc(player.bowlingHand)}-arm ${esc(player.bowlingStyle)} • Role: ${esc(player.role)}</p></div>
     ${isMe ? `<div class="card"><h3>DP aur Jersey Number Badlo</h3>
       <label>Jersey Number (1-999)</label><input id="editjersey" type="number" min="1" max="999" value="${player.jerseyNumber ?? ''}" placeholder="Jaise: 18">
       <label>DP — Nayi Profile Photo</label><input id="editdp" type="file" accept="image/*">
@@ -501,6 +533,9 @@ async function route() {
   const [pathPart, query] = hash.slice(2).split('?');
   const parts = pathPart.split('/').filter(Boolean);
   nav();
+  closePlayerSearch();
+  // Scoring screen par search icon pad ko na dhake, isliye wahan chhupao
+  document.getElementById('searchfab').style.display = parts[0] === 'match' ? 'none' : 'flex';
   try {
     if (!parts.length) return viewHome();
     if (parts[0] === 'live') return viewLive();

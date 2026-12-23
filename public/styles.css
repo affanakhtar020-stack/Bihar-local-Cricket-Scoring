@@ -77,3 +77,28 @@ footer{text-align:center;color:var(--subtle);font-size:12px;padding:18px}
 .avatar.big.initial{font-size:44px}
 .playerline{display:flex;align-items:center;gap:10px;min-width:0}
 .jersey{color:var(--warn);font-weight:900}
+/* Chhota professional player-search icon (neeche dayein, bottom nav ke upar) */
+#searchfab{position:fixed;right:16px;bottom:92px;z-index:30;width:48px;height:48px;border-radius:50%;
+  display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--warn);
+  background:rgba(16,29,53,.92);border:1px solid rgba(245,201,40,.55);
+  box-shadow:0 8px 24px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.08);backdrop-filter:blur(8px)}
+#searchfab:active{transform:scale(.94)}
+#searchsheet{position:fixed;inset:0;z-index:60}
+#searchsheet[hidden]{display:none}
+.searchbackdrop{position:absolute;inset:0;background:rgba(2,6,16,.72);backdrop-filter:blur(3px)}
+.searchpanel{position:absolute;left:50%;transform:translateX(-50%);bottom:0;width:min(560px,100%);
+  max-height:82dvh;overflow:auto;background:var(--surface);border:1px solid var(--border);
+  border-bottom:0;border-radius:20px 20px 0 0;padding:16px 16px calc(18px + env(safe-area-inset-bottom));
+  box-shadow:0 -18px 50px rgba(0,0,0,.55);animation:searchup .22s ease-out}
+@keyframes searchup{from{transform:translate(-50%,24px);opacity:.4}}
+.searchhead{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.searchhead strong{font-size:17px}
+.searchclose{width:36px;height:36px;border-radius:50%;border:1px solid var(--border);
+  background:var(--elev);color:var(--muted);font-size:15px;cursor:pointer}
+.searchpanel input{margin:0 0 8px;font-size:16px}
+.searchresult{display:flex;align-items:center;gap:12px;padding:12px 4px;border-bottom:1px solid var(--border);
+  color:var(--text);min-width:0}
+.searchresult:last-child{border-bottom:0}
+.searchresult .grow{flex:1;min-width:0;overflow-wrap:break-word}
+.searchresult .muted{font-size:13px}
+.searchresult .go{color:var(--warn);font-weight:800;flex:0 0 auto}

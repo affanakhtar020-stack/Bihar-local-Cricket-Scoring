@@ -208,11 +208,23 @@ export default {
         return new Response(bytes, { headers: { 'content-type': m[1], 'cache-control': 'public, max-age=300' } });
       }
 
-      // ---------- Players ----------
-      if (path === '/api/players/search') {
-        const q = `%${url.searchParams.get('q') || ''}%`;
-        const rows = await env.DB.prepare('SELECT id,name,city,batting_hand,bowling_hand,bowling_style,role,batting_position,jersey_number,(photo IS NOT NULL) AS has_photo FROM users WHERE name LIKE ? OR id LIKE ? LIMIT 20').bind(q, q).all();
-        return json({ players: rows.results.map(publicUser) });
+      // ---------- Players (public search — sirf public jaankari, email/mobile kabhi nahi) ----------
+      if (path === '/api/players/search' && req.method === 'GET') {
+        const raw = (url.searchParams.get('q') || '').trim().slice(0, 60);
+        if (!raw) return json({ players: [] });
+        const like = `%${raw.replace(/[\\%_]/g, c => '\\' + c)}%`;
+        const rows = await env.DB.prepare(`SELECT u.id,u.name,u.city,u.batting_hand,u.bowling_hand,u.bowling_style,u.role,u.batting_position,
+            u.jersey_number,(u.photo IS NOT NULL) AS has_photo,
+            COUNT(s.match_id) AS c_matches, COALESCE(SUM(s.runs),0) AS c_runs, COALESCE(SUM(s.wickets),0) AS c_wickets,
+            (SELECT COUNT(*) FROM matches m WHERE m.motm_player_id=u.id) AS c_motm,
+            (SELECT COUNT(*) FROM tournaments t WHERE t.mots_player_id=u.id) AS c_mots
+          FROM users u LEFT JOIN player_match_stats s ON s.player_id=u.id
+          WHERE u.name LIKE ? ESCAPE '\\' OR u.id LIKE ? ESCAPE '\\'
+          GROUP BY u.id
+          ORDER BY (u.id = ? COLLATE NOCASE) DESC, (u.name LIKE ? ESCAPE '\\') DESC, u.name COLLATE NOCASE
+          LIMIT 20`).bind(like, like, raw, `${raw.replace(/[\\%_]/g, c => '\\' + c)}%`).all();
+        return json({ players: rows.results.map(u => ({ ...publicUser(u),
+          careerSummary: { matches: u.c_matches, runs: u.c_runs, wickets: u.c_wickets, motm: u.c_motm, mots: u.c_mots } })) });
       }
       const playerMatch = path.match(/^\/api\/players\/([\w-]+)$/);
       if (playerMatch) {
