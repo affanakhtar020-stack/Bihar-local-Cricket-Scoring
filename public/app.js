@@ -524,12 +524,26 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') closePlayerS
 async function viewPlayers() {
   app.innerHTML = `<div class="card"><h2>Khiladi Dhundho</h2>
     <input id="q" type="search" autocomplete="off" placeholder="Naam ya Player ID likho (jaise BLCS-XXXX)">
-    <div id="results"><p class="muted">Player ka naam ya Player ID likho, profile yahin aa jayegi.</p></div></div>`;
+    <div id="results"><p class="muted">Player ka naam ya Player ID likho, profile yahin aa jayegi.</p></div></div>
+    <div id="leaderboard"></div>`;
   wirePlayerSearch(document.getElementById('q'), document.getElementById('results'));
+  try {
+    const { topRuns, topWickets } = await api('/api/leaderboard');
+    const row = (p, i, val, label) => `<div class="rankrow"><span class="ranknum">${i + 1}</span>${avatar(p, 'small')}
+      <span class="grow"><a href="#/player/${p.id}">${nameJersey(p)}</a><br>
+      <span class="muted">${p.career.matches} match • ${p.career.runs} run • ${p.career.wickets} wicket</span></span>
+      <strong style="color:var(--yellow)">${val} ${label}</strong></div>`;
+    const box = document.getElementById('leaderboard');
+    if (box) box.innerHTML =
+      `<div class="card"><h3>🧢 Orange Cap Race — Sabse Zyada Run</h3>
+       ${topRuns.length ? topRuns.map((p, i) => row(p, i, p.career.runs, 'run')).join('') : '<p class="muted">Abhi koi match nahi hua — pehla match hote hi yahan naam aayega.</p>'}</div>
+       <div class="card"><h3>🧢 Purple Cap Race — Sabse Zyada Wicket</h3>
+       ${topWickets.length ? topWickets.map((p, i) => row(p, i, p.career.wickets, 'wicket')).join('') : '<p class="muted">Abhi kisi ne wicket nahi liya hai.</p>'}</div>`;
+  } catch { /* leaderboard na aaye to kuch mat dikhao */ }
 }
 const pfCam = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3.5 7.2 6H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-3.2L15 3.5H9zm3 4a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9zm0 2a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z"/></svg>';
 async function viewPlayer(id) {
-  const { player, career } = await api('/api/players/' + id);
+  const { player, career, recentMatches } = await api('/api/players/' + id);
   const statColors = ['#FFCC25', '#4DA3FF', '#20C987', '#FF8A1E', '#FF5364', '#B78CFF'];
   const stats = [['Match', career.matches], ['Run', career.runs], ['Chauke (4s)', career.fours], ['Chhakke (6s)', career.sixes],
     ['Shatak', career.hundreds || 0], ['Ardhashatak', career.fifties || 0], ['Sabse Bada Score', career.best],
@@ -561,7 +575,15 @@ async function viewPlayer(id) {
     <div class="pf-career"><div class="pf-careerhead"><h3>Career Record</h3><span>asal number</span></div>
     <div class="pf-stats">
     ${stats.map(([k, v], i) => `<div class="pf-stat"><b style="color:${statColors[i % statColors.length]}">${v}</b><span>${k}</span></div>`).join('')}</div></div>
-    ${isMe ? `<div class="pf-actions"><a class="btn orange" href="#/my-teams">Meri Team</a></div>` : ''}
+    ${isMe ? `<div class="pf-actions"><a class="btn orange" href="#/my-teams">Meri Team</a>
+      <button type="button" class="btn ghost" onclick="toggleEditProfile()">✏️ Profile Sudharo</button></div>
+      <div id="editprofilebox" hidden>${editProfileForm(player)}</div>` : ''}
+    ${(recentMatches || []).length ? `<div class="card"><h3>Purane Match</h3>
+      ${recentMatches.map(m => `<a class="searchresult" href="#/match/${m.matchId}">
+        <span class="grow"><strong>${esc(m.teamA)} vs ${esc(m.teamB)}</strong><br>
+        <span class="muted">${esc(m.result || '')}</span><br>
+        <span class="muted">Mere: ${m.runs} run (${m.balls} ball, ${m.fours}x4, ${m.sixes}x6)${m.out ? '' : ' not out'} • ${m.wickets} wicket</span></span>
+        <span class="go">›</span></a>`).join('')}</div>` : ''}
     </div>`;
   const editDp = document.getElementById('editdp');
   if (editDp) editDp.onchange = async () => {
@@ -579,6 +601,36 @@ async function viewPlayer(id) {
 function changeDp() {
   const editDp = document.getElementById('editdp');
   if (editDp) editDp.click();
+}
+// Profile sudharo — naam, gaon, role, left/right hand (jersey number pakka wala niyam barkarar)
+function editProfileForm(p) {
+  const sel = (name, options, current) => `<select name="${name}">${options.map(o =>
+    `<option${o === current ? ' selected' : ''}>${o}</option>`).join('')}</select>`;
+  return `<form id="editprofileform" class="card" style="margin-top:10px">
+    <h3>Profile Sudharo</h3>
+    <label>Poora Naam</label><input name="name" required value="${esc(p.name)}">
+    <label>Gaon / Sheher</label><input name="city" value="${esc(p.city || '')}" placeholder="Jaise: Gaya">
+    <div class="row"><div><label>Batting Hand</label>${sel('battingHand', ['Right', 'Left'], p.battingHand)}</div>
+    <div><label>Role</label>${sel('role', ['Batsman', 'Bowler', 'All-rounder', 'Wicket-keeper'], p.role)}</div></div>
+    <div class="row"><div><label>Bowling Hand</label>${sel('bowlingHand', ['Right', 'Left'], p.bowlingHand)}</div>
+    <div><label>Bowling Style</label>${sel('bowlingStyle', ['None', 'Fast', 'Medium', 'Spin', 'Off-Spin', 'Leg-Spin'], p.bowlingStyle)}</div></div>
+    <label>Batting Position</label>${sel('battingPosition', ['Opener', 'Middle Order', 'Finisher', 'Tail Ender'], p.battingPosition)}
+    <p class="muted">Jersey number ${p.jerseyNumber ? '#' + p.jerseyNumber + ' pakka hai, badla nahi jayega.' : 'abhi set nahi hai — upar se ek baar choose kar sakte ho.'}</p>
+    <button class="btn" style="width:100%">Save Karo</button></form>`;
+}
+function toggleEditProfile() {
+  const box = document.getElementById('editprofilebox');
+  box.hidden = !box.hidden;
+  if (!box.hidden) {
+    box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    document.getElementById('editprofileform').onsubmit = async e => {
+      e.preventDefault();
+      try {
+        me = (await post('/api/me/profile', Object.fromEntries(new FormData(e.target)))).user;
+        playerInfo[me.id] = me; nav(); toast('Profile sudhar gayi'); viewPlayer(me.id);
+      } catch (err) { toast(err.message); }
+    };
+  }
 }
 async function setJersey() {
   const value = document.getElementById('editjersey').value;
@@ -1319,4 +1371,4 @@ if ('serviceWorker' in navigator) {
 }
 (async () => { me = (await api('/api/me').catch(() => ({}))).user || null; route(); flushQueue(); })();
 
-// version: 20261224-4-commentary
+// version: 20261224-5-profile-leaderboard

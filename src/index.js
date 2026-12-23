@@ -343,7 +343,8 @@ export default {
         return json({ players: row.players, matches: row.matches, tournaments: row.tournaments, teams: row.teams });
       }
 
-      // ---------- Apni DP badlo / jersey number pehli baar pakka karo (sirf apna, session se) ----------
+      // ---------- Apni profile sudharo (sirf apni, session se) ----------
+      // Naam, gaon, role, left/right hand badal sakte hain.
       // Affu ka niyam: jersey number ek baar choose kar liya to wahi rahega, baad mein badalna band.
       if (path === '/api/me/profile' && req.method === 'POST') {
         if (!me) return err('Pehle login karo', 401);
@@ -356,11 +357,21 @@ export default {
             return err('Jersey number 1 se 999 ke beech chuno, ek baar choose karne par wahi pakka rahega');
           jersey = wanted;
         }
+        const pick = (val, allowed, current) => allowed.includes(val) ? val : current;
+        const name = 'name' in body ? String(body.name || '').trim().slice(0, 60) : me.name;
+        if (name.length < 2) return err('Naam likho (kam se kam 2 akshar)');
+        const city = 'city' in body ? String(body.city || '').trim().slice(0, 60) : me.city;
+        const battingHand = pick(body.battingHand, ['Right', 'Left'], me.batting_hand);
+        const bowlingHand = pick(body.bowlingHand, ['Right', 'Left'], me.bowling_hand);
+        const bowlingStyle = pick(body.bowlingStyle, ['None', 'Fast', 'Medium', 'Spin', 'Off-Spin', 'Leg-Spin'], me.bowling_style);
+        const role = pick(body.role, ['Batsman', 'Bowler', 'All-rounder', 'Wicket-keeper'], me.role);
+        const battingPosition = pick(body.battingPosition, ['Opener', 'Middle Order', 'Finisher', 'Tail Ender'], me.batting_position);
         if ('photo' in body) {
-          await env.DB.prepare('UPDATE users SET jersey_number=?, photo=? WHERE id=?')
-            .bind(jersey, cleanPhoto(body.photo), me.id).run();
+          await env.DB.prepare(`UPDATE users SET name=?,city=?,batting_hand=?,bowling_hand=?,bowling_style=?,role=?,batting_position=?,jersey_number=?,photo=? WHERE id=?`)
+            .bind(name, city, battingHand, bowlingHand, bowlingStyle, role, battingPosition, jersey, cleanPhoto(body.photo), me.id).run();
         } else {
-          await env.DB.prepare('UPDATE users SET jersey_number=? WHERE id=?').bind(jersey, me.id).run();
+          await env.DB.prepare(`UPDATE users SET name=?,city=?,batting_hand=?,bowling_hand=?,bowling_style=?,role=?,batting_position=?,jersey_number=? WHERE id=?`)
+            .bind(name, city, battingHand, bowlingHand, bowlingStyle, role, battingPosition, jersey, me.id).run();
         }
         const user = await env.DB.prepare('SELECT id,name,email,city,batting_hand,bowling_hand,bowling_style,role,batting_position,jersey_number,(photo IS NOT NULL) AS has_photo FROM users WHERE id=?').bind(me.id).first();
         return json({ ok: true, user: { ...publicUser(user), email: user.email } });
@@ -426,11 +437,37 @@ export default {
         return json({ players: rows.results.map(u => ({ ...publicUser(u),
           careerSummary: { matches: u.c_matches, runs: u.c_runs, wickets: u.c_wickets, motm: u.c_motm, mots: u.c_mots } })) });
       }
+      // Poori website ka leaderboard — sabse zyada run / wicket (asal record se)
+      if (path === '/api/leaderboard' && req.method === 'GET') {
+        const rows = await env.DB.prepare(`SELECT u.id,u.name,u.city,u.batting_hand,u.bowling_hand,u.bowling_style,u.role,u.batting_position,
+            u.jersey_number,(u.photo IS NOT NULL) AS has_photo,
+            COUNT(s.match_id) AS c_matches, COALESCE(SUM(s.runs),0) AS c_runs, COALESCE(SUM(s.wickets),0) AS c_wickets,
+            (SELECT COUNT(*) FROM matches m WHERE m.motm_player_id=u.id) AS c_motm
+          FROM users u JOIN player_match_stats s ON s.player_id=u.id
+          GROUP BY u.id`).all();
+        const all = rows.results.map(u => ({ ...publicUser(u),
+          career: { matches: u.c_matches, runs: u.c_runs, wickets: u.c_wickets, motm: u.c_motm } }));
+        return json({
+          topRuns: [...all].filter(p => p.career.runs > 0).sort((a, b) => b.career.runs - a.career.runs).slice(0, 10),
+          topWickets: [...all].filter(p => p.career.wickets > 0).sort((a, b) => b.career.wickets - a.career.wickets).slice(0, 10),
+        });
+      }
       const playerMatch = path.match(/^\/api\/players\/([\w-]+)$/);
       if (playerMatch) {
         const u = await env.DB.prepare('SELECT id,name,city,batting_hand,bowling_hand,bowling_style,role,batting_position,jersey_number,(photo IS NOT NULL) AS has_photo FROM users WHERE id=?').bind(playerMatch[1]).first();
         if (!u) return err('Player nahi mila', 404);
-        return json({ player: publicUser(u), career: await career(env, u.id) });
+        // Purane match ki list — aakhri 10, apne run/wicket ke saath
+        const past = await env.DB.prepare(`SELECT m.id,m.config,m.result,m.status,m.created_at,
+            s.runs,s.balls,s.fours,s.sixes,s.out,s.wickets
+          FROM player_match_stats s JOIN matches m ON m.id=s.match_id
+          WHERE s.player_id=? ORDER BY m.created_at DESC LIMIT 10`).bind(u.id).all();
+        const recentMatches = past.results.map(r => {
+          let cfg = {}; try { cfg = JSON.parse(r.config); } catch {}
+          return { matchId: r.id, teamA: cfg.teamA || '', teamB: cfg.teamB || '',
+            result: r.result || '', status: r.status, createdAt: r.created_at,
+            runs: r.runs, balls: r.balls, fours: r.fours, sixes: r.sixes, out: !!r.out, wickets: r.wickets };
+        });
+        return json({ player: publicUser(u), career: await career(env, u.id), recentMatches });
       }
 
       // ---------- Matches ----------
