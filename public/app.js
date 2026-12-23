@@ -554,7 +554,7 @@ function renderMatch(m, isCreator) {
   <div class="center">${(inn.overBalls.length ? inn.overBalls : inn.lastOverBalls).map(ballChip).join('') || '<span class="muted">Over shuru hone wala hai</span>'}</div>
   ${isCreator && st.status === 'live' ? scoringPad(m, inn) : ''}
   ${isCreator && st.status === 'innings_break' ? secondInningsForm(m) : ''}
-  ${isCreator && (m.status === 'live' || m.status === 'innings_break') ? `<button class="btn danger" style="width:100%;color:#fff;margin:10px 0" onclick="bandMatch('${m.id}')">⛔ Live Band Karo</button>` : ''}
+  ${isCreator && m.status !== 'band' && m.status !== 'complete' && (m.status === 'live' || m.status === 'innings_break' || st.status === 'live' || st.status === 'innings_break') ? `<button id="livebandbtn" class="btn danger" style="display:block;width:100%;color:#fff;margin:12px 0;padding:16px 18px;font-size:17px;border:2px solid #FFCC25;border-radius:14px" onclick="bandMatch('${m.id}')">⛔ Live Band Karo</button>` : ''}
   ${scorecardHtml(m)}
   </div>`;
 }
