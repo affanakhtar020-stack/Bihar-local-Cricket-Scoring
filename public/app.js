@@ -762,7 +762,8 @@ function renderMatch(m, isCreator) {
 function scoringPad(m, inn) {
   if (inn.needBatsman) {
     const team = inn.battingTeam === 'A' ? m.config.teamAPlayers : m.config.teamBPlayers;
-    const avail = team.filter(pid => !inn.batting[pid] || (!inn.batting[pid].out && pid !== inn.nonStrikerId));
+    const creaseAlive = [inn.strikerId, inn.nonStrikerId].filter(pid => inn.batting[pid] && !inn.batting[pid].out);
+    const avail = team.filter(pid => !creaseAlive.includes(pid) && !(inn.batting[pid] && inn.batting[pid].out));
     return `<div class="card"><h3>Wicket gira! Naya batsman chuno</h3>
       ${avail.map(pid => `<button class="btn ghost" style="margin:4px" onclick="sendBall('${m.id}',{type:'new_batsman',playerId:'${pid}'})">${pname(pid)}</button>`).join('')}</div>`;
   }
@@ -781,17 +782,66 @@ function scoringPad(m, inn) {
     <button onclick="sendBall('${m.id}',{type:'run',runs:4})">4<small>FOUR</small></button>
     <button onclick="sendBall('${m.id}',{type:'run',runs:6})">6<small>SIX</small></button>
     <button class="out" onclick="wicketMenu('${m.id}')">OUT</button>
-    <button class="extra" onclick="sendBall('${m.id}',{type:'wide',runs:0})">Wide</button>
-    <button class="extra" onclick="sendBall('${m.id}',{type:'noball',runs:0})">No Ball</button>
-    ${r.bye ? `<button class="extra" onclick="sendBall('${m.id}',{type:'bye',runs:1})">Bye 1</button>` : '<button class="extra" disabled>Bye nahi hai</button>'}
-    <button class="extra" onclick="sendBall('${m.id}',{type:'legbye',runs:1})">Leg Bye 1</button>
+    <button class="extra" onclick="extraMenu('${m.id}','wide')">Wide</button>
+    <button class="extra" onclick="extraMenu('${m.id}','noball')">No Ball</button>
+    ${r.bye ? `<button class="extra" onclick="extraMenu('${m.id}','bye')">Bye</button>` : '<button class="extra" disabled>Bye nahi hai</button>'}
+    <button class="extra" onclick="extraMenu('${m.id}','legbye')">Leg Bye</button>
     <button class="mic" style="grid-column:span 4" onclick="voiceScore('${m.id}')">🎤 Bol Ke Score Karo — "chauka", "chhakka", "wicket", "wide"</button>
   </div><div id="wicketbox"></div>`;
 }
-function wicketMenu(id) {
+// Wide/No Ball/Bye/Leg Bye ke run wala menu
+function extraMenu(id, type) {
+  const box = document.getElementById('wicketbox');
+  const btn = (label, runs) => `<button class="btn ghost" style="margin:4px" onclick="sendBall('${id}',{type:'${type}',runs:${runs}})">${label}</button>`;
+  if (type === 'wide') box.innerHTML = `<div class="card"><h3>Wide — bhaag kar run bhi bane?</h3>
+    ${btn('Sirf Wide', 0)}${btn('Wide + 1 bhaag kar', 1)}${btn('Wide + 2', 2)}${btn('Wide + 3', 3)}</div>`;
+  else if (type === 'noball') box.innerHTML = `<div class="card"><h3>No Ball — bat se kitne run bane?</h3>
+    ${btn('No Ball, 0 run', 0)}${btn('+ 1 run', 1)}${btn('+ 2 run', 2)}${btn('+ 3 run', 3)}${btn('+ 4 FOUR', 4)}${btn('+ 6 SIX', 6)}</div>`;
+  else box.innerHTML = `<div class="card"><h3>${type === 'bye' ? 'Bye' : 'Leg Bye'} — kitne run?</h3>
+    ${btn('1 run', 1)}${btn('2 run', 2)}${btn('3 run', 3)}${btn('4 run', 4)}</div>`;
+  box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+let wicketState = {};
+async function wicketMenu(id) {
+  const { match: m } = await api('/api/matches/' + id);
+  const inn = m.state.innings[m.state.current];
+  wicketState = { id, inn, cfg: m.config };
+  const kinds = [['bowled', 'Bowled'], ['caught', 'Caught'], ['lbw', 'LBW'],
+    ['runout', 'Run Out'], ['stumped', 'Stumped'], ['hitwicket', 'Hit Wicket']];
   document.getElementById('wicketbox').innerHTML = `<div class="card"><h3>Out kaise hua?</h3>
-  ${['bowled','caught','lbw','runout','stumped','hitwicket'].map(k =>
-    `<button class="btn danger" style="margin:4px" onclick="sendBall('${id}',{type:'wicket',kind:'${k}'})">${k}</button>`).join('')}</div>`;
+  ${kinds.map(([k, label]) => `<button class="btn danger" style="margin:4px" onclick="wicketKind('${k}')">${label}</button>`).join('')}</div>`;
+  document.getElementById('wicketbox').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+function wicketKind(kind) {
+  const { id, inn, cfg } = wicketState;
+  if (kind === 'bowled' || kind === 'lbw' || kind === 'hitwicket')
+    return sendBall(id, { type: 'wicket', kind });
+  const bowlTeam = inn.bowlingTeam === 'A' ? cfg.teamAPlayers : cfg.teamBPlayers;
+  const fielderBtns = bowlTeam.map(pid =>
+    `<button class="btn ghost" style="margin:4px" onclick="wicketFielder('${kind}','${pid}')">${pavatar(pid)} ${pname(pid)}</button>`).join('');
+  if (kind === 'caught') document.getElementById('wicketbox').innerHTML =
+    `<div class="card"><h3>Catch kisne liya?</h3>${fielderBtns}</div>`;
+  else if (kind === 'stumped') document.getElementById('wicketbox').innerHTML =
+    `<div class="card"><h3>Stump kisne kiya (wicket-keeper)?</h3>${fielderBtns}</div>`;
+  else document.getElementById('wicketbox').innerHTML =
+    `<div class="card"><h3>Run Out — kaun out hua?</h3>
+     <button class="btn danger" style="margin:4px" onclick="runoutWho('${inn.strikerId}')">Striker: ${pname(inn.strikerId)}</button>
+     <button class="btn danger" style="margin:4px" onclick="runoutWho('${inn.nonStrikerId}')">Non-Striker: ${pname(inn.nonStrikerId)}</button></div>`;
+}
+function wicketFielder(kind, fielderId) {
+  sendBall(wicketState.id, { type: 'wicket', kind, fielderId });
+}
+function runoutWho(outPlayerId) {
+  wicketState.outPlayerId = outPlayerId;
+  document.getElementById('wicketbox').innerHTML = `<div class="card"><h3>Run Out se pehle kitne run bane?</h3>
+    ${[0, 1, 2, 3].map(n => `<button class="btn ghost" style="margin:4px" onclick="runoutRuns(${n})">${n} run</button>`).join('')}</div>`;
+}
+function runoutRuns(runs) {
+  const { id, inn, cfg } = wicketState;
+  const bowlTeam = inn.bowlingTeam === 'A' ? cfg.teamAPlayers : cfg.teamBPlayers;
+  document.getElementById('wicketbox').innerHTML = `<div class="card"><h3>Run out kisne kiya?</h3>
+    ${bowlTeam.map(pid => `<button class="btn ghost" style="margin:4px" onclick="sendBall('${id}',{type:'wicket',kind:'runout',runs:${runs},outPlayerId:'${wicketState.outPlayerId}',fielderId:'${pid}'})">${pavatar(pid)} ${pname(pid)}</button>`).join('')}
+    <button class="btn ghost" style="margin:4px" onclick="sendBall('${id}',{type:'wicket',kind:'runout',runs:${runs},outPlayerId:'${wicketState.outPlayerId}'})">Pata nahi / seedha throw</button></div>`;
 }
 function secondInningsForm(m) {
   const first = m.state.innings[0];
@@ -850,10 +900,15 @@ function voiceScore(id) {
   rec.onerror = () => toast('Awaaz nahi mili. Mic ki ijazat do ya button use karo.');
   rec.start();
 }
+// howOut mein khiladiyon ki ID hoti hai — naam mein badal kar dikhao (c Ram b Shyam)
+function howOutText(b) {
+  if (!b.out) return 'not out';
+  return esc(String(b.howOut || 'out').replace(/BLCS-[A-Z0-9]+/g, id => (playerInfo[id] || {}).name || id));
+}
 function scorecardHtml(m) {
   return m.state.innings.map((inn, i) => `<div class="card"><h3>${i === 0 ? 'Pehli' : 'Dusri'} Innings — ${teamLogo(inn.battingTeam === 'A' ? m.config.teamALogo : m.config.teamBLogo, 'small')} ${esc(inn.battingTeam === 'A' ? m.config.teamA : m.config.teamB)} ${inn.runs}/${inn.wickets} (${overs(inn.legalBalls)} over)</h3>
   <table><tr><th>Batsman</th><th>R</th><th>B</th><th>4s</th><th>6s</th><th>SR</th></tr>
-  ${Object.entries(inn.batting).map(([pid, b]) => `<tr><td>${pavatar(pid)} ${pname(pid)}${b.out ? ' <span class="muted">out</span>' : ' *'}</td><td>${b.runs}</td><td>${b.balls}</td><td>${b.fours}</td><td>${b.sixes}</td><td>${b.balls ? (b.runs / b.balls * 100).toFixed(0) : 0}</td></tr>`).join('')}</table>
+  ${Object.entries(inn.batting).map(([pid, b]) => `<tr><td>${pavatar(pid)} ${pname(pid)}<br><span class="muted" style="font-size:12px">${howOutText(b)}</span></td><td>${b.runs}</td><td>${b.balls}</td><td>${b.fours}</td><td>${b.sixes}</td><td>${b.balls ? (b.runs / b.balls * 100).toFixed(0) : 0}</td></tr>`).join('')}</table>
   <table style="margin-top:8px"><tr><th>Bowler</th><th>O</th><th>M</th><th>R</th><th>W</th></tr>
   ${Object.entries(inn.bowling).map(([pid, bw]) => `<tr><td>${pavatar(pid)} ${pname(pid)}</td><td>${overs(bw.balls)}</td><td>${bw.maidens}</td><td>${bw.runs}</td><td>${bw.wickets}</td></tr>`).join('')}</table>
   <p class="muted">Extras: Wide ${inn.extras.wide}, No Ball ${inn.extras.noball}, Bye ${inn.extras.bye}, Leg Bye ${inn.extras.legbye}</p></div>`).join('');
@@ -1149,4 +1204,4 @@ async function route() {
 window.addEventListener('hashchange', route);
 (async () => { me = (await api('/api/me').catch(() => ({}))).user || null; route(); })();
 
-// version: 20261224-1-otp-approve
+// version: 20261224-2-scoring-pad

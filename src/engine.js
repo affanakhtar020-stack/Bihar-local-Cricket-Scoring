@@ -1,7 +1,9 @@
 // Bihar Local Cricket Scoring — scoring engine (pure, testable, server-authoritative)
-// Event types: {type:'run',runs:0..7} {type:'wide',runs:extra} {type:'noball',runs:batRuns}
-// {type:'bye'|'legbye',runs} {type:'wicket',kind, runs?} {type:'new_batsman',playerId}
-// {type:'new_bowler',playerId} {type:'start_innings',...} handled by config.
+// Event types: {type:'run',runs:0..7} {type:'wide',runs:extra bhaag kar liye}
+// {type:'noball',runs:batRuns} {type:'bye'|'legbye',runs:1..4}
+// {type:'wicket',kind,runs?,outPlayerId?,fielderId?} — runout mein kaun out (striker/non-striker),
+//   kitne run bane, kisne catch/runout kiya (fielderId) scorecard mein dikhta hai
+// {type:'new_batsman',playerId} {type:'new_bowler',playerId} {type:'start_innings',...} handled by config.
 
 export function newInnings(battingTeam, bowlingTeam, strikerId, nonStrikerId, bowlerId) {
   return {
@@ -9,7 +11,7 @@ export function newInnings(battingTeam, bowlingTeam, strikerId, nonStrikerId, bo
     strikerId, nonStrikerId, bowlerId, prevBowlerId: null,
     batting: {}, bowling: {}, extras: { wide: 0, noball: 0, bye: 0, legbye: 0 },
     fallOfWickets: [], overBalls: [], lastOverBalls: [], freeHit: false,
-    needBatsman: false, needBowler: false, complete: false, partnership: { runs: 0, balls: 0 },
+    needBatsman: false, needBatsmanEnd: 'striker', needBowler: false, complete: false, partnership: { runs: 0, balls: 0 },
   };
 }
 function bat(inn, id) { return inn.batting[id] ??= { runs: 0, balls: 0, fours: 0, sixes: 0, out: false, howOut: '', batting: true }; }
@@ -27,7 +29,7 @@ function swap(inn) { [inn.strikerId, inn.nonStrikerId] = [inn.nonStrikerId, inn.
 function label(ev) {
   if (ev.type === 'wide') return ev.runs > 0 ? `Wd+${ev.runs}` : 'Wd';
   if (ev.type === 'noball') return ev.runs > 0 ? `Nb+${ev.runs}` : 'Nb';
-  if (ev.type === 'wicket') return 'W';
+  if (ev.type === 'wicket') return ev.runs > 0 ? `${ev.runs}W` : 'W';
   if (ev.type === 'bye') return `${ev.runs}B`;
   if (ev.type === 'legbye') return `${ev.runs}Lb`;
   return String(ev.runs);
@@ -42,7 +44,10 @@ export function applyEvent(state, cfg, ev) {
   if (ev.type === 'new_batsman') {
     if (!inn.needBatsman) throw new Error('Abhi naya batsman nahi chahiye');
     if (inn.batting[ev.playerId]?.out) throw new Error('Ye khiladi out ho chuka hai');
-    inn.strikerId = ev.playerId; bat(inn, ev.playerId); inn.needBatsman = false;
+    // Naya batsman out hue khiladi ke end par aayega (runout non-striker ka bhi ho sakta hai)
+    if (inn.needBatsmanEnd === 'nonStriker') inn.nonStrikerId = ev.playerId;
+    else inn.strikerId = ev.playerId;
+    bat(inn, ev.playerId); inn.needBatsman = false;
     return state;
   }
   if (ev.type === 'new_bowler') {
@@ -88,11 +93,24 @@ export function applyEvent(state, cfg, ev) {
     batRuns = teamRuns = crossRuns = ev.runs || 0;
     striker.balls++; bowler.balls++;
     inn.wickets++;
-    striker.out = true; striker.batting = false;
-    striker.howOut = ev.kind === 'bowled' ? `b ${inn.bowlerId}` : ev.kind;
+    // Run out mein non-striker bhi out ho sakta hai; baaki wicket striker ke hote hain
+    const outId = ev.kind === 'runout' && ev.outPlayerId ? ev.outPlayerId : inn.strikerId;
+    if (outId !== inn.strikerId && outId !== inn.nonStrikerId) throw new Error('Out hone wala khiladi crease par nahi hai');
+    const outBat = bat(inn, outId);
+    outBat.out = true; outBat.batting = false;
+    const fielder = ev.fielderId || null;
+    outBat.howOut =
+      ev.kind === 'bowled' ? `b ${inn.bowlerId}` :
+      ev.kind === 'caught' ? (fielder ? `c ${fielder} b ${inn.bowlerId}` : `c & b ${inn.bowlerId}`) :
+      ev.kind === 'stumped' ? (fielder ? `st ${fielder} b ${inn.bowlerId}` : `st b ${inn.bowlerId}`) :
+      ev.kind === 'lbw' ? `lbw b ${inn.bowlerId}` :
+      ev.kind === 'hitwicket' ? `hit wicket b ${inn.bowlerId}` :
+      ev.kind === 'runout' ? (fielder ? `run out (${fielder})` : 'run out') : ev.kind;
+    outBat.fielderId = fielder;
     if (ev.kind !== 'runout') bowler.wickets++;
-    inn.fallOfWickets.push({ wicket: inn.wickets, runs: inn.runs + teamRuns, playerId: inn.strikerId, over: oversText(inn.legalBalls + 1) });
+    inn.fallOfWickets.push({ wicket: inn.wickets, runs: inn.runs + teamRuns, playerId: outId, over: oversText(inn.legalBalls + 1) });
     inn.partnership = { runs: 0, balls: 0 };
+    inn._outId = outId;
   } else throw new Error('Galat event');
 
   striker.runs += batRuns;
@@ -109,7 +127,12 @@ export function applyEvent(state, cfg, ev) {
   const oversDone = inn.legalBalls >= maxBalls;
   const chased = state.current === 1 && state.target && inn.runs >= state.target;
 
-  if (ev.type === 'wicket' && !allOut && !oversDone && !chased) inn.needBatsman = true;
+  if (ev.type === 'wicket' && !allOut && !oversDone && !chased) {
+    inn.needBatsman = true;
+    // Run ke baad out khiladi jis end par hai, naya batsman wahi aayega
+    inn.needBatsmanEnd = inn._outId === inn.nonStrikerId ? 'nonStriker' : 'striker';
+  }
+  delete inn._outId;
 
   if (legal && inn.legalBalls % 6 === 0 && !oversDone && !allOut && !chased) {
     if (bowler.overRuns === 0) bowler.maidens++;
@@ -117,6 +140,7 @@ export function applyEvent(state, cfg, ev) {
     inn.lastOverBalls = inn.overBalls; inn.overBalls = [];
     inn.prevBowlerId = inn.bowlerId; inn.needBowler = true;
     swap(inn);
+    if (inn.needBatsman) inn.needBatsmanEnd = inn.needBatsmanEnd === 'striker' ? 'nonStriker' : 'striker';
   }
 
   if (allOut || oversDone || chased) finishInnings(state, cfg);

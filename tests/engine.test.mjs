@@ -61,3 +61,52 @@ test('undo replay se sahi rehta hai (aakhri event hatao)', () => {
   const s = replay(cfg, events.slice(0, -1));
   assert.equal(s.innings[0].runs, 4);
 });
+
+test('wide ke saath bhaag kar run, no-ball par bat run, bye 2', () => {
+  const s = replay(cfg, [
+    { type: 'wide', runs: 2 },      // wide 1 + bhaag kar 2 = 3, strike badli
+    { type: 'noball', runs: 4 },    // no-ball 1 + chauka = 5
+    { type: 'bye', runs: 2 },
+    { type: 'legbye', runs: 3 },
+  ]);
+  const inn = s.innings[0];
+  assert.equal(inn.runs, 3 + 5 + 2 + 3);
+  assert.equal(inn.legalBalls, 2);
+  assert.equal(inn.extras.wide, 3); assert.equal(inn.extras.noball, 1);
+  assert.equal(inn.extras.bye, 2); assert.equal(inn.extras.legbye, 3);
+  // wide+2: 2 baar cross, strike wahi — chauka a1 ka
+  assert.equal(inn.batting.a1.runs, 4); assert.equal(inn.batting.a1.fours, 1);
+  assert.deepEqual(inn.overBalls, ['Wd+2', 'Nb+4', '2B', '3Lb']);
+});
+
+test('run out: non-striker out, run bane, fielder naam', () => {
+  const s = replay(cfg, [
+    { type: 'run', runs: 1 },  // a2 striker
+    { type: 'wicket', kind: 'runout', runs: 1, outPlayerId: 'a1', fielderId: 'b2' },
+  ]);
+  const inn = s.innings[0];
+  assert.equal(inn.runs, 2); assert.equal(inn.wickets, 1);
+  assert.equal(inn.batting.a1.out, true);
+  assert.equal(inn.batting.a1.howOut, 'run out (b2)');
+  assert.equal(inn.bowling.b1.wickets, 0); // runout ka wicket bowler ko nahi
+  assert.equal(inn.needBatsman, true);
+  // 1 run complete, ends badle: out a1 ab striker end par hai
+  assert.equal(inn.needBatsmanEnd, 'striker');
+  const s2 = replay(cfg, [
+    { type: 'run', runs: 1 },
+    { type: 'wicket', kind: 'runout', runs: 1, outPlayerId: 'a1', fielderId: 'b2' },
+    { type: 'new_batsman', playerId: 'a3' },
+  ]);
+  assert.equal(s2.innings[0].strikerId, 'a3');
+  assert.equal(s2.innings[0].nonStrikerId, 'a2');
+});
+
+test('caught: catch lene wale ka naam scorecard mein', () => {
+  const s = replay(cfg, [{ type: 'wicket', kind: 'caught', fielderId: 'b3' }]);
+  const inn = s.innings[0];
+  assert.equal(inn.batting.a1.howOut, 'c b3 b b1');
+  assert.equal(inn.batting.a1.fielderId, 'b3');
+  assert.equal(inn.bowling.b1.wickets, 1);
+  const s2 = replay(cfg, [{ type: 'wicket', kind: 'stumped', fielderId: 'b2' }]);
+  assert.equal(s2.innings[0].batting.a1.howOut, 'st b2 b b1');
+});
