@@ -203,7 +203,7 @@ function matchCard(m) {
 }
 
 async function viewHome() {
-  const { matches } = await api('/api/matches');
+  const { matches } = await api('/api/matches').catch(() => ({ matches: [] }));
   app.innerHTML = `
   <div class="card hero"><div style="font-size:44px">🏏</div>
     <h1>Bihar Local Cricket Scoring</h1>
@@ -802,19 +802,19 @@ async function route() {
   nav();
   closePlayerSearch();
   try {
-    if (!parts.length) return viewHome();
-    if (parts[0] === 'live') return viewLive();
+    if (!parts.length) return await viewHome();
+    if (parts[0] === 'live') return await viewLive();
     if (parts[0] === 'login') return authForm(false);
     if (parts[0] === 'register') return authForm(true);
-    if (parts[0] === 'players') return viewPlayers();
-    if (parts[0] === 'player') return viewPlayer(parts[1]);
-    if (parts[0] === 'profile') return me ? viewPlayer(me.id) : authForm(false);
-    if (parts[0] === 'new-match') return viewNewMatch(new URLSearchParams(query || '').get('t'));
-    if (parts[0] === 'match') return viewMatch(parts[1]);
-    if (parts[0] === 'my-teams') return viewMyTeams();
-    if (parts[0] === 'tournament' && !parts[1]) return viewTournaments();
-    if (parts[0] === 'tournament') return viewTournament(parts[1]);
-    return viewHome();
+    if (parts[0] === 'players') return await viewPlayers();
+    if (parts[0] === 'player') return await viewPlayer(parts[1]);
+    if (parts[0] === 'profile') return me ? await viewPlayer(me.id) : authForm(false);
+    if (parts[0] === 'new-match') return await viewNewMatch(new URLSearchParams(query || '').get('t'));
+    if (parts[0] === 'match') return await viewMatch(parts[1]);
+    if (parts[0] === 'my-teams') return await viewMyTeams();
+    if (parts[0] === 'tournament' && !parts[1]) return await viewTournaments();
+    if (parts[0] === 'tournament') return await viewTournament(parts[1]);
+    return await viewHome();
   } catch (e) { app.innerHTML = `<div class="card">⚠️ ${esc(e.message)}</div>`; }
 }
 window.addEventListener('hashchange', route);
