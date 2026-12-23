@@ -956,7 +956,7 @@ function manhattanHtml(m) {
 // "Commentary Suno" dabane par har nayi ball awaaz mein bolti hai — khiladi ka
 // naam lekar tareef, bowler/batter par charcha, pitch aur match ki haalat.
 // Beech mein khaali samay ho to haalat par chhoti charcha regular hoti rehti hai.
-// Awaaz phone ke andar ki hai (speechSynthesis) — Hindi awaaz mile to wohi.
+// Awaaz server se natural Hindi mein ban kar aati hai; na mile to phone ki awaaz.
 // Niyam: pehle wahi baat jo abhi-abhi hua (taaza ball/haalat), phir baaki
 // charcha. Ek hi jumla baar-baar nahi — har haalat ke bahut saare jumle hain
 // aur shuffle-bag se aate hain, matlab poora bag khatam hue bina koi jumla
@@ -1075,44 +1075,108 @@ function updateSpeechWho(who) {
   const text = document.getElementById('speechwhotext');
   if (text) text.textContent = who >= 0 ? `${COMMENTATORS[who].name} bol rahe hain` : 'Commentary taiyaar hai';
 }
+// Awaaz server se natural Hindi mein ban kar aati hai (Affan = bhaari
+// dumdaar awaaz, Nafees = alag josh bhari awaaz). Line (queue) isliye hai
+// taaki har line sahi kram mein bole, atak na jaye — agli line ki awaaz
+// pehle se ban kar taiyaar rehti hai. Server awaaz na mile to phone ki
+// awaaz par gir jati hai, commentary rukti nahi.
+speechComm.queue = [];
+speechComm.playing = null;
+speechComm.audioEl = null;
+function fetchSegmentAudio(segment) {
+  return fetch('/api/tts', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ text: segment.text, who: segment.who, energy: segment.energy || '' }),
+  }).then(async res => {
+    if (!res.ok) throw new Error('awaaz nahi bani');
+    const blob = await res.blob();
+    if (!blob.size) throw new Error('awaaz khaali hai');
+    return URL.createObjectURL(blob);
+  });
+}
+function speakFallback(segment, done) {
+  if (!('speechSynthesis' in window)) return done();
+  const who = segment.who === 1 ? 1 : 0;
+  const person = COMMENTATORS[who];
+  const voice = pickSpeechVoices()[who];
+  const u = new SpeechSynthesisUtterance(segment.text);
+  if (voice) { u.voice = voice; u.lang = voice.lang; } else u.lang = 'hi-IN';
+  const energy = segment.energy === 'high' ? 1 : segment.energy === 'medium' ? 0.5 : 0;
+  u.volume = 1;
+  u.pitch = Math.min(1.08, person.pitch + energy * 0.13);
+  u.rate = Math.min(0.99, person.rate + energy * 0.05);
+  u.onend = u.onerror = done;
+  speechSynthesis.speak(u);
+}
+function pumpSpeechQueue() {
+  if (speechComm.playing || !speechComm.queue.length) return;
+  const item = speechComm.queue.shift();
+  speechComm.playing = item;
+  speechComm.speakingKind = item.kind;
+  updateSpeechWho(item.who);
+  const finish = () => {
+    if (speechComm.playing !== item) return;
+    speechComm.playing = null;
+    speechComm.pending = Math.max(0, speechComm.pending - 1);
+    speechComm.lastAt = Date.now();
+    if (!speechComm.queue.length) updateSpeechWho(-1);
+    pumpSpeechQueue();
+  };
+  item.audioPromise.then(url => {
+    if (!speechComm.on || item.generation !== speechComm.generation) {
+      URL.revokeObjectURL(url); return finish();
+    }
+    const audio = new Audio(url);
+    speechComm.audioEl = audio;
+    audio.onended = () => { URL.revokeObjectURL(url); finish(); };
+    audio.onerror = () => { URL.revokeObjectURL(url); speakFallback(item, finish); };
+    audio.play().catch(() => speakFallback(item, finish));
+  }).catch(() => {
+    if (!speechComm.on || item.generation !== speechComm.generation) return finish();
+    speakFallback(item, finish);
+  });
+}
+function cancelSpeechKind(kind) {
+  // Beech wali discussion (filler) kaato — ball ki charcha kabhi nahi kat-ti
+  speechComm.queue = speechComm.queue.filter(item => {
+    if (item.kind !== kind) return true;
+    speechComm.pending = Math.max(0, speechComm.pending - 1);
+    return false;
+  });
+  if (speechComm.playing && speechComm.playing.kind === kind) {
+    const item = speechComm.playing;
+    speechComm.playing = null;
+    speechComm.pending = Math.max(0, speechComm.pending - 1);
+    if (speechComm.audioEl) { try { speechComm.audioEl.pause(); } catch { /* ruk chuki */ } }
+    if ('speechSynthesis' in window) speechSynthesis.cancel();
+    void item;
+  }
+}
 function speakSegments(segments, kind = 'ball') {
   const clean = (segments || []).filter(x => x && x.text && String(x.text).trim());
-  if (!speechComm.on || !('speechSynthesis' in window) || !clean.length) return;
+  if (!speechComm.on || !clean.length) return;
   const joined = clean.map(x => `${x.who}:${x.text}`).join('|');
   if (kind !== 'ball' && joined === speechComm.lastLine) return;
   // Ball aate hi beech wali discussion rok do. Ball ki charcha kabhi mat kaato —
   // chauka gaya to chauke ki hi baat poori sunegi, agli ball uske baad bolegi.
-  if (kind === 'ball' && speechComm.speakingKind === 'filler') {
-    speechComm.generation++; speechComm.pending = 0; speechSynthesis.cancel();
-  }
-  const generation = speechComm.generation;
-  const voices = pickSpeechVoices();
-  speechComm.speakingKind = kind;
+  if (kind === 'ball') cancelSpeechKind('filler');
   speechComm.lastAt = Date.now(); speechComm.lastLine = joined;
-  updateSpeechWho(clean[0].who);
-  clean.forEach(segment => {
-    const who = segment.who === 1 ? 1 : 0;
-    const person = COMMENTATORS[who];
-    const u = new SpeechSynthesisUtterance(segment.text);
-    const voice = voices[who];
-    if (voice) { u.voice = voice; u.lang = voice.lang; } else u.lang = 'hi-IN';
-    // Dono awaaz mein dam: pitch bhaari, volume poora, raftaar itni ki har
-    // shabd saaf samajh aaye. Josh wale pal par pitch/raftaar thodi badhti hai,
-    // lekin itni nahi ki shabd katne lagein ya awaaz female jaisi lage.
-    const energy = segment.energy === 'high' ? 1 : segment.energy === 'medium' ? 0.5 : 0;
-    u.volume = 1;
-    u.pitch = Math.min(1.08, person.pitch + energy * 0.13);
-    u.rate = Math.min(0.99, person.rate + energy * 0.05);
-    speechComm.pending++;
-    u.onstart = () => { if (generation === speechComm.generation) updateSpeechWho(who); };
-    u.onend = u.onerror = () => {
-      if (generation !== speechComm.generation) return;
-      speechComm.pending = Math.max(0, speechComm.pending - 1);
-      speechComm.lastAt = Date.now();
-      if (!speechComm.pending) updateSpeechWho(-1);
+  for (const segment of clean) {
+    const item = {
+      who: segment.who === 1 ? 1 : 0,
+      text: String(segment.text),
+      energy: segment.energy || '',
+      kind,
+      generation: speechComm.generation,
     };
-    speechSynthesis.speak(u);
-  });
+    // Awaaz abhi se banne bhej do taaki baari aane par taiyaar mile
+    item.audioPromise = fetchSegmentAudio(item);
+    item.audioPromise.catch(() => { /* fallback pump mein hoga */ });
+    speechComm.queue.push(item);
+    speechComm.pending++;
+  }
+  pumpSpeechQueue();
 }
 function speakLine(text, kind = 'ball', who = 0) {
   speakSegments([{ who, text }], kind);
@@ -1120,7 +1184,9 @@ function speakLine(text, kind = 'ball', who = 0) {
 function stopSpeechCommentary(silent) {
   speechComm.on = false; speechComm.pending = 0; speechComm.speakingKind = '';
   speechComm.generation++; speechComm.speaker = -1; speechComm.speakerName = '';
+  speechComm.queue = []; speechComm.playing = null;
   clearInterval(speechComm.timer); speechComm.timer = null;
+  if (speechComm.audioEl) { try { speechComm.audioEl.pause(); } catch { /* ruk chuki */ } speechComm.audioEl = null; }
   if ('speechSynthesis' in window) speechSynthesis.cancel();
   updateSpeechWho(-1);
   const btn = document.getElementById('speechbtn');
@@ -1129,7 +1195,6 @@ function stopSpeechCommentary(silent) {
 }
 function toggleSpeechCommentary(matchId) {
   if (speechComm.on && speechComm.matchId === matchId) return stopSpeechCommentary(false);
-  if (!('speechSynthesis' in window)) return toast('Is phone/browser mein bolne wali awaaz nahi hai. Likhi commentary neeche hai.');
   stopSpeechCommentary(true);
   speechComm.on = true; speechComm.matchId = matchId;
   speechComm.announced = {};
@@ -2328,4 +2393,4 @@ if ('serviceWorker' in navigator) {
 }
 (async () => { me = (await api('/api/me').catch(() => ({}))).user || null; route(); flushQueue(); })();
 
-// version: 20261224-15-demo-commentary
+// version: 20261224-16-natural-awaaz

@@ -2,6 +2,7 @@
 // Founder & Owner: Affan Ansari, Gaya (Bihar). Sab free shuruaat.
 // Secrets (wrangler secret put): BREVO_API_KEY, EMAIL_FROM (verified sender), SESSION_SECRET
 import { replay, playerPoints } from './engine.js';
+import { commentaryAudio } from './tts.js';
 
 const enc = new TextEncoder();
 const now = () => Date.now();
@@ -260,7 +261,7 @@ function matchView(row) {
 }
 
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const url = new URL(req.url), path = url.pathname;
     if (!path.startsWith('/api/')) {
       const assetRes = await env.ASSETS.fetch(req);
@@ -277,6 +278,25 @@ export default {
     }
     const body = req.method === 'POST' ? await req.json().catch(() => ({})) : {};
     try {
+      // Bolti commentary ki natural Hindi awaaz (server se ban kar aati hai).
+      // Ek hi line dobara maangi jaye to cache se turant milti hai.
+      if (path === '/api/tts' && (req.method === 'POST' || req.method === 'GET')) {
+        const text = String((req.method === 'GET' ? url.searchParams.get('text') : body.text) || '').slice(0, 700);
+        const who = Number(req.method === 'GET' ? url.searchParams.get('who') : body.who) === 1 ? 1 : 0;
+        const energy = String((req.method === 'GET' ? url.searchParams.get('energy') : body.energy) || '');
+        if (!text.trim()) return err('Bolne ke liye kuch nahi hai');
+        const cacheKey = new Request('https://tts-cache.local/' + await sha256(who + '|' + energy + '|' + text));
+        const cached = await caches.default.match(cacheKey);
+        if (cached) return cached;
+        await ensureSchema(env);
+        if (!(await rateLimit(env, 'tts-ip:' + clientIp(req), 240, 60e3)))
+          return err('Awaaz ki hadd ho gayi, thodi der baad try karo', 429);
+        const { audio } = await commentaryAudio(text, who, energy);
+        const res = new Response(audio, { headers: {
+          'content-type': 'audio/mpeg', 'cache-control': 'public, max-age=86400' } });
+        if (ctx && ctx.waitUntil) ctx.waitUntil(caches.default.put(cacheKey, res.clone()));
+        return res;
+      }
       await ensureSchema(env);
       const me = await currentUser(env, req);
       // ---------- Auth ----------
