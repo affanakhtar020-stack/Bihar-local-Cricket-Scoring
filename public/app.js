@@ -171,20 +171,30 @@ function openCropper(file) {
   });
 }
 
+const NAV_ICONS = {
+  home: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 8h-3v9a1 1 0 0 1-1 1h-4v-6h-2v6H7a1 1 0 0 1-1-1v-9H3z" fill="#FFCC25"/></svg>',
+  live: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="#E63946"/><path d="M6.5 5.5q5.5 6.5 0 13M17.5 5.5q-5.5 6.5 0 13" stroke="#fff" stroke-width="1.6" fill="none" stroke-dasharray="2.4 2"/></svg>',
+  trophy: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10v5a5 5 0 0 1-10 0z" fill="#FFB547"/><path d="M7 5H4a3.5 3.5 0 0 0 3.6 3.5M17 5h3a3.5 3.5 0 0 1-3.6 3.5" stroke="#FFB547" stroke-width="1.8" fill="none"/><rect x="10.8" y="12.6" width="2.4" height="3" fill="#FFB547"/><rect x="7.5" y="15.6" width="9" height="2.4" rx="1" fill="#E8890C"/><rect x="9" y="18" width="6" height="2.6" rx="1" fill="#8A5A12"/></svg>',
+  person: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4.2" fill="#8FB6F2"/><path d="M4 21c.8-4 4-6 8-6s7.2 2 8 6z" fill="#8FB6F2"/></svg>',
+  search: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="#FFCC25" stroke-width="2.6"/><line x1="15.5" y1="15.5" x2="21" y2="21" stroke="#FFCC25" stroke-width="2.8" stroke-linecap="round"/></svg>',
+  key: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="5" fill="none" stroke="#FFCC25" stroke-width="2.6"/><path d="M11.5 11.5L20 3M16.5 6.5l3 3M13.8 9.2l2.4 2.4" stroke="#FFCC25" stroke-width="2.6" stroke-linecap="round" fill="none"/></svg>',
+  star: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.7l-6.1 3.4 1.4-6.8L2.2 9.6l6.9-.8z" fill="#FFCC25"/></svg>'
+};
 function nav() {
-  const links = [['#/','🏠','Home'],['#/live','🔴','Live'],['#/tournament','🏆','Tournament'],['#/players','👤','Khiladi'],
-    me ? ['#/profile','⭐','Meri Profile'] : ['#/login','🔑','Login']];
+  const links = [['#/','home','Home'],['#/live','live','Live'],['#/tournament','trophy','Tournament'],['#/players','person','Khiladi'],
+    me ? ['#/profile','star','Meri Profile'] : ['#/login','key','Login']];
   const cur = location.hash || '#/';
   const item = ([h,ic,t]) =>
-    `<a href="${h}" class="${cur.startsWith(h) && h !== '#/' || cur === h ? 'active' : ''}"><span class="ic">${ic}</span><span class="lbl">${t}</span></a>`;
+    `<a href="${h}" class="${cur.startsWith(h) && h !== '#/' || cur === h ? 'active' : ''}"><span class="ic">${NAV_ICONS[ic]}</span><span class="lbl">${t}</span></a>`;
   const searchItem = `<button type="button" class="navsearch" aria-label="Player search karo" onclick="openPlayerSearch()">` +
-    `<span class="ic"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><line x1="16.5" y1="16.5" x2="21" y2="21"></line></svg></span>` +
-    `<span class="lbl">Search</span></button>`;
+    `<span class="ic">${NAV_ICONS.search}</span><span class="lbl">Search</span></button>`;
   document.getElementById('bottomnav').innerHTML =
     links.slice(0, 4).map(item).join('') + searchItem + item(links[4]);
+  const prof = document.getElementById('topprofile');
+  if (prof) prof.href = me ? '#/profile' : '#/login';
   document.getElementById('topnav').innerHTML = me
-    ? `<span class="muted">${esc(me.name)} (${esc(me.id)})</span><button onclick="logout()">Logout</button>`
-    : `<a href="#/login">Login</a><a href="#/register">Account Banao</a>`;
+    ? `<span class="topuser">${esc(me.name)} <small>(${esc(me.id)})</small></span><span class="topsep">|</span><button onclick="logout()">Logout</button>`
+    : `<a href="#/login"><span class="toplic">➜</span> Login</a><span class="topsep">|</span><a href="#/register"><span class="toplic">👤+</span> Account Banao</a>`;
 }
 async function logout() { await post('/api/logout', {}); me = null; nav(); location.hash = '#/'; route(); }
 const overs = b => `${Math.floor(b/6)}.${b%6}`;
@@ -203,32 +213,77 @@ function matchCard(m) {
     <div style="margin-top:8px"><a class="btn ghost" href="#/match/${m.id}">${m.status === 'live' || m.status === 'innings_break' ? 'Live Dekho' : 'Scorecard Dekho'}</a></div></div></div></div>`;
 }
 
+const HP_TROPHY = `<svg viewBox="0 0 120 150" aria-hidden="true"><defs>
+  <linearGradient id="hpgold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFE9A3"/><stop offset=".45" stop-color="#FFC93C"/><stop offset=".75" stop-color="#E8890C"/><stop offset="1" stop-color="#B35E00"/></linearGradient></defs>
+  <path d="M28 18h64v26a32 32 0 0 1-64 0z" fill="url(#hpgold)"/>
+  <path d="M28 26H12a20 20 0 0 0 22 20M92 26h16a20 20 0 0 1-22 20" stroke="url(#hpgold)" stroke-width="9" fill="none"/>
+  <ellipse cx="60" cy="18" rx="32" ry="6" fill="#FFF3C4"/>
+  <path d="M52 74h16l4 22H48z" fill="url(#hpgold)"/>
+  <rect x="38" y="96" width="44" height="10" rx="3" fill="#8A5A12"/>
+  <rect x="28" y="106" width="64" height="26" rx="4" fill="#14100A" stroke="#FFC93C" stroke-width="2"/>
+  <rect x="46" y="113" width="28" height="12" rx="2" fill="url(#hpgold)"/>
+  <g fill="#3A2403"><circle cx="60" cy="34" r="5"/><path d="M60 39l-3 14 7 10 3-2-5-9 4-8 9-6-2-4-10 5z"/><path d="M66 34l14-12 3 3-13 13z"/></g>
+  <path d="M34 24q-4 22 8 36" stroke="rgba(255,255,255,.75)" stroke-width="5" fill="none" stroke-linecap="round"/></svg>`;
+const HP_BATBALL = `<svg viewBox="0 0 120 110" aria-hidden="true">
+  <path d="M8 88q34 14 72 2" stroke="#FFCC25" stroke-width="6" fill="none" stroke-linecap="round"/>
+  <path d="M14 98q30 10 62 0" stroke="#FF8A1E" stroke-width="5" fill="none" stroke-linecap="round"/>
+  <g transform="rotate(38 55 50)"><rect x="49" y="2" width="12" height="34" rx="5" fill="#26324A"/><rect x="49" y="30" width="12" height="8" fill="#E63946"/>
+  <path d="M42 38h26l4 52a7 7 0 0 1-7 8H45a7 7 0 0 1-7-8z" fill="#F3D9A4" stroke="#C98F3D" stroke-width="3"/>
+  <path d="M55 42v52" stroke="#D9B878" stroke-width="3"/></g>
+  <circle cx="88" cy="80" r="19" fill="#E63946"/><path d="M76 66q12 14 0 28M100 66q-12 14 0 28" stroke="#fff" stroke-width="3" fill="none" stroke-dasharray="4 4"/>
+  <circle cx="81" cy="72" r="5" fill="rgba(255,255,255,.55)"/></svg>`;
+function homeMatchRow(m) {
+  const inn = m.state ? m.state.innings[m.state.current] : null;
+  const score = inn ? `${inn.runs}/${inn.wickets} <small>(${overs(inn.legalBalls)} Ov)</small>` : '<small>Approval baaki</small>';
+  return `<a class="hp-match" href="#/match/${m.id}">
+    <span class="hp-mteam">${teamLogo(m.config.teamALogo, 'big')}<b>${esc(m.config.teamA)}</b></span>
+    <span class="hp-vs">VS</span>
+    <span class="hp-mteam">${teamLogo(m.config.teamBLogo, 'big')}<b>${esc(m.config.teamB)}</b></span>
+    <span class="hp-mscore"><span class="hp-livescore">${m.status === 'live' ? 'Live Score' : esc(statusLabel(m.status))}</span><b>${score}</b>
+    <small>${esc(m.result || '')}</small></span></a>`;
+}
 async function viewHome() {
   const { matches } = await api('/api/matches').catch(() => ({ matches: [] }));
-  app.innerHTML = `
-  <div class="card hero"><div style="font-size:44px">🏏</div>
-    <h1>Bihar Local Cricket Scoring</h1>
-    <p>Bol kar score karo, live link WhatsApp par bhej do, dost ghar baithe live dekhein.<br>
-    Founder &amp; Owner: <strong>Affan Ansari</strong>, Gaya (Bihar) • Sab kuch <strong>FREE</strong></p>
-    ${me ? '' : '<a class="btn" href="#/register">Free Account Banao</a>'}</div>
+  app.innerHTML = `<div class="hp">
+  <section class="hp-banner">
+    <div class="hp-lights" aria-hidden="true"></div>
+    <div class="hp-banner-main">
+      <div class="hp-banner-text">
+        <div class="hp-banner-title"><span class="hp-batball">${HP_BATBALL}</span>
+          <h1>Bihar Local<br><span>Cricket Scoring</span></h1></div>
+        <p class="hp-tagline">Bol kar score karo, live link WhatsApp par bhej do, dost ghar baithe live dekhein.</p>
+        <div class="hp-stars" aria-hidden="true"><span></span>★ ★ ★<span></span></div>
+        <p class="hp-founder">Founder &amp; Owner: Affan Ansari, Gaya (Bihar)<br>• Sab kuch <b>FREE</b> •</p>
+        ${me
+          ? '<a class="hp-cta" href="#/new-match"><span class="hp-cta-ic">▶</span> Match Banao <span>→</span></a>'
+          : '<a class="hp-cta" href="#/register"><span class="hp-cta-ic">👤</span> Free Account Banao <span>→</span></a>'}
+      </div>
+      <div class="hp-trophy" aria-hidden="true">${HP_TROPHY}</div>
+    </div>
+  </section>
   <div id="homestats"></div>
-  <h2>Quick Actions — logo tap karo</h2>
-  <div class="quickgrid">
-    <a class="bigchoice" href="#/my-teams"><div class="ic">⭐</div><h2>Meri Team</h2><p>Team banao</p></a>
-    <a class="bigchoice blue" href="#/new-match"><div class="ic">⚡</div><h2>Normal Match</h2><p>Live score</p></a>
-    <a class="bigchoice green" href="#/tournament"><div class="ic">🏆</div><h2>Tournament</h2><p>Points table</p></a>
-    <a class="bigchoice purple" href="#/teams"><div class="ic">👥</div><h2>Saari Team</h2><p>Sab team dekho</p></a>
+  <div class="hp-quickhead"><span class="hp-bolt">⚡</span><h2>Quick Actions <span>— logo tap karo</span></h2><span class="hp-line"></span></div>
+  <div class="hp-quick">
+    <a class="hp-action orange" href="#/my-teams"><span class="hp-action-ic">★</span><b>Meri Team</b><small>Team banao</small><span class="hp-arrow">→</span></a>
+    <a class="hp-action blue" href="#/new-match"><span class="hp-action-ic">⚡</span><b>Normal Match</b><small>Live score</small><span class="hp-arrow">→</span></a>
+    <a class="hp-action green" href="#/tournament"><span class="hp-action-ic">🏆</span><b>Tournament</b><small>Points table</small><span class="hp-arrow">→</span></a>
+    <a class="hp-action purple" href="#/teams"><span class="hp-action-ic">👥</span><b>Saari Team</b><small>Sab team dekho</small><span class="hp-arrow">→</span></a>
   </div>
-  <h2>Live aur haal ke match</h2>
-  ${matches.length ? matches.map(matchCard).join('') : '<div class="card muted">Abhi koi match nahi hai. Pehla match aap shuru karo!</div>'}`;
+  <section class="hp-livecard">
+    <div class="hp-livehead"><span class="hp-livepill"><i></i>Live</span><h2>Live aur haal ke match</h2>
+      <a class="hp-viewall" href="#/live">View All →</a></div>
+    ${matches.length ? matches.slice(0, 3).map(homeMatchRow).join('')
+      : '<div class="hp-nomatch"><span class="hp-quote">“</span> Abhi koi match nahi hai. Pehla match aap shuru karo!”</div>'}
+  </section>
+  </div>`;
   // Live ginati — asal database se. API fail ho to patti chhup jaye, error na dikhe.
   try {
     const s = await api('/api/stats');
     const box = document.getElementById('homestats');
-    if (box) box.innerHTML = `<div class="homestats">
-      <div class="hstat gold"><b>${Number(s.players) || 0}</b><span>Players Jud Chuke Hain</span></div>
-      <div class="hstat"><b>${Number(s.matches) || 0}</b><span>Matches</span></div>
-      <div class="hstat"><b>${Number(s.tournaments) || 0}</b><span>Tournaments</span></div>
+    if (box) box.innerHTML = `<div class="hp-stats">
+      <div class="hp-stat gold"><span class="hp-stat-ic">👥</span><div><b>${Number(s.players) || 0}</b><span>Players Jud Chuke Hain</span></div></div>
+      <div class="hp-stat blue"><span class="hp-stat-ic">🏆</span><div><b>${Number(s.matches) || 0}</b><span>Matches</span></div></div>
+      <div class="hp-stat purple"><span class="hp-stat-ic">🗓️</span><div><b>${Number(s.tournaments) || 0}</b><span>Tournaments</span></div></div>
     </div>`;
   } catch { /* stats na aaye to kuch mat dikhao */ }
 }
