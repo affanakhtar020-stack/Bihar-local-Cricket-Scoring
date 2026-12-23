@@ -196,3 +196,79 @@ td strong{color:var(--yellow)}
 @media(max-width:420px){.teamcard{gap:10px;padding:13px}.teamcard .teamlogo.big{width:58px;height:58px}.teamcard .teamname{font-size:16px}.teambest{font-size:12px;max-width:34%}}
 
 /* version: 20261223-2335-content-type-fix */
+
+/* Normal Match Banao — Affu ke screenshot jaisa design (bold jahan bold, circle jahan circle) */
+.nm-wrap{max-width:760px;margin:0 auto;background:linear-gradient(180deg,#04122E,#020A1D 55%,#03102A);border:2px solid #1D4E9E;border-radius:22px;padding:14px 14px 18px;box-shadow:0 18px 44px rgba(0,0,0,.5),inset 0 0 0 1px rgba(60,140,255,.25)}
+.nm-header{position:relative;display:flex;align-items:center;gap:14px;background:linear-gradient(100deg,#0A2E6E,#06204F 60%,#041633);border:1px solid #2A63B8;border-radius:16px;padding:16px 18px;overflow:hidden;margin-bottom:14px}
+.nm-header::before{content:'';position:absolute;left:-30px;top:-46px;width:180px;height:80px;background:radial-gradient(closest-side,rgba(70,170,255,.55),transparent);transform:rotate(-18deg)}
+.nm-ball{position:relative;flex:0 0 auto;width:46px;height:46px;border-radius:50%;background:radial-gradient(circle at 32% 28%,#FF9A7A,#F43F2E 55%,#B3121F);box-shadow:0 6px 16px rgba(244,63,46,.5)}
+.nm-ball::before,.nm-ball::after{content:'';position:absolute;top:5px;bottom:5px;width:14px;border:2px dashed rgba(255,255,255,.85);border-radius:50%}
+.nm-ball::before{left:3px;border-right:0}.nm-ball::after{right:3px;border-left:0}
+.nm-headtext{position:relative;flex:1;min-width:0}
+.nm-headtext h2{margin:0;font-size:clamp(24px,6vw,36px);font-weight:900;font-style:italic;letter-spacing:-.5px;line-height:1.08;color:#fff;text-shadow:0 3px 10px rgba(0,0,0,.45)}
+.nm-headtext p{margin:4px 0 0;color:#C7D8F5;font-size:14px;font-weight:600}
+.nm-stripes{flex:0 0 auto;width:44px;height:52px;background:repeating-linear-gradient(115deg,#7FD0FF 0 7px,transparent 7px 16px,#2C7BFF 16px 23px,transparent 23px 32px);opacity:.9;transform:skewX(-8deg)}
+.nm-stripes.small{width:34px;height:26px;margin-left:auto}
+.nm-form{display:block}
+.nm-teams{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}
+.nm-teamcard{background:linear-gradient(170deg,#0A1B3D,#050F26);border:1.5px solid #2456A6;border-radius:18px;padding:14px;min-width:0}
+.nm-saved{display:flex;gap:12px;align-items:flex-start;min-height:86px}
+.nm-saved p{margin:2px 0 0;font-size:14.5px;line-height:1.45;font-weight:600;color:#EAF2FF}
+.nm-people{flex:0 0 auto;width:58px;color:#2FB9FF;filter:drop-shadow(0 4px 8px rgba(47,185,255,.45))}
+.nm-people svg{width:100%;height:auto;display:block;fill:currentColor}
+.nm-people.small{width:38px;color:#D9B8FF}
+.nm-people.green{width:46px;color:#7DE85A;filter:drop-shadow(0 4px 8px rgba(125,232,90,.4))}
+.nm-savedbox{flex:1;min-width:0}.nm-savedbox label{color:#C7D8F5;font-weight:700}
+.nm-savedbox select{margin:4px 0 0;border-radius:14px;background:#071633;border-color:#2A63B8;font-weight:700}
+.nm-teamlabel{display:block;text-align:center;background:linear-gradient(180deg,#1B6BFF,#0B4ED6);color:#fff;font-size:16px;font-weight:900;padding:10px 8px;border-radius:12px 12px 4px 4px;margin:12px 0 8px;box-shadow:0 6px 14px rgba(11,78,214,.4)}
+.nm-inputwrap{display:flex;align-items:center;gap:10px;background:#050F26;border:1.5px solid #2A4E8F;border-radius:14px;padding:0 14px;min-height:54px}
+.nm-inputwrap:focus-within{border-color:#FFCC25;box-shadow:0 0 0 2px rgba(255,204,37,.3)}
+.nm-person{flex:0 0 auto;width:24px;color:#8FB6F2}.nm-person svg{width:100%;height:auto;display:block;fill:currentColor}
+.nm-inputwrap input{flex:1;min-width:0;background:none;border:0;margin:0;padding:12px 0;min-height:50px;font-size:16px;font-weight:600;color:#fff}
+.nm-inputwrap input:focus{box-shadow:none}
+.nm-inputwrap input::placeholder{color:#AFC6EA}
+.nm-logoprev{text-align:center;margin-top:8px}.nm-logoprev:empty{display:none}
+.nm-triple{display:grid;grid-template-columns:1fr 1.15fr 1fr;gap:12px;margin-bottom:12px}
+.nm-minicard{background:linear-gradient(170deg,#0A1B3D,#050F26);border:1.5px solid #2456A6;border-radius:18px;padding:12px;min-width:0}
+.nm-minilabel{display:flex;align-items:center;gap:9px;min-height:44px}
+.nm-minilabel label{color:#fff;font-size:15.5px;font-weight:800;line-height:1.2}
+.nm-miniball{flex:0 0 auto;width:34px;height:34px;border-radius:50%;position:relative}
+.nm-miniball::before{content:'';position:absolute;inset:4px;border:2px dashed rgba(255,255,255,.8);border-radius:50%;border-top-color:transparent;border-bottom-color:transparent}
+.nm-miniball.purple{background:radial-gradient(circle at 32% 28%,#D8A6FF,#8B2FE0 60%,#5B12A8);box-shadow:0 5px 12px rgba(139,47,224,.5)}
+.nm-miniball.orange{background:radial-gradient(circle at 32% 28%,#FFD37A,#FF9A1E 60%,#D96A00);box-shadow:0 5px 12px rgba(255,154,30,.5)}
+.nm-minicard select{margin:8px 0 0;background:#040C20;border:1.5px solid #2A4E8F;border-radius:14px;text-align:center;font-size:19px;font-weight:900;min-height:54px;color:#fff}
+.nm-rules{margin-bottom:12px}
+.nm-ruleshead{display:flex;align-items:center;gap:10px;background:linear-gradient(100deg,#0B4ED6,#083A9E 65%,#062A73);border:1px solid #2A63B8;border-radius:14px;padding:11px 14px;margin-bottom:8px;overflow:hidden}
+.nm-ruleshead h3{margin:0;color:#fff;font-size:clamp(18px,4.6vw,23px);font-weight:900;font-style:italic}
+.nm-gavel{font-size:24px;transform:rotate(-12deg)}
+.nm-gear{flex:0 0 auto;width:36px;height:36px;border-radius:50%;background:rgba(255,255,255,.14);display:flex;align-items:center;justify-content:center;color:#DCE9FF;font-size:19px}
+.nm-rule{display:flex;align-items:center;gap:12px;background:#071633;border:1.5px solid #24477F;border-radius:999px;padding:8px 8px 8px 20px;margin-bottom:7px;cursor:pointer;min-height:54px}
+.nm-rule>span:first-child{flex:1;color:#F2F7FF;font-size:16px;font-weight:700}
+.nm-rule input{position:absolute;opacity:0;width:1px;height:1px;margin:0}
+.nm-tick{flex:0 0 auto;width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:#1C2E4D;color:#5B7296;font-size:23px;font-weight:900;border:2px solid #2A4E8F;transition:all .15s}
+.nm-rule input:checked~.nm-tick{background:linear-gradient(160deg,#2C9BFF,#0B6BFF);color:#fff;border-color:#7FD0FF;box-shadow:0 5px 14px rgba(11,107,255,.55)}
+.nm-rule input:focus-visible~.nm-tick{outline:3px solid #FFCC25;outline-offset:2px}
+.nm-pickercard{background:linear-gradient(170deg,#170B3D,#0A0626);border:1.5px solid #4B2A9E;border-radius:18px;padding:12px 14px 14px;margin-bottom:12px}
+.nm-pickerhead{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.nm-pickerhead strong{color:#fff;font-size:15.5px;font-weight:900;line-height:1.3}
+.nm-searchrow{display:flex;gap:10px;align-items:stretch}
+.nm-searchrow .nm-inputwrap{flex:1;min-width:0}
+.nm-dhundo{flex:0 0 auto;background:linear-gradient(180deg,#2C9BFF,#0B6BFF);color:#fff;border:0;border-radius:14px;padding:0 22px;font:inherit;font-size:16px;font-weight:900;cursor:pointer;min-height:54px;box-shadow:0 7px 16px rgba(11,107,255,.45)}
+.nm-dhundo:active{transform:scale(.97)}
+.nm-chosen{margin-top:8px}.nm-chosen:empty{display:none}
+.nm-otpnote{display:flex;gap:14px;align-items:center;border:1.8px dashed #4A6FA8;border-radius:16px;padding:14px 16px;margin-bottom:14px;background:rgba(10,27,61,.55)}
+.nm-bulb{flex:0 0 auto;font-size:38px;filter:drop-shadow(0 0 12px rgba(255,204,37,.75))}
+.nm-otpnote p{margin:0;color:#EAF2FF;font-size:14.5px;line-height:1.5;font-weight:600}
+.nm-submit{display:flex;align-items:center;justify-content:center;gap:12px;width:100%;background:linear-gradient(180deg,#FFE45C,#FFC400);color:#141414;border:0;border-radius:16px;padding:17px 14px;font:inherit;font-size:clamp(17px,4.8vw,21px);font-weight:900;cursor:pointer;box-shadow:0 10px 24px rgba(255,196,0,.4)}
+.nm-submit:active{transform:scale(.985)}
+@media(max-width:560px){.nm-wrap{padding:10px 10px 14px;border-radius:18px}.nm-teams{gap:9px}.nm-teamcard{padding:11px}.nm-saved{gap:9px;min-height:104px}.nm-people{width:44px}.nm-saved p{font-size:13px}.nm-teamlabel{font-size:14.5px}.nm-triple{gap:8px}.nm-minicard{padding:10px 8px}.nm-minilabel{gap:6px}.nm-minilabel label{font-size:13.5px}.nm-miniball{width:28px;height:28px}.nm-people.green{width:36px}.nm-minicard select{font-size:17px;padding:10px 2px}.nm-dhundo{padding:0 16px}.nm-stripes{display:none}.nm-stripes.small{display:block}}
+@media(max-width:380px){.nm-saved{flex-direction:column;min-height:0}.nm-headtext p{font-size:12.5px}.nm-rule>span:first-child{font-size:14.5px}}
+
+/* Live Band + Match Cancel — dono saaf, confusion na ho */
+.matchactions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0 4px}
+.matchactions button{min-height:58px;border-radius:14px;font:inherit;font-size:16px;font-weight:900;cursor:pointer;padding:12px 8px}
+.matchactions .bandbtn{background:linear-gradient(160deg,#FF5364,#D81F36);color:#fff;border:2px solid #FFCC25}
+.matchactions .cancelbtn{background:#160B18;color:#FF8FA0;border:2px solid #FF5364}
+.matchactions button:active{transform:scale(.98)}
+.matchactions-note{text-align:center;color:var(--muted);font-size:12.5px;line-height:1.5;margin:6px 2px 12px}
+@media(max-width:420px){.matchactions button{font-size:14.5px}}

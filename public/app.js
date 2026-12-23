@@ -259,7 +259,7 @@ function authForm(isRegister) {
   <label>Password</label><input name="password" type="password" required minlength="6" placeholder="Password likho" autocomplete="${isRegister ? 'new-password' : 'current-password'}">
   <button class="btn authbtn">${isRegister ? 'Email par Code Bhejo' : 'Sign In'}</button></form>
   <div id="codebox"></div>
-  <p class="muted center">${isRegister ? 'Code aapke email par jayega. Code dalne par hi account khulega.<br>Pehle se account hai? <a href="#/login"><strong>Sign In</strong></a>' : 'Account nahi hai? <a href="#/register"><strong>Sign Up</strong></a>'}</p></div>`;
+  <p class="muted center">${isRegister ? 'Code aapke email par jayega. Code dalne par hi account khulega.<br>Pehle se account hai? <a href="#/login"><strong>Sign In</strong></a>' : 'Password bhool gaye? <a href="#/forgot-password"><strong>Password Bhool Gaye?</strong></a><br>Account nahi hai? <a href="#/register"><strong>Sign Up</strong></a>'}</p></div>`;
   let pendingDp = null;
   const dpInput = document.getElementById('dpfile');
   if (dpInput) dpInput.onchange = async () => {
@@ -284,6 +284,42 @@ function authForm(isRegister) {
         try {
           me = (await post('/api/register/verify', { email: fd.email, code: document.getElementById('otpcode').value })).user;
           nav(); toast(`Account ban gaya! Aapki Player ID: ${me.id}`); location.hash = '#/profile'; route();
+        } catch (err) { toast(err.message); }
+      };
+    } catch (err) { toast(err.message); }
+  };
+}
+
+// ---------- Password bhool gaye (email code se naya password) ----------
+function viewForgot() {
+  app.innerHTML = `<div class="card authcard">
+  <div class="authbrand" aria-label="Bihar Cricket"><span class="authbrand-name">Bihar Cricke<span class="authbrand-accent">t</span></span>
+  <span class="authbrand-sub">Bihar Local Cricket Scoring • Owner: Affan Ansari</span></div>
+  <h2 class="center">Password Bhool Gaye?</h2>
+  <p class="muted center">Apna email likho, us par 6-ank ka code jayega.<br>Code dal kar naya password bana lo.</p>
+  <form id="forgotform">
+  <label>Email (Gmail)</label><input name="email" type="email" required placeholder="Email ID likho" autocomplete="email">
+  <button class="btn authbtn">Email par Code Bhejo</button></form>
+  <div id="resetbox"></div>
+  <p class="muted center">Yaad aa gaya? <a href="#/login"><strong>Sign In</strong></a></p></div>`;
+  document.getElementById('forgotform').onsubmit = async e => {
+    e.preventDefault();
+    const email = new FormData(e.target).get('email');
+    try {
+      const d = await post('/api/forgot-password', { email });
+      toast(d.message);
+      document.getElementById('resetbox').innerHTML = `<hr>
+        <label>Email par aaya 6-ank ka code dalo</label>
+        <input id="resetcode" inputmode="numeric" maxlength="6" placeholder="123456" autocomplete="one-time-code">
+        <label>Naya Password (kam se kam 6 akshar)</label>
+        <input id="newpassword" type="password" minlength="6" placeholder="Naya password likho" autocomplete="new-password">
+        <button class="btn ok" style="width:100%" id="resetbtn">Naya Password Save Karo</button>`;
+      document.getElementById('resetbtn').onclick = async () => {
+        try {
+          const r = await post('/api/reset-password', { email,
+            code: document.getElementById('resetcode').value,
+            newPassword: document.getElementById('newpassword').value });
+          toast(r.message); location.hash = '#/login'; route();
         } catch (err) { toast(err.message); }
       };
     } catch (err) { toast(err.message); }
@@ -386,6 +422,25 @@ function playerPicker(id, label) {
   <div class="row"><input id="${id}-search" placeholder="Naam ya Player ID dhundho"><button type="button" class="btn ghost" style="flex:0" onclick="searchPick('${id}')">Dhundho</button></div>
   <div id="${id}-results"></div><div id="${id}-chosen"></div>`;
 }
+// Normal Match page — Affu ke screenshot jaisa design
+const nmPeople = '<svg viewBox="0 0 64 44" aria-hidden="true"><circle cx="32" cy="13" r="9"/><path d="M14 42c1-11 8-17 18-17s17 6 18 17z"/><circle cx="11" cy="18" r="7"/><path d="M0 40c1-8 5-13 12-14 2 3 3 7 3 14z"/><circle cx="53" cy="18" r="7"/><path d="M52 26c7 1 11 6 12 14H49c0-7 1-11 3-14z"/></svg>';
+const nmPerson = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4.2"/><path d="M3.5 21c.8-4.6 4-7 8.5-7s7.7 2.4 8.5 7z"/></svg>';
+function nmSavedTeam(side) {
+  const id = 'saved' + side, onchange = `useSavedTeam('${side}')`;
+  if (!myTeams.length) return `<div class="nm-saved"><span class="nm-people">${nmPeople}</span><p>Save ki hui team nahi hai — <a href="#/my-teams">Meri Team</a> mein bana lo, phir yahan ek tap mein aa jayegi.</p></div>`;
+  return `<div class="nm-saved"><span class="nm-people">${nmPeople}</span><div class="nm-savedbox"><label for="${id}">Save ki hui team chuno</label>
+    <select id="${id}" onchange="${onchange}"><option value="">— Haath se team banao —</option>
+    ${myTeams.map(t => `<option value="${t.id}">${esc(t.name)} (${t.players.length} khiladi)</option>`).join('')}</select></div></div>`;
+}
+function nmPlayerPicker(id, label) {
+  return `<section class="nm-pickercard"><div class="nm-pickerhead"><span class="nm-people small">${nmPeople}</span><strong>${label} — Player ID se khiladi jodo</strong></div>
+  <div class="nm-searchrow"><span class="nm-inputwrap"><span class="nm-person">${nmPerson}</span><input id="${id}-search" placeholder="Naam ya Player ID dhundo!" aria-label="${label} dhundo"></span>
+  <button type="button" class="nm-dhundo" onclick="searchPick('${id}')">Dhundo</button></div>
+  <div id="${id}-results"></div><div id="${id}-chosen" class="nm-chosen"></div></section>`;
+}
+function nmRule(name, label) {
+  return `<label class="nm-rule"><span>${label}</span><input type="checkbox" name="${name}" checked><span class="nm-tick" aria-hidden="true">✓</span></label>`;
+}
 const chosen = { teamA: [], teamB: [], tourney: [], myTeam: [] };
 async function searchPick(id) {
   const q = document.getElementById(id + '-search').value;
@@ -421,25 +476,39 @@ async function viewNewMatch(tournamentId = null) {
   chosen.teamA = [{ id: me.id, name: me.name }]; chosen.teamB = [];
   matchLogos = { A: null, B: null };
   await loadMyTeams();
-  app.innerHTML = `<div class="card"><h2>${tournamentId ? 'Tournament Match' : 'Normal Match'} Banao</h2>
-  <form id="matchform">
-  <div class="row"><div>${savedTeamSelect('savedA', "useSavedTeam('A')")}</div>
-  <div>${savedTeamSelect('savedB', "useSavedTeam('B')")}</div></div>
-  <div class="row"><div><label>Team A ka Naam</label><input name="teamA" id="teamAname" required placeholder="Jaise: Gaya Strikers"></div>
-  <div><label>Team B ka Naam</label><input name="teamB" id="teamBname" required placeholder="Jaise: Sherghati Kings"></div></div>
-  <div class="row center"><div id="logoAprev"></div><div id="logoBprev"></div></div>
-  <div class="row"><div><label>Overs</label><input name="overs" type="number" value="10" min="1" max="50"></div>
-  <div><label>Ek Team mein Khiladi</label><input name="playersPerTeam" type="number" value="11" min="2" max="11"></div>
-  <div><label>Ball</label><select name="ball"><option>Tennis</option><option>Leather</option></select></div></div>
-  <h3>Match ke Apne Rules</h3>
-  <div class="switch"><span>Bye ka run hai?</span><input type="checkbox" name="bye" checked></div>
-  <div class="switch"><span>No-Ball par 1 run hai?</span><input type="checkbox" name="noBallRun" checked></div>
-  <div class="switch"><span>Free Hit hai?</span><input type="checkbox" name="freeHit" checked></div>
-  <div class="switch"><span>Wide par 1 run hai?</span><input type="checkbox" name="wideRun" checked></div>
-  ${playerPicker('teamA', 'Team A ke Khiladi')}
-  ${playerPicker('teamB', 'Team B ke Khiladi')}
-  <p class="muted">Match banate hi har khiladi ke email par OTP jayega. Woh approve karega tabhi add hoga — bina ijazat kisi ki profile kharab nahi hogi.</p>
-  <button class="btn" style="width:100%">Match Banao, OTP Bhejo</button></form></div>`;
+  app.innerHTML = `<div class="nm-wrap">
+  <div class="nm-header"><span class="nm-ball" aria-hidden="true"></span>
+    <div class="nm-headtext"><h2>${tournamentId ? 'Tournament Match' : 'Normal Match'} Banao</h2><p>Apne match ko aasani se create karein</p></div>
+    <span class="nm-stripes" aria-hidden="true"></span></div>
+  <form id="matchform" class="nm-form">
+  <div class="nm-teams">
+    <section class="nm-teamcard">${nmSavedTeam('A')}
+      <label class="nm-teamlabel" for="teamAname">Team A ka Naam</label>
+      <span class="nm-inputwrap"><span class="nm-person">${nmPerson}</span><input name="teamA" id="teamAname" required placeholder="Jaise: Gaya Striker"></span>
+      <div id="logoAprev" class="nm-logoprev"></div></section>
+    <section class="nm-teamcard">${nmSavedTeam('B')}
+      <label class="nm-teamlabel" for="teamBname">Team B ka Naam</label>
+      <span class="nm-inputwrap"><span class="nm-person">${nmPerson}</span><input name="teamB" id="teamBname" required placeholder="Jaise: Sherghati Ki"></span>
+      <div id="logoBprev" class="nm-logoprev"></div></section>
+  </div>
+  <div class="nm-triple">
+    <section class="nm-minicard"><div class="nm-minilabel"><span class="nm-miniball purple"></span><label for="nm-overs">Overs</label></div>
+      <select id="nm-overs" name="overs">${[5,6,8,10,12,15,20,30,50].map(n => `<option${n===10?' selected':''}>${n}</option>`).join('')}</select></section>
+    <section class="nm-minicard"><div class="nm-minilabel"><span class="nm-people green">${nmPeople}</span><label for="nm-players">Ek Team mein Khiladi</label></div>
+      <select id="nm-players" name="playersPerTeam">${[5,6,7,8,9,10,11].map(n => `<option${n===11?' selected':''}>${n}</option>`).join('')}</select></section>
+    <section class="nm-minicard"><div class="nm-minilabel"><span class="nm-miniball orange"></span><label for="nm-ball">Ball</label></div>
+      <select id="nm-ball" name="ball"><option>Tennis</option><option>Leather</option></select></section>
+  </div>
+  <section class="nm-rules"><div class="nm-ruleshead"><span class="nm-gavel" aria-hidden="true">🔨</span><h3>Match ke Apne Rules</h3><span class="nm-stripes small" aria-hidden="true"></span><span class="nm-gear" aria-hidden="true">⚙</span></div>
+  ${nmRule('bye', 'Bye ka run hai?')}
+  ${nmRule('noBallRun', 'No-Ball par 1 run hai?')}
+  ${nmRule('freeHit', 'Free Hit hai?')}
+  ${nmRule('wideRun', 'Wide par 1 run hai?')}
+  </section>
+  ${nmPlayerPicker('teamA', 'Team A ke Khiladi')}
+  ${nmPlayerPicker('teamB', 'Team B ke Khiladi')}
+  <div class="nm-otpnote"><span class="nm-bulb" aria-hidden="true">💡</span><p>Match banate hi har khiladi ke email par OTP jayega. Woh approve karega tabhi add hoga — bina ijazat kisi ki profile kharab nahi hogi.</p></div>
+  <button class="nm-submit" type="submit"><span aria-hidden="true">▶</span> Match Banao, OTP Bhejo <span aria-hidden="true">→</span></button></form></div>`;
   renderChosen('teamA');
   document.getElementById('matchform').onsubmit = async e => {
     e.preventDefault();
@@ -554,7 +623,10 @@ function renderMatch(m, isCreator) {
   <div class="center">${(inn.overBalls.length ? inn.overBalls : inn.lastOverBalls).map(ballChip).join('') || '<span class="muted">Over shuru hone wala hai</span>'}</div>
   ${isCreator && st.status === 'live' ? scoringPad(m, inn) : ''}
   ${isCreator && st.status === 'innings_break' ? secondInningsForm(m) : ''}
-  ${isCreator && m.status !== 'band' && m.status !== 'complete' && (m.status === 'live' || m.status === 'innings_break' || st.status === 'live' || st.status === 'innings_break') ? `<button id="livebandbtn" class="btn danger" style="display:block;width:100%;color:#fff;margin:12px 0;padding:16px 18px;font-size:17px;border:2px solid #FFCC25;border-radius:14px" onclick="bandMatch('${m.id}')">⛔ Live Band Karo</button>` : ''}
+  ${isCreator && m.status !== 'band' && m.status !== 'complete' && m.status !== 'cancelled' && (m.status === 'live' || m.status === 'innings_break' || st.status === 'live' || st.status === 'innings_break') ? `<div class="matchactions">
+    <button id="livebandbtn" class="bandbtn" onclick="bandMatch('${m.id}')">⛔ Live Band Karo</button>
+    <button id="matchcancelbtn" class="cancelbtn" onclick="cancelMatch('${m.id}')">✕ Match Cancel Karo</button></div>
+    <p class="matchactions-note"><strong>Live Band</strong> = match ruk jayega, scorecard waisa hi rahega.<br><strong>Cancel</strong> = match hi radd, list/ginati mein nahi dikhega aur record mein nahi judega.</p>` : ''}
   ${scorecardHtml(m)}
   </div>`;
 }
@@ -616,6 +688,11 @@ async function undoBall(id) {
 async function bandMatch(id) {
   if (!confirm('Pakka live band karna hai?\nBand karne ke baad scoring dobara nahi hogi.')) return;
   try { await post(`/api/matches/${id}/band`, {}); toast('Live band ho gaya hai'); viewMatch(id); }
+  catch (e) { toast(e.message); }
+}
+async function cancelMatch(id) {
+  if (!confirm('Pakka match cancel karna hai? Ye wapas nahi aayega.\nMatch list aur ginati mein nahi dikhega aur khiladiyon ke record mein nahi judega.')) return;
+  try { await post(`/api/matches/${id}/cancel`, {}); toast('Match cancel ho gaya hai'); location.hash = '#/'; route(); }
   catch (e) { toast(e.message); }
 }
 function shareMatch() {
@@ -910,6 +987,7 @@ async function route() {
     if (!parts.length) return await viewHome();
     if (parts[0] === 'live') return await viewLive();
     if (parts[0] === 'login') return authForm(false);
+    if (parts[0] === 'forgot-password') return viewForgot();
     if (parts[0] === 'register') return authForm(true);
     if (parts[0] === 'players') return await viewPlayers();
     if (parts[0] === 'player') return await viewPlayer(parts[1]);

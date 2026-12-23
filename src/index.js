@@ -287,6 +287,47 @@ export default {
         if (!user || !(await checkPassword(body.password || '', user.password_hash))) return err('Email ya password galat hai', 401);
         return json({ ok: true, user: { ...publicUser(user), email: user.email } }, 200, { 'set-cookie': await makeSession(env, user.id) });
       }
+      // ---------- Password bhool gaye (email code se naya password) ----------
+      // Suraksha: email account hai ya nahi, bahar wale ko pata nahi chalega —
+      // hamesha ek jaisa sandesh. Code hashed, 10 minute, 5 galat koshish par rok, ek baar hi chale.
+      if (path === '/api/forgot-password' && req.method === 'POST') {
+        const email = String(body.email || '').trim().toLowerCase();
+        const generic = { ok: true, message: 'Agar account hai to code bhej diya hai. Email check karo.' };
+        if (!validEmail(email)) return json(generic);
+        const user = await env.DB.prepare('SELECT id,name,email FROM users WHERE email=?').bind(email).first();
+        if (!user) return json(generic);
+        const recent = await env.DB.prepare("SELECT created_at FROM otps WHERE purpose='password_reset' AND player_id=? ORDER BY created_at DESC").bind(user.id).first();
+        if (recent && now() - recent.created_at < 60e3) return json(generic); // baar-baar code mat bhejo
+        await env.DB.prepare("UPDATE otps SET used=1 WHERE purpose='password_reset' AND player_id=? AND used=0").bind(user.id).run();
+        const code = otpCode();
+        await env.DB.prepare('INSERT INTO otps (id,purpose,ref_id,player_id,otp_hash,expires_at,created_at) VALUES (?,?,?,?,?,?,?)')
+          .bind(uid('otp_'), 'password_reset', user.id, user.id, await sha256(code), now() + 10 * 60e3, now()).run();
+        try {
+          await sendEmail(env, user.email, 'Bihar Local Cricket Scoring — Password Badalne Ka Code',
+            `Namaste ${user.name},\n\nAapne password badalne ka code manga hai. Code hai: ${code}\nYe code 10 minute mein khatam ho jayega.\n\nAgar aapne code nahi manga to is email ko chhod do, aapka password waisa hi rahega. Code kisi ko mat do.\n\n— Bihar Local Cricket Scoring (Founder & Owner: Affan Ansari)`);
+        } catch { /* sandesh hamesha ek jaisa, email hai ya nahi pata na chale */ }
+        return json(generic);
+      }
+      if (path === '/api/reset-password' && req.method === 'POST') {
+        const email = String(body.email || '').trim().toLowerCase();
+        const newPassword = String(body.newPassword || '');
+        if (newPassword.length < 6) return err('Naya password kam se kam 6 akshar ka rakho');
+        const user = validEmail(email)
+          ? await env.DB.prepare('SELECT id,email FROM users WHERE email=?').bind(email).first() : null;
+        const bad = () => err('Code galat hai ya samay khatam ho gaya hai. Naya code mangao.');
+        if (!user) return bad();
+        const row = await env.DB.prepare("SELECT * FROM otps WHERE purpose='password_reset' AND player_id=? AND used=0 ORDER BY created_at DESC").bind(user.id).first();
+        if (!row || row.expires_at < now()) return bad();
+        if (row.attempts >= 5) return err('Bahut baar galat code dala, naya code mangao');
+        if (await sha256(String(body.code || '')) !== row.otp_hash) {
+          await env.DB.prepare('UPDATE otps SET attempts=attempts+1 WHERE id=?').bind(row.id).run();
+          return bad();
+        }
+        await env.DB.prepare('UPDATE otps SET used=1 WHERE id=?').bind(row.id).run();
+        await env.DB.prepare('UPDATE users SET password_hash=? WHERE id=?').bind(await hashPassword(newPassword), user.id).run();
+        await env.DB.prepare('DELETE FROM sessions WHERE user_id=?').bind(user.id).run(); // purane login band
+        return json({ ok: true, message: 'Naya password ban gaya hai. Ab naye password se Sign In karo.' });
+      }
       if (path === '/api/logout') return json({ ok: true }, 200, { 'set-cookie': 'blcs_session=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0' });
       if (path === '/api/me') return json({ user: me ? { ...publicUser(me), email: me.email } : null });
 
@@ -294,7 +335,7 @@ export default {
       if (path === '/api/stats' && req.method === 'GET') {
         const row = await env.DB.prepare(`SELECT
           (SELECT COUNT(*) FROM users) AS players,
-          (SELECT COUNT(*) FROM matches) AS matches,
+          (SELECT COUNT(*) FROM matches WHERE status!='cancelled') AS matches,
           (SELECT COUNT(*) FROM tournaments) AS tournaments,
           (SELECT COUNT(*) FROM teams) AS teams`).first();
         return json({ players: row.players, matches: row.matches, tournaments: row.tournaments, teams: row.teams });
@@ -383,7 +424,7 @@ export default {
 
       // ---------- Matches ----------
       if (path === '/api/matches' && req.method === 'GET') {
-        const rows = await env.DB.prepare("SELECT * FROM matches WHERE status!='pending_approval' ORDER BY updated_at DESC LIMIT 30").all();
+        const rows = await env.DB.prepare("SELECT * FROM matches WHERE status NOT IN ('pending_approval','cancelled') ORDER BY updated_at DESC LIMIT 30").all();
         return json({ matches: rows.results.map(matchView) });
       }
       if (path === '/api/matches' && req.method === 'POST') {
@@ -407,7 +448,7 @@ export default {
           `${me.name} ne aapko "${c.teamA} vs ${c.teamB}" match mein add karna chaha hai.`);
         return json({ ok: true, matchId: id, message: 'Har khiladi ke email par approval OTP bheja gaya hai' });
       }
-      const mRoute = path.match(/^\/api\/matches\/([\w-]+)(\/(approve|start|ball|undo|second-innings|resend-otp|band))?$/);
+      const mRoute = path.match(/^\/api\/matches\/([\w-]+)(\/(approve|start|ball|undo|second-innings|resend-otp|band|cancel))?$/);
       if (mRoute) {
         const row = await env.DB.prepare('SELECT * FROM matches WHERE id=?').bind(mRoute[1]).first();
         if (!row) return err('Match nahi mila', 404);
@@ -426,7 +467,19 @@ export default {
           return json({ ok: true });
         }
         if (!me || me.id !== row.creator_id)
-          return err(action === 'band' ? 'Live sirf match banane wala band kar sakta hai' : 'Scoring sirf match banane wala kar sakta hai', 403);
+          return err(action === 'band' ? 'Live sirf match banane wala band kar sakta hai'
+            : action === 'cancel' ? 'Match sirf match banane wala cancel kar sakta hai'
+            : 'Scoring sirf match banane wala kar sakta hai', 403);
+        // Match Cancel Karo — sirf match banane wala. Cancel matlab match radd:
+        // live list aur ginati mein nahi dikhega, khiladiyon ke record mein nahi judega.
+        if (action === 'cancel') {
+          if (row.status === 'cancelled') return err('Match pehle se cancel hai');
+          if (row.status === 'complete') return err('Match khatam ho chuka hai, cancel nahi ho sakta');
+          await env.DB.prepare('DELETE FROM player_match_stats WHERE match_id=?').bind(row.id).run();
+          await env.DB.prepare("DELETE FROM otps WHERE ref_id=?").bind(row.id).run();
+          await env.DB.prepare("UPDATE matches SET status='cancelled',result='',winner=NULL,motm_player_id=NULL,updated_at=? WHERE id=?").bind(now(), row.id).run();
+          return json({ ok: true, message: 'Match cancel ho gaya hai' });
+        }
         // Live Band Karo — sirf match banane wala, sirf chalte hue match par
         if (action === 'band') {
           if (row.status === 'band') return err('Match pehle se band hai');
@@ -438,6 +491,7 @@ export default {
         }
         // Band match par dobara scoring bilkul nahi hogi
         if (row.status === 'band') return err('Match band ho gaya hai, ab scoring nahi hogi');
+        if (row.status === 'cancelled') return err('Match cancel ho gaya hai, ab scoring nahi hogi');
         if (action === 'start') {
           if (row.status !== 'pending_approval') return err('Match pehle se shuru ho chuka hai');
           const all = [...cfg.teamAPlayers, ...cfg.teamBPlayers];
