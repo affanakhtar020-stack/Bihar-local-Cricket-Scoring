@@ -4,11 +4,54 @@ let me = null, pollTimer = null, scoreSmall = false;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function toast(msg) { const t = document.getElementById('toast'); t.textContent = msg; t.style.display = 'block'; setTimeout(() => t.style.display = 'none', 3600); }
 async function api(path, opts = {}) {
-  const r = await fetch(path, { headers: { 'content-type': 'application/json' }, ...opts });
+  let r;
+  try { r = await fetch(path, { headers: { 'content-type': 'application/json' }, ...opts }); }
+  catch { const e = new Error('Net nahi hai'); e.network = true; throw e; }
   const d = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(d.error || 'Kuch galat ho gaya');
   return d;
 }
+// ---------- Offline scoring queue ----------
+// Net jaye to ball phone mein save ho jati hai, net aate hi apne aap server par jud jati hai.
+const QUEUE_KEY = 'blcs-ball-queue';
+const loadQueue = () => { try { return JSON.parse(localStorage.getItem(QUEUE_KEY)) || []; } catch { return []; } };
+const saveQueue = q => { try { localStorage.setItem(QUEUE_KEY, JSON.stringify(q)); } catch {} updateQueueBadge(); };
+function updateQueueBadge() {
+  const el = document.getElementById('queuebadge');
+  if (!el) return;
+  const n = loadQueue().length;
+  el.hidden = !n;
+  el.textContent = n ? `📴 Net nahi hai — ${n} ball phone mein save hai, net aate hi jud jayegi` : '';
+}
+let flushing = false;
+async function flushQueue() {
+  if (flushing || !navigator.onLine) return;
+  const q = loadQueue();
+  if (!q.length) return;
+  flushing = true;
+  let sent = 0;
+  while (q.length) {
+    const item = q[0];
+    try {
+      if (item.kind === 'undo') await post(`/api/matches/${item.matchId}/undo`, {});
+      else if (item.kind === 'second') await post(`/api/matches/${item.matchId}/second-innings`, item.body);
+      else await post(`/api/matches/${item.matchId}/ball`, { event: item.event });
+      q.shift(); sent++;
+    } catch (e) {
+      if (e.network) break;            // net phir gaya, baaki baad mein
+      q.shift();                        // server ne mana kiya (galat ball) — hata do, atakna nahi chahiye
+      toast('Ek save ball server ne nahi li: ' + e.message);
+    }
+  }
+  saveQueue(q);
+  flushing = false;
+  if (sent) {
+    toast(`Net aa gaya — ${sent} save ball jud gayi`);
+    if (location.hash.startsWith('#/match/')) route();
+  }
+}
+window.addEventListener('online', flushQueue);
+setInterval(flushQueue, 10000);
 const post = (path, body) => api(path, { method: 'POST', body: JSON.stringify(body) });
 // DP (profile photo) — na ho to naam ke pehle akshar wala gol design
 const avatar = (player, cls = '') => player && player.hasPhoto
@@ -330,6 +373,11 @@ async function viewHome() {
     ${matches.length ? matches.slice(0, 3).map(homeMatchRow).join('')
       : '<div class="hp-nomatch"><span class="hp-quote">“</span> Abhi koi match nahi hai. Pehla match aap shuru karo!”</div>'}
   </section>
+  ${window.matchMedia('(display-mode: standalone)').matches || navigator.standalone ? '' :
+  `<section class="card installcard"><span style="font-size:26px">📱</span>
+    <div class="grow"><h3>Phone par App Lagao</h3>
+    <div class="muted">Home screen par icon aa jayega, net na ho to bhi scoring chalegi.</div></div>
+    <button class="btn" onclick="installApp()">App Lagao</button></section>`}
   </div>`;
   // Live ginati — asal database se. API fail ho to patti chhup jaye, error na dikhe.
   try {
@@ -747,6 +795,7 @@ function renderMatch(m, isCreator) {
     ${st.motm ? `<div class="card" style="border-color:var(--warn)"><div style="font-size:34px">🏆</div>
       <strong>Man of the Match: ${pname(st.motm.playerId)}</strong><div class="muted">${esc(st.motm.reason)}</div></div>` : ''}
   </div>
+  <div id="queuebadge" class="queuebadge" hidden></div>
   <div class="batsmen">${batRow(inn.strikerId)}${batRow(inn.nonStrikerId)}</div>
   <div class="bowlerline"><span>${pavatar(inn.bowlerId)} ⚾ ${pname(inn.bowlerId)}</span><strong>${overs(bw.balls)}-${bw.maidens}-${bw.runs}-${bw.wickets}</strong></div>
   <div class="center">${(inn.overBalls.length ? inn.overBalls : inn.lastOverBalls).map(ballChip).join('') || '<span class="muted">Over shuru hone wala hai</span>'}</div>
@@ -758,6 +807,7 @@ function renderMatch(m, isCreator) {
     <p class="matchactions-note"><strong>Live Band</strong> = match ruk jayega, scorecard waisa hi rahega.<br><strong>Cancel</strong> = match hi radd, list/ginati mein nahi dikhega aur record mein nahi judega.</p>` : ''}
   ${scorecardHtml(m)}
   </div>`;
+  updateQueueBadge();
 }
 function scoringPad(m, inn) {
   if (inn.needBatsman) {
@@ -855,14 +905,33 @@ function secondInningsForm(m) {
     <button class="btn ok" style="width:100%" onclick="startSecond('${m.id}')">Dusri Innings Shuru Karo</button></div>`;
 }
 async function startSecond(id) {
-  try { await post(`/api/matches/${id}/second-innings`, { openers: [document.getElementById('s-op1').value, document.getElementById('s-op2').value], firstBowler: document.getElementById('s-fb').value }); viewMatch(id); }
-  catch (e) { toast(e.message); }
+  const body = { openers: [document.getElementById('s-op1').value, document.getElementById('s-op2').value], firstBowler: document.getElementById('s-fb').value };
+  try { await post(`/api/matches/${id}/second-innings`, body); viewMatch(id); }
+  catch (e) {
+    if (e.network) { const q = loadQueue(); q.push({ kind: 'second', matchId: id, body }); saveQueue(q);
+      toast('Net nahi hai — dusri innings save ho gayi, net aate hi shuru ho jayegi'); }
+    else toast(e.message);
+  }
 }
 async function sendBall(id, event) {
-  try { await post(`/api/matches/${id}/ball`, { event }); viewMatch(id); } catch (e) { toast(e.message); }
+  try { await post(`/api/matches/${id}/ball`, { event }); viewMatch(id); }
+  catch (e) {
+    if (e.network) { const q = loadQueue(); q.push({ kind: 'ball', matchId: id, event }); saveQueue(q);
+      toast('Net nahi hai — ball phone mein save ho gayi, net aate hi jud jayegi'); }
+    else toast(e.message);
+  }
 }
 async function undoBall(id) {
-  try { await post(`/api/matches/${id}/undo`, {}); viewMatch(id); } catch (e) { toast(e.message); }
+  const q = loadQueue();
+  if (q.length && q[q.length - 1].matchId === id) {  // pehle save wali ball hatao
+    q.pop(); saveQueue(q); toast('Save wali aakhri ball hata di'); return;
+  }
+  try { await post(`/api/matches/${id}/undo`, {}); viewMatch(id); }
+  catch (e) {
+    if (e.network) { q.push({ kind: 'undo', matchId: id }); saveQueue(q);
+      toast('Net nahi hai — undo save ho gaya, net aate hi ho jayega'); }
+    else toast(e.message);
+  }
 }
 async function bandMatch(id) {
   if (!confirm('Pakka live band karna hai?\nBand karne ke baad scoring dobara nahi hogi.')) return;
@@ -1202,6 +1271,25 @@ async function route() {
   } catch (e) { app.innerHTML = `<div class="card">⚠️ ${esc(e.message)}</div>`; }
 }
 window.addEventListener('hashchange', route);
-(async () => { me = (await api('/api/me').catch(() => ({}))).user || null; route(); })();
+// ---------- PWA: phone par app jaisa install ----------
+let installPrompt = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installPrompt = e; });
+async function installApp() {
+  if (installPrompt) {
+    installPrompt.prompt();
+    const choice = await installPrompt.userChoice.catch(() => null);
+    if (choice && choice.outcome === 'accepted') toast('App lag gaya! Home screen par icon dekho');
+    installPrompt = null;
+    return;
+  }
+  const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  toast(isIos
+    ? 'iPhone par: neeche Share (⬆) dabao, phir "Add to Home Screen" chuno'
+    : 'Browser ke menu (⋮) mein "Add to Home screen" / "Install app" chuno');
+}
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+}
+(async () => { me = (await api('/api/me').catch(() => ({}))).user || null; route(); flushQueue(); })();
 
-// version: 20261224-2-scoring-pad
+// version: 20261224-3-pwa-offline

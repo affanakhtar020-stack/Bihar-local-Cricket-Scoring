@@ -234,7 +234,7 @@ export default {
     const url = new URL(req.url), path = url.pathname;
     if (!path.startsWith('/api/')) {
       const assetRes = await env.ASSETS.fetch(req);
-      const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml; charset=utf-8', '.svg': 'image/svg+xml' };
+      const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json; charset=utf-8' };
       const ext = path.includes('.') ? path.slice(path.lastIndexOf('.')).toLowerCase() : '';
       const headers = new Headers(assetRes.headers);
       // Assets galat content-type (octet-stream) ke saath upload hue the, isliye
