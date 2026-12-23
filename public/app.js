@@ -192,11 +192,66 @@ function nav() {
     links.slice(0, 4).map(item).join('') + searchItem + item(links[4]);
   const prof = document.getElementById('topprofile');
   if (prof) prof.href = me ? '#/profile' : '#/login';
+  updateBellBadge();
   document.getElementById('topnav').innerHTML = me
     ? `<span class="topuser">${esc(me.name)} <small>(${esc(me.id)})</small></span><span class="topsep">|</span><button onclick="logout()">Logout</button>`
     : `<a href="#/login"><span class="toplic">➜</span> Login</a><span class="topsep">|</span><a href="#/register"><span class="toplic">👤+</span> Account Banao</a>`;
 }
 async function logout() { await post('/api/logout', {}); me = null; nav(); location.hash = '#/'; route(); }
+// Ghanti par asli notification ginati — approve karna baaki ho to laal number dikhega
+async function updateBellBadge() {
+  const badge = document.getElementById('bellbadge');
+  if (!badge) return;
+  if (!me) { badge.hidden = true; return; }
+  try {
+    const { count } = await api('/api/my/notifications');
+    badge.textContent = count > 9 ? '9+' : count;
+    badge.hidden = !count;
+  } catch { badge.hidden = true; }
+}
+async function viewNotifications() {
+  if (!me) { app.innerHTML = '<div class="card">Notification dekhne ke liye pehle <a href="#/login">login</a> karo.</div>'; return; }
+  const { notifications } = await api('/api/my/notifications');
+  const card = n => {
+    if (n.type === 'match_approval') return `<div class="card notifcard"><span style="font-size:24px">🏏</span>
+      <div class="grow"><h3>${esc(n.title)}</h3>
+      <div class="muted">${esc(n.byName)} ne aapko is match mein add karna chaha hai. Approve karoge tabhi aap match mein judoge.</div>
+      <div class="notif-actions"><button class="btn ok" onclick="approveMatchSelf('${n.matchId}',true)">✓ Ek Tap Mein Approve Karo</button>
+      <a class="btn ghost" href="#/match/${n.matchId}">Match Dekho</a></div>
+      <p class="approve-note">Email par OTP bhi gaya hai — chaaho to match khol kar OTP dal kar bhi approve kar sakte ho.</p></div></div>`;
+    if (n.type === 'team_approval') return `<div class="card notifcard"><span style="font-size:24px">🏆</span>
+      <div class="grow"><h3>${esc(n.title)}</h3>
+      <div class="muted">${esc(n.byName)} ne aapko tournament "${esc(n.tournamentName)}" ki is team mein add karna chaha hai.</div>
+      <div class="notif-actions"><button class="btn ok" onclick="approveTeamSelf('${n.tournamentId}','${n.teamId}',true)">✓ Ek Tap Mein Approve Karo</button>
+      <a class="btn ghost" href="#/tournament/${n.tournamentId}">Tournament Dekho</a></div>
+      <p class="approve-note">Email par OTP bhi gaya hai — chaaho to OTP dal kar bhi approve kar sakte ho.</p></div></div>`;
+    return `<div class="card notifcard"><span style="font-size:24px">⏳</span>
+      <div class="grow"><h3>${esc(n.title)}</h3>
+      <div class="muted">Aapke match mein ${n.waiting} khiladiyon ka approval baaki hai. Match khol kar OTP dobara bhej sakte ho.</div>
+      <div class="notif-actions"><a class="btn" href="#/match/${n.matchId}">Match Kholo</a></div></div></div>`;
+  };
+  app.innerHTML = `<h2>🔔 Notification</h2>` + (notifications.length ? notifications.map(card).join('')
+    : '<div class="card muted">Abhi koi notification nahi hai. Koi aapko match ya team mein add karega to yahan dikhega aur ek tap mein approve kar sakoge.</div>');
+  updateBellBadge();
+}
+async function approveMatchSelf(matchId, fromNotif) {
+  try { await post(`/api/matches/${matchId}/approve-self`, {}); toast('Approve ho gaya!'); updateBellBadge();
+    if (fromNotif) viewNotifications(); else viewMatch(matchId); }
+  catch (e) { toast(e.message); }
+}
+async function approveTeamSelf(tournamentId, teamId, fromNotif) {
+  try { await post(`/api/tournaments/${tournamentId}/approve-team-self`, { teamId }); toast('Approve ho gaya!'); updateBellBadge();
+    if (fromNotif) viewNotifications(); else viewTournament(tournamentId); }
+  catch (e) { toast(e.message); }
+}
+async function resendMatchOtp(matchId, pid) {
+  try { const d = await post(`/api/matches/${matchId}/resend-otp`, { playerId: pid }); toast(d.message); }
+  catch (e) { toast(e.message); }
+}
+async function resendTeamOtp(tournamentId, teamId, pid) {
+  try { const d = await post(`/api/tournaments/${tournamentId}/resend-team-otp`, { teamId, playerId: pid }); toast(d.message); }
+  catch (e) { toast(e.message); }
+}
 const overs = b => `${Math.floor(b/6)}.${b%6}`;
 function scoreLine(m) {
   if (!m.state) return '<span class="muted">Approval baaki hai</span>';
@@ -612,11 +667,15 @@ async function viewMatch(id) {
   if (m.status === 'pending_approval') {
     const all = [...m.config.teamAPlayers, ...m.config.teamBPlayers];
     app.innerHTML = `<div class="card"><h2>${teamLogo(m.config.teamALogo)} ${esc(m.config.teamA)} vs ${teamLogo(m.config.teamBLogo)} ${esc(m.config.teamB)}</h2>
-    <p>Har khiladi ko apne email par aaya OTP dal kar approve karna hai. Sab approve karein tab match shuru hoga.</p>
+    <p>Har khiladi ko approve karna hai — login karke <strong>ek tap mein</strong>, ya email par aaya OTP dal kar. Sab approve karein tab match shuru hoga.</p>
     ${all.map(pid => `<div class="switch"><span class="playerline">${pavatar(pid)}<span>${pname(pid)} <span class="chip">${esc(pid)}</span></span></span>
       ${m.approvals[pid] ? '<span style="color:var(--ok);font-weight:800">✓ Approved</span>'
-        : `<span class="row" style="flex:0"><input id="otp-${pid}" placeholder="OTP" maxlength="6" style="width:90px;margin:0">
-           <button class="btn" onclick="approvePlayer('${m.id}','${pid}')">Approve</button></span>`}</div>`).join('')}
+        : `<span style="flex:0;text-align:right">
+           ${me && me.id === pid ? `<button class="btn ok" onclick="approveMatchSelf('${m.id}')">✓ Ek Tap Approve</button><br>` : ''}
+           <span class="row" style="flex:0;margin-top:6px"><input id="otp-${pid}" placeholder="OTP" maxlength="6" style="width:90px;margin:0">
+           <button class="btn" onclick="approvePlayer('${m.id}','${pid}')">Approve</button></span>
+           ${isCreator || (me && me.id === pid) ? `<button class="btn ghost" style="margin-top:6px" onclick="resendMatchOtp('${m.id}','${pid}')">OTP Dobara Bhejo</button>` : ''}
+           </span>`}</div>`).join('')}
     ${isCreator ? `<hr><h3>Match Shuru Karo</h3>
       <label>Pehle batting kaun karega?</label><select id="batfirst"><option value="A">${esc(m.config.teamA)}</option><option value="B">${esc(m.config.teamB)}</option></select>
       <label>Opener 1 (Striker)</label><select id="op1"></select>
@@ -1011,8 +1070,16 @@ async function viewTournament(id) {
   <div class="card">${bestPlayersHtml(d.leaderboard || [])}
     <p class="muted" style="margin:8px 0 0">Orange Cap sabse zyada run wale ko, Purple Cap sabse zyada wicket wale ko — is tournament ke asal record se.</p></div>
   <div class="card"><h3>Teams</h3>
-    ${d.teams.map(team => `<div class="switch"><span>${teamLogo(team.logo_id)} <strong>${esc(team.team_name)}</strong> <span class="chip">${esc(team.status)}</span><br>
-      <span class="muted">${JSON.parse(team.player_ids).map(pid => pavatar(pid) + ' ' + pname(pid)).join(' &nbsp; ')}</span></span></div>`).join('') || '<p class="muted">Abhi koi team nahi judi.</p>'}
+    ${d.teams.map(team => { const approvals = JSON.parse(team.approvals || '{}');
+      return `<div style="padding:10px 0;border-bottom:1px solid var(--border)"><span>${teamLogo(team.logo_id)} <strong>${esc(team.team_name)}</strong> <span class="chip">${team.status === 'approved' ? '✓ Pakki Team' : 'Approval Baaki'}</span></span>
+      ${JSON.parse(team.player_ids).map(pid => `<div class="switch"><span class="playerline">${pavatar(pid)}<span>${pname(pid)}</span></span>
+        ${approvals[pid] ? '<span style="color:var(--ok);font-weight:800">✓ Approved</span>'
+          : `<span style="flex:0;text-align:right">
+             ${me && me.id === pid ? `<button class="btn ok" onclick="approveTeamSelf('${t.id}','${team.id}')">✓ Ek Tap Approve</button><br>` : ''}
+             <span class="row" style="flex:0;margin-top:6px"><input id="totp-${team.id}-${pid}" placeholder="OTP" maxlength="6" style="width:90px;margin:0">
+             <button class="btn" onclick="approveTeamOtp('${t.id}','${team.id}','${pid}')">Approve</button></span>
+             ${me && (me.id === team.captain_id || me.id === pid) ? `<button class="btn ghost" style="margin-top:6px" onclick="resendTeamOtp('${t.id}','${team.id}','${pid}')">OTP Dobara Bhejo</button>` : ''}
+             </span>`}</div>`).join('')}</div>`; }).join('') || '<p class="muted">Abhi koi team nahi judi.</p>'}
     ${me ? `<hr><h3>Apni Team Jodo</h3>${savedTeamSelect('savedTourney', 'useSavedTeamTourney()')}
       <div class="center" id="logoTprev"></div>
       <label>Team ka Naam</label><input id="teamname" placeholder="Jaise: Gaya Strikers">
@@ -1032,6 +1099,12 @@ function useSavedTeamTourney() {
   document.getElementById('logoTprev').innerHTML = teamLogo(team) + `<div class="muted">${esc(team.name)}</div>`;
   renderChosen('tourney');
   toast(team.name + ' ke khiladi aa gaye');
+}
+async function approveTeamOtp(tournamentId, teamId, pid) {
+  try { await post(`/api/tournaments/${tournamentId}/approve-team`,
+    { teamId, playerId: pid, code: document.getElementById(`totp-${teamId}-${pid}`).value });
+    toast('Approve ho gaya'); updateBellBadge(); viewTournament(tournamentId); }
+  catch (e) { toast(e.message); }
 }
 async function joinTeam(tid) {
   try {
@@ -1056,6 +1129,7 @@ async function route() {
   try {
     if (!parts.length) return await viewHome();
     if (parts[0] === 'live') return await viewLive();
+    if (parts[0] === 'notifications') return await viewNotifications();
     if (parts[0] === 'login') return authForm(false);
     if (parts[0] === 'forgot-password') return viewForgot();
     if (parts[0] === 'register') return authForm(true);
@@ -1075,4 +1149,4 @@ async function route() {
 window.addEventListener('hashchange', route);
 (async () => { me = (await api('/api/me').catch(() => ({}))).user || null; route(); })();
 
-// version: 20261224-0348-homepage-compact
+// version: 20261224-1-otp-approve

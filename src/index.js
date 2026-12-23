@@ -197,6 +197,8 @@ async function createApprovalOtps(env, purpose, refId, playerIds, contextText) {
   for (const pid of playerIds) {
     const player = await env.DB.prepare('SELECT name,email FROM users WHERE id=?').bind(pid).first();
     if (!player) throw new Error(`Player ID ${pid} nahi mili. Bina Player ID koi add nahi hoga.`);
+    // Purana OTP band karo — sirf sabse naya OTP chalega
+    await env.DB.prepare('UPDATE otps SET used=1 WHERE ref_id=? AND player_id=? AND used=0').bind(refId, pid).run();
     const code = otpCode();
     await env.DB.prepare('INSERT INTO otps (id,purpose,ref_id,player_id,otp_hash,expires_at,created_at) VALUES (?,?,?,?,?,?,?)')
       .bind(uid('otp_'), purpose, refId, pid, await sha256(code), now() + 30 * 60e3, now()).run();
@@ -457,7 +459,7 @@ export default {
           `${me.name} ne aapko "${c.teamA} vs ${c.teamB}" match mein add karna chaha hai.`);
         return json({ ok: true, matchId: id, message: 'Har khiladi ke email par approval OTP bheja gaya hai' });
       }
-      const mRoute = path.match(/^\/api\/matches\/([\w-]+)(\/(approve|start|ball|undo|second-innings|resend-otp|band|cancel))?$/);
+      const mRoute = path.match(/^\/api\/matches\/([\w-]+)(\/(approve|approve-self|start|ball|undo|second-innings|resend-otp|band|cancel))?$/);
       if (mRoute) {
         const row = await env.DB.prepare('SELECT * FROM matches WHERE id=?').bind(mRoute[1]).first();
         if (!row) return err('Match nahi mila', 404);
@@ -470,10 +472,28 @@ export default {
           await env.DB.prepare('UPDATE matches SET approvals=?,updated_at=? WHERE id=?').bind(JSON.stringify(approvals), now(), row.id).run();
           return json({ ok: true, approvals });
         }
+        // Ek tap approve — login khiladi apne account se approve kare, ye uski pehchan hai.
+        // Email OTP wala raasta bhi waise hi chalta rahega (Affu ka niyam).
+        if (action === 'approve-self') {
+          if (!me) return err('Pehle login karo', 401);
+          if (row.status !== 'pending_approval') return err('Match pehle se shuru ho chuka hai');
+          const all = [...cfg.teamAPlayers, ...cfg.teamBPlayers];
+          if (!all.includes(me.id)) return err('Aap is match ke khiladi nahi ho', 403);
+          approvals[me.id] = 1;
+          await env.DB.prepare('UPDATE otps SET used=1 WHERE ref_id=? AND player_id=? AND used=0').bind(row.id, me.id).run();
+          await env.DB.prepare('UPDATE matches SET approvals=?,updated_at=? WHERE id=?').bind(JSON.stringify(approvals), now(), row.id).run();
+          return json({ ok: true, approvals, message: 'Approve ho gaya' });
+        }
         if (action === 'resend-otp') {
-          if (!me || me.id !== row.creator_id) return err('Sirf match banane wala OTP dobara bhej sakta hai', 403);
-          await createApprovalOtps(env, 'match_approval', row.id, [body.playerId], `Match "${cfg.teamA} vs ${cfg.teamB}" ke liye approval OTP dobara bheja gaya hai.`);
-          return json({ ok: true });
+          const pid = body.playerId;
+          if (!me || (me.id !== row.creator_id && me.id !== pid))
+            return err('OTP sirf match banane wala ya khiladi khud dobara manga sakta hai', 403);
+          if (row.status !== 'pending_approval') return err('Match pehle se shuru ho chuka hai');
+          if (approvals[pid]) return err('Ye khiladi pehle se approve kar chuka hai');
+          const recent = await env.DB.prepare('SELECT created_at FROM otps WHERE ref_id=? AND player_id=? ORDER BY created_at DESC').bind(row.id, pid).first();
+          if (recent && now() - recent.created_at < 60e3) return err('OTP abhi bheja gaya hai, ek minute baad dobara mangao');
+          await createApprovalOtps(env, 'match_approval', row.id, [pid], `Match "${cfg.teamA} vs ${cfg.teamB}" ke liye approval OTP dobara bheja gaya hai.`);
+          return json({ ok: true, message: 'OTP dobara bhej diya gaya hai' });
         }
         if (!me || me.id !== row.creator_id)
           return err(action === 'band' ? 'Live sirf match banane wala band kar sakta hai'
@@ -538,7 +558,7 @@ export default {
           .bind(id, me.id, body.name, body.city || '', body.overs || 10, now()).run();
         return json({ ok: true, tournamentId: id });
       }
-      const tRoute = path.match(/^\/api\/tournaments\/([\w-]+)(\/(teams|approve-team|finish))?$/);
+      const tRoute = path.match(/^\/api\/tournaments\/([\w-]+)(\/(teams|approve-team|approve-team-self|resend-team-otp|finish))?$/);
       if (tRoute) {
         const t = await env.DB.prepare('SELECT * FROM tournaments WHERE id=?').bind(tRoute[1]).first();
         if (!t) return err('Tournament nahi mila', 404);
@@ -577,6 +597,33 @@ export default {
           const status = all.every(pid => approvals[pid]) ? 'approved' : 'pending_approval';
           await env.DB.prepare('UPDATE tournament_teams SET approvals=?,status=? WHERE id=?').bind(JSON.stringify(approvals), status, team.id).run();
           return json({ ok: true, status });
+        }
+        // Ek tap approve — login khiladi apne account se tournament team approve kare
+        if (action === 'approve-team-self') {
+          if (!me) return err('Pehle login karo', 401);
+          const team = await env.DB.prepare('SELECT * FROM tournament_teams WHERE id=? AND tournament_id=?').bind(body.teamId, t.id).first();
+          if (!team) return err('Team nahi mili', 404);
+          const all = JSON.parse(team.player_ids);
+          if (!all.includes(me.id)) return err('Aap is team ke khiladi nahi ho', 403);
+          const approvals = JSON.parse(team.approvals); approvals[me.id] = 1;
+          const status = all.every(pid => approvals[pid]) ? 'approved' : 'pending_approval';
+          await env.DB.prepare('UPDATE otps SET used=1 WHERE ref_id=? AND player_id=? AND used=0').bind(team.id, me.id).run();
+          await env.DB.prepare('UPDATE tournament_teams SET approvals=?,status=? WHERE id=?').bind(JSON.stringify(approvals), status, team.id).run();
+          return json({ ok: true, status, message: 'Approve ho gaya' });
+        }
+        if (action === 'resend-team-otp') {
+          const team = await env.DB.prepare('SELECT * FROM tournament_teams WHERE id=? AND tournament_id=?').bind(body.teamId, t.id).first();
+          if (!team) return err('Team nahi mili', 404);
+          const pid = body.playerId;
+          if (!me || (me.id !== team.captain_id && me.id !== pid))
+            return err('OTP sirf team banane wala ya khiladi khud dobara manga sakta hai', 403);
+          const approvals = JSON.parse(team.approvals);
+          if (approvals[pid]) return err('Ye khiladi pehle se approve kar chuka hai');
+          const recent = await env.DB.prepare('SELECT created_at FROM otps WHERE ref_id=? AND player_id=? ORDER BY created_at DESC').bind(team.id, pid).first();
+          if (recent && now() - recent.created_at < 60e3) return err('OTP abhi bheja gaya hai, ek minute baad dobara mangao');
+          await createApprovalOtps(env, 'team_approval', team.id, [pid],
+            `Tournament "${t.name}" ki team "${team.team_name}" ke liye approval OTP dobara bheja gaya hai.`);
+          return json({ ok: true, message: 'OTP dobara bhej diya gaya hai' });
         }
         if (action === 'finish') {
           if (!me || me.id !== t.creator_id) return err('Sirf tournament banane wala khatam kar sakta hai', 403);
@@ -634,6 +681,39 @@ export default {
         if (!me) return err('Pehle login karo', 401);
         const rows = await env.DB.prepare('SELECT ref_id,purpose,expires_at FROM otps WHERE player_id=? AND used=0 AND expires_at>?').bind(me.id, now()).all();
         return json({ pending: rows.results });
+      }
+      // Ghanti notification — login khiladi ko dikhe kahan approve karna hai
+      if (path === '/api/my/notifications' && req.method === 'GET') {
+        if (!me) return err('Pehle login karo', 401);
+        const items = [];
+        const nameOf = async id => (await env.DB.prepare('SELECT name FROM users WHERE id=?').bind(id).first())?.name || id;
+        // Mere approve karne wale match
+        const pendingMatches = await env.DB.prepare("SELECT * FROM matches WHERE status='pending_approval' ORDER BY created_at DESC LIMIT 50").all();
+        for (const row of pendingMatches.results) {
+          const cfg = JSON.parse(row.config), approvals = JSON.parse(row.approvals);
+          const all = [...cfg.teamAPlayers, ...cfg.teamBPlayers];
+          if (all.includes(me.id) && !approvals[me.id]) {
+            items.push({ type: 'match_approval', matchId: row.id,
+              title: `${cfg.teamA} vs ${cfg.teamB}`, byName: await nameOf(row.creator_id),
+              createdAt: row.created_at });
+          } else if (row.creator_id === me.id) {
+            const waiting = all.filter(pid => !approvals[pid]).length;
+            if (waiting) items.push({ type: 'match_waiting', matchId: row.id,
+              title: `${cfg.teamA} vs ${cfg.teamB}`, waiting, createdAt: row.created_at });
+          }
+        }
+        // Mere approve karne wali tournament team
+        const pendingTeams = await env.DB.prepare("SELECT tt.*, t.name AS tournament_name FROM tournament_teams tt JOIN tournaments t ON t.id=tt.tournament_id WHERE tt.status='pending_approval' ORDER BY tt.created_at DESC LIMIT 50").all();
+        for (const team of pendingTeams.results) {
+          const all = JSON.parse(team.player_ids), approvals = JSON.parse(team.approvals);
+          if (all.includes(me.id) && !approvals[me.id]) {
+            items.push({ type: 'team_approval', tournamentId: team.tournament_id, teamId: team.id,
+              title: team.team_name, tournamentName: team.tournament_name,
+              byName: await nameOf(team.captain_id), createdAt: team.created_at });
+          }
+        }
+        items.sort((a, b) => b.createdAt - a.createdAt);
+        return json({ notifications: items, count: items.filter(i => i.type !== 'match_waiting').length });
       }
       return err('Raasta nahi mila', 404);
     } catch (e) { return err(e.message || 'Kuch galat ho gaya', 400); }
