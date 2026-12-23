@@ -44,8 +44,13 @@ function nav() {
   const links = [['#/','🏠','Home'],['#/live','🔴','Live'],['#/tournament','🏆','Tournament'],['#/players','👤','Khiladi'],
     me ? ['#/profile','⭐','Meri Profile'] : ['#/login','🔑','Login']];
   const cur = location.hash || '#/';
-  document.getElementById('bottomnav').innerHTML = links.map(([h,ic,t]) =>
-    `<a href="${h}" class="${cur.startsWith(h) && h !== '#/' || cur === h ? 'active' : ''}"><span class="ic">${ic}</span>${t}</a>`).join('');
+  const item = ([h,ic,t]) =>
+    `<a href="${h}" class="${cur.startsWith(h) && h !== '#/' || cur === h ? 'active' : ''}"><span class="ic">${ic}</span><span class="lbl">${t}</span></a>`;
+  const searchItem = `<button type="button" class="navsearch" aria-label="Player search karo" onclick="openPlayerSearch()">` +
+    `<span class="ic"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><line x1="16.5" y1="16.5" x2="21" y2="21"></line></svg></span>` +
+    `<span class="lbl">Search</span></button>`;
+  document.getElementById('bottomnav').innerHTML =
+    links.slice(0, 4).map(item).join('') + searchItem + item(links[4]);
   document.getElementById('topnav').innerHTML = me
     ? `<span class="muted">${esc(me.name)} (${esc(me.id)})</span><button onclick="logout()">Logout</button>`
     : `<a href="#/login">Login</a><a href="#/register">Account Banao</a>`;
@@ -534,8 +539,6 @@ async function route() {
   const parts = pathPart.split('/').filter(Boolean);
   nav();
   closePlayerSearch();
-  // Scoring screen par search icon pad ko na dhake, isliye wahan chhupao
-  document.getElementById('searchfab').style.display = parts[0] === 'match' ? 'none' : 'flex';
   try {
     if (!parts.length) return viewHome();
     if (parts[0] === 'live') return viewLive();

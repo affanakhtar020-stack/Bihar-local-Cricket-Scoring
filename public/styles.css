@@ -49,9 +49,13 @@ th:first-child,td:first-child{text-align:left}
 .pad button.extra{background:var(--elev);color:var(--text);font-size:14px;min-height:48px}
 .pad button.mic{background:var(--primary);color:#fff;font-size:15px;min-height:48px}
 .pad button:active{transform:scale(.97)}
-.bottomnav{position:fixed;left:0;right:0;bottom:0;z-index:20;display:flex;background:rgba(11,20,39,.97);border-top:1px solid var(--border)}
-.bottomnav a{flex:1;text-align:center;padding:10px 4px;color:var(--muted);font-size:12px}
-.bottomnav a.active{color:#fff}.bottomnav .ic{display:block;font-size:20px}
+.bottomnav{position:fixed;left:0;right:0;bottom:0;z-index:20;display:flex;background:rgba(11,20,39,.97);border-top:1px solid var(--border);padding-bottom:env(safe-area-inset-bottom)}
+.bottomnav a,.bottomnav .navsearch{flex:1 1 0;min-width:0;text-align:center;padding:9px 1px 8px;color:var(--muted);font-size:11px;line-height:1.25}
+.bottomnav .navsearch{background:none;border:0;font-family:inherit;cursor:pointer}
+.bottomnav .navsearch .ic{color:var(--warn)}
+.bottomnav .navsearch svg{display:block;margin:0 auto}
+.bottomnav a.active{color:#fff}.bottomnav .ic{display:block;font-size:19px;height:22px}
+.bottomnav .lbl{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 footer{text-align:center;color:var(--subtle);font-size:12px;padding:18px}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:86px;background:var(--elev);border:1px solid var(--border);color:var(--text);padding:12px 18px;border-radius:12px;display:none;z-index:50;max-width:92vw;text-align:center}
 .chip{display:inline-block;background:var(--soft);border:1px solid var(--border);border-radius:999px;padding:4px 10px;margin:2px;font-size:13px}
@@ -77,12 +81,7 @@ footer{text-align:center;color:var(--subtle);font-size:12px;padding:18px}
 .avatar.big.initial{font-size:44px}
 .playerline{display:flex;align-items:center;gap:10px;min-width:0}
 .jersey{color:var(--warn);font-weight:900}
-/* Chhota professional player-search icon (neeche dayein, bottom nav ke upar) */
-#searchfab{position:fixed;right:16px;bottom:92px;z-index:30;width:48px;height:48px;border-radius:50%;
-  display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--warn);
-  background:rgba(16,29,53,.92);border:1px solid rgba(245,201,40,.55);
-  box-shadow:0 8px 24px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.08);backdrop-filter:blur(8px)}
-#searchfab:active{transform:scale(.94)}
+/* Player search panel (bottom menu ke Search item se khulta hai) */
 #searchsheet{position:fixed;inset:0;z-index:60}
 #searchsheet[hidden]{display:none}
 .searchbackdrop{position:absolute;inset:0;background:rgba(2,6,16,.72);backdrop-filter:blur(3px)}
