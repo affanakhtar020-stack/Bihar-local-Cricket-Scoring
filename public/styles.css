@@ -20,7 +20,7 @@ main{max-width:980px;margin:0 auto;padding:16px}
 .bigchoice .ic{width:64px;height:64px;margin:0 auto;display:flex;align-items:center;justify-content:center;border-radius:50%;background:linear-gradient(150deg,#FFCC25,#FF8A1E);box-shadow:0 8px 22px rgba(255,170,20,.35)}
 .bigchoice.blue .ic{background:linear-gradient(150deg,#2C7BFF,#1769F5);box-shadow:0 8px 22px rgba(23,105,245,.40)}
 .bigchoice.green .ic{background:linear-gradient(150deg,#20C987,#0E9F6E);box-shadow:0 8px 22px rgba(32,201,135,.35)}
-.quickgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px}
+.quickgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:14px}
 .quickgrid .bigchoice h2{font-size:16px}
 .quickgrid .bigchoice p{font-size:12px;line-height:1.45}
 @media(max-width:420px){.quickgrid{gap:8px}.bigchoice .ic{width:54px;height:54px;font-size:30px}.quickgrid .bigchoice h2{font-size:14px}.quickgrid .bigchoice p{font-size:11px}}
@@ -171,3 +171,26 @@ td strong{color:var(--yellow)}
 .authbtn{width:100%;min-height:56px;font-size:17px;border-radius:999px;margin-top:6px}
 .authcard input{border-radius:14px;min-height:52px}
 @media(prefers-reduced-motion:reduce){.authbrand,.authbrand-name{animation:none}}
+
+/* Saari Team (public team list) */
+.bigchoice.purple .ic{background:linear-gradient(150deg,#9B5DE5,#7C3AED);box-shadow:0 8px 22px rgba(124,58,237,.40)}
+@media(max-width:520px){.quickgrid{gap:7px}.quickgrid .bigchoice{padding:16px 4px 14px}.quickgrid .bigchoice h2{font-size:13px}.quickgrid .bigchoice p{font-size:10.5px}}
+.teamhead{display:flex;align-items:center;gap:12px;margin:4px 0 12px}
+.teamhead h2{margin:0;font-size:28px}.teamhead p{margin:2px 0 0}
+.teamhead-ic{width:56px;height:56px;flex:0 0 auto;display:flex;align-items:center;justify-content:center;font-size:28px;border-radius:50%;background:linear-gradient(150deg,#FFCC25,#FF8A1E);box-shadow:0 8px 22px rgba(255,170,20,.35)}
+.teamcount{display:flex;align-items:center;gap:14px;background:linear-gradient(165deg,var(--elev),var(--surface));border:1px solid var(--border);border-left:6px solid var(--yellow);border-radius:18px;padding:16px;margin-bottom:12px}
+.teamcount b{font-size:44px;font-weight:900;line-height:1;color:var(--yellow);font-variant-numeric:tabular-nums}
+.teamcount span{font-size:17px;font-weight:800}
+.teamcount small{color:var(--muted);font-size:12px;font-weight:600}
+#teamq{border-radius:999px;padding-left:18px;font-size:16px}
+.teamcard{display:flex;align-items:center;gap:14px;background:linear-gradient(165deg,var(--elev),var(--surface));border:1px solid var(--border);border-radius:20px;padding:16px;margin-bottom:12px;color:var(--text);box-shadow:0 12px 32px rgba(0,0,0,.30);min-width:0}
+.teamcard:active{transform:scale(.99);border-color:var(--yellow)}
+.teamcard .grow{flex:1;min-width:0;overflow-wrap:break-word}
+.teamcard .teamname{font-size:19px}
+.teamcard .teamlogo.big{width:72px;height:72px}
+.teambest{flex:0 1 auto;text-align:right;font-size:13px;min-width:0;overflow-wrap:break-word}
+.teambest .go{display:block;color:var(--yellow);font-weight:900;font-size:20px;line-height:1.2}
+.teambest .capbadge{margin:4px 0 0}
+.recordpill{display:inline-block;margin-top:7px;background:rgba(32,201,135,.14);border:1px solid rgba(32,201,135,.65);color:#2FE0A4;border-radius:999px;padding:4px 12px;font-size:13px;font-weight:800}
+.recordpill.none{background:var(--soft);border-color:var(--border);color:var(--muted);font-weight:600}
+@media(max-width:420px){.teamcard{gap:10px;padding:13px}.teamcard .teamlogo.big{width:58px;height:58px}.teamcard .teamname{font-size:16px}.teambest{font-size:12px;max-width:34%}}

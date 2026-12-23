@@ -95,3 +95,4 @@ CREATE TABLE IF NOT EXISTS teams (
 CREATE INDEX IF NOT EXISTS idx_teams_owner ON teams(owner_id, updated_at);
 -- tournament_teams.logo_id purani table mein migration se judta hai (src/index.js ensureSchema)
 -- teams.logo_photo: gallery se lagaya apna team logo (chhoti base64 image, player DP jaisa)
+-- teams.city: team ka gaon/sheher (Saari Team page par dikhta hai, migration se judta hai)

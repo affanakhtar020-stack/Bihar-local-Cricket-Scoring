@@ -211,10 +211,12 @@ async function viewHome() {
     Founder &amp; Owner: <strong>Affan Ansari</strong>, Gaya (Bihar) • Sab kuch <strong>FREE</strong></p>
     ${me ? '' : '<a class="btn" href="#/register">Free Account Banao</a>'}</div>
   <div id="homestats"></div>
+  <h2>Quick Actions — logo tap karo</h2>
   <div class="quickgrid">
-    <a class="bigchoice" href="#/my-teams"><div class="ic">🛡️</div><h2>Meri Team</h2><p>Team save karo, logo lagao</p></a>
-    <a class="bigchoice blue" href="#/new-match"><div class="ic">⚡</div><h2>Normal Match</h2><p>Team chuno, live score karo</p></a>
-    <a class="bigchoice green" href="#/tournament"><div class="ic">🏆</div><h2>Tournament</h2><p>Points table, knockout</p></a>
+    <a class="bigchoice" href="#/my-teams"><div class="ic">⭐</div><h2>Meri Team</h2><p>Team banao</p></a>
+    <a class="bigchoice blue" href="#/new-match"><div class="ic">⚡</div><h2>Normal Match</h2><p>Live score</p></a>
+    <a class="bigchoice green" href="#/tournament"><div class="ic">🏆</div><h2>Tournament</h2><p>Points table</p></a>
+    <a class="bigchoice purple" href="#/teams"><div class="ic">👥</div><h2>Saari Team</h2><p>Sab team dekho</p></a>
   </div>
   <h2>Live aur haal ke match</h2>
   ${matches.length ? matches.map(matchCard).join('') : '<div class="card muted">Abhi koi match nahi hai. Pehla match aap shuru karo!</div>'}`;
@@ -701,7 +703,7 @@ async function viewMyTeams() {
   app.innerHTML = `<h2>🛡️ Meri Team</h2>
   ${myTeams.length ? myTeams.map(t => `<div class="card"><div class="playerline">${teamLogo(t, 'big')}
     <span class="grow"><strong style="font-size:18px">${esc(t.name)}</strong><br>
-    <span class="muted">${t.players.length} khiladi: ${t.players.map(pl => esc(pl.name)).join(', ')}</span></span></div>
+    <span class="muted">${t.city ? esc(t.city) + ' • ' : ''}${t.players.length} khiladi: ${t.players.map(pl => esc(pl.name)).join(', ')}</span></span></div>
     ${bestPlayersHtml(t.players)}
     <div class="row" style="margin-top:10px">
       <button class="btn ghost" onclick="editTeamId='${t.id}';viewMyTeams()">✏️ Badlo</button>
@@ -710,6 +712,7 @@ async function viewMyTeams() {
     : '<div class="card muted">Abhi koi team save nahi hai. Neeche apni pehli team banao!</div>'}
   <div class="card"><h3>${editing ? 'Team Badlo — ' + esc(editing.name) : 'Nayi Team Banao'}</h3>
     <label>Team ka Naam</label><input id="myteamname" placeholder="Jaise: Gaya Strikers" value="${editing ? esc(editing.name) : ''}">
+    <label>Team ka Gaon / Sheher</label><input id="myteamcity" placeholder="Jaise: Gaya" value="${editing ? esc(editing.city || '') : esc(me.city || '')}">
     <label>Team ka Logo / DP chuno</label>
     <div class="center" id="teamlogopreview">${teamLogo(editing || chosenLogo, 'big')}</div>
     <p class="muted center">Ya to neeche bane hue sticker logo mein se choose karo (ek sticker kitni bhi team laga sakti hai), ya gallery se apna logo lagao — marzi tumhari hai.</p>
@@ -736,6 +739,7 @@ async function viewMyTeams() {
 async function saveTeam() {
   try {
     const body = { name: document.getElementById('myteamname').value,
+      city: document.getElementById('myteamcity').value,
       logoId: chosenLogo, playerIds: chosen.myTeam.map(p => p.id) };
     if (chosenLogoPhoto !== undefined) body.logoPhoto = chosenLogoPhoto;
     if (editTeamId) await post('/api/my/teams/' + editTeamId, body);
@@ -754,6 +758,65 @@ function savedTeamSelect(id, onchange) {
   return `<label>Save ki hui team chuno (ek tap mein khiladi aa jayenge)</label>
     <select id="${id}" onchange="${onchange}"><option value="">— Haath se team banao —</option>
     ${myTeams.map(t => `<option value="${t.id}">${esc(t.name)} (${t.players.length} khiladi)</option>`).join('')}</select>`;
+}
+
+// ---------- Saari Team (public — sab team dekho, sirf dekhna) ----------
+function teamRecordPill(t) {
+  const r = t.record || { played: 0, won: 0, lost: 0, tied: 0 };
+  if (!r.played) return '<span class="recordpill none">Abhi match nahi khela</span>';
+  return `<span class="recordpill">${r.won} Jeet • ${r.lost} Haar${r.tied ? ' • ' + r.tied + ' Tie' : ''}</span>`;
+}
+function teamCard(t) {
+  const bp = t.bestPlayer;
+  return `<a class="teamcard" href="#/team/${esc(t.id)}">${teamLogo(t, 'big')}
+    <span class="grow"><strong class="teamname">${esc(t.name)}</strong><br>
+    <span class="muted">${t.city ? esc(t.city) + ' • ' : ''}${t.players.length} Khiladi</span><br>
+    ${teamRecordPill(t)}</span>
+    <span class="teambest">${bp ? `<span class="muted">Best Player</span><br><strong>${esc(bp.name)}</strong>${(bp.caps || []).map(capBadge).join('')}`
+      : '<span class="muted">Best Player<br>match ke baad</span>'}
+    <span class="go">›</span></span></a>`;
+}
+async function viewAllTeams() {
+  const { teams, total } = await api('/api/teams');
+  app.innerHTML = `<div class="teamhead"><span class="teamhead-ic">⭐</span>
+    <span><h2>Saari Team</h2><p class="muted">Bihar Local Cricket Scoring</p></span></div>
+  <div class="teamcount"><b>${Number(total) || 0}</b><span>Team Jud Chuki Hain<br>
+    <small>Asal ginati hai — nayi team bante hi number apne aap badhega</small></span></div>
+  <input id="teamq" type="search" autocomplete="off" placeholder="🔍 Team ka naam ya gaon likho...">
+  <div id="teamlist"></div>
+  <p class="muted center">Team par tap karte hi khiladi aur Best Players dikhenge</p>`;
+  const list = document.getElementById('teamlist');
+  const draw = q => {
+    const shown = q ? teams.filter(t => t.name.toLowerCase().includes(q) || (t.city || '').toLowerCase().includes(q)) : teams;
+    list.innerHTML = shown.length ? shown.map(teamCard).join('')
+      : (teams.length ? '<div class="card muted">Is naam/gaon ki koi team nahi mili</div>'
+        : `<div class="card center"><div style="font-size:40px">👥</div>
+           <h3>Abhi koi team nahi bani hai</h3>
+           <p class="muted">Pehli team aap banao, woh yahan sabko dikhegi.</p>
+           <a class="btn" href="#/my-teams">Apni Team Banao</a></div>`);
+  };
+  draw('');
+  document.getElementById('teamq').oninput = e => draw(e.target.value.trim().toLowerCase());
+}
+async function viewPublicTeam(id) {
+  const { team: t } = await api('/api/teams/' + id);
+  app.innerHTML = `<p><a href="#/teams">‹ Saari Team</a></p>
+  <div class="card center">${teamLogo(t, 'big')}
+    <h2 style="margin:8px 0 4px">${esc(t.name)}</h2>
+    <p class="muted" style="margin:0">${t.city ? esc(t.city) + ' • ' : ''}${t.players.length} Khiladi</p>
+    <p style="margin:10px 0 0">${teamRecordPill(t)}</p>
+    ${t.owner ? `<p class="muted">Team banane wala: <a href="#/player/${esc(t.owner.id)}">${nameJersey(t.owner)}</a></p>` : ''}
+  </div>
+  <div class="card">${bestPlayersHtml(t.players)}
+    <p class="muted" style="margin:8px 0 0">Orange Cap sabse zyada run wale ko, Purple Cap sabse zyada wicket wale ko — asal record se.</p></div>
+  <div class="card"><h3>Team ke Khiladi (${t.players.length})</h3>
+    ${t.players.map(pl => `<a class="searchresult" href="#/player/${esc(pl.id)}">${avatar(pl)}
+      <span class="grow"><strong>${nameJersey(pl)}</strong> <span class="chip">${esc(pl.id)}</span><br>
+      <span class="muted">${esc(pl.style)}${pl.city ? ' • ' + esc(pl.city) : ''}</span><br>
+      <span class="muted">${pl.career.matches} match • ${pl.career.runs} run • ${pl.career.wickets} wicket • ${pl.career.motm} Man of the Match</span></span>
+      <span class="go">›</span></a>`).join('') || '<p class="muted">Is team mein abhi koi khiladi nahi hai.</p>'}
+  </div>
+  <p class="muted center">Ye team sirf dekhne ke liye hai — badalna/mitana sirf team banane wala kar sakta hai.</p>`;
 }
 
 // ---------- Tournament ----------
@@ -846,6 +909,8 @@ async function route() {
     if (parts[0] === 'new-match') return await viewNewMatch(new URLSearchParams(query || '').get('t'));
     if (parts[0] === 'match') return await viewMatch(parts[1]);
     if (parts[0] === 'my-teams') return await viewMyTeams();
+    if (parts[0] === 'teams') return await viewAllTeams();
+    if (parts[0] === 'team') return await viewPublicTeam(parts[1]);
     if (parts[0] === 'tournament' && !parts[1]) return await viewTournaments();
     if (parts[0] === 'tournament') return await viewTournament(parts[1]);
     return await viewHome();

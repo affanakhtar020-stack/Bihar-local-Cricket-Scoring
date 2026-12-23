@@ -40,6 +40,8 @@ async function ensureSchema(env) {
   const teamCols = await env.DB.prepare('PRAGMA table_info(teams)').all();
   if (!teamCols.results.map(c => c.name).includes('logo_photo'))
     await env.DB.prepare('ALTER TABLE teams ADD COLUMN logo_photo TEXT').run();
+  if (!teamCols.results.map(c => c.name).includes('city'))
+    await env.DB.prepare("ALTER TABLE teams ADD COLUMN city TEXT DEFAULT ''").run();
   const ttCols = await env.DB.prepare('PRAGMA table_info(tournament_teams)').all();
   if (!ttCols.results.map(c => c.name).includes('logo_id'))
     await env.DB.prepare('ALTER TABLE tournament_teams ADD COLUMN logo_id TEXT').run();
@@ -100,9 +102,49 @@ async function teamView(env, row) {
     const u = await env.DB.prepare('SELECT id,name,city,batting_hand,bowling_hand,bowling_style,role,batting_position,jersey_number,(photo IS NOT NULL) AS has_photo FROM users WHERE id=?').bind(pid).first();
     if (u) players.push({ ...publicUser(u), career: careers[pid] });
   }
+  const ownerRow = await env.DB.prepare('SELECT id,name,city,batting_hand,bowling_hand,bowling_style,role,batting_position,jersey_number,(photo IS NOT NULL) AS has_photo FROM users WHERE id=?').bind(row.owner_id).first();
   return { id: row.id, ownerId: row.owner_id, name: row.name, logoId: row.logo_id || 'logo-01',
     hasLogoPhoto: !!row.logo_photo,
+    // Team ka gaon/sheher: team mein likha ho to wahi, warna team banane wale ka gaon/sheher
+    city: (row.city || '').trim() || (ownerRow?.city || ''),
+    owner: ownerRow ? publicUser(ownerRow) : null,
     playerIds: players.map(p => p.id), players, createdAt: row.created_at, updatedAt: row.updated_at };
+}
+
+// Saari Team (public) — jeet-haar record asal complete matches se.
+// Team match se logo photo (photo:<teamId>) ya team ke naam se pehchani jati hai.
+async function teamRecords(env) {
+  const rows = await env.DB.prepare("SELECT config,winner FROM matches WHERE status='complete'").all();
+  const matches = rows.results.map(r => { try { return { cfg: JSON.parse(r.config), winner: r.winner }; } catch { return null; } }).filter(Boolean);
+  return (team) => {
+    const rec = { played: 0, won: 0, lost: 0, tied: 0 };
+    const name = String(team.name || '').trim().toLowerCase();
+    const photoRef = 'photo:' + team.id;
+    for (const { cfg, winner } of matches) {
+      const isA = cfg.teamALogo === photoRef || String(cfg.teamA || '').trim().toLowerCase() === name;
+      const isB = cfg.teamBLogo === photoRef || String(cfg.teamB || '').trim().toLowerCase() === name;
+      if (isA === isB) continue; // dono taraf ek hi team naam ho to ginati saaf nahi, chhod do
+      rec.played++;
+      if (winner === 'tie') rec.tied++;
+      else if ((winner === 'A' && isA) || (winner === 'B' && isB)) rec.won++;
+      else if (winner === 'A' || winner === 'B') rec.lost++;
+    }
+    return rec;
+  };
+}
+// Team ka Best Player — asal career record se, Orange/Purple Cap ke saath
+function bestPlayerOf(players) {
+  const played = (players || []).filter(pl => (pl.career?.matches || 0) > 0);
+  if (!played.length) return null;
+  const score = pl => pl.career.runs + pl.career.wickets * 20 + pl.career.motm * 30;
+  const best = [...played].sort((a, b) => score(b) - score(a) || b.career.runs - a.career.runs || b.career.wickets - a.career.wickets)[0];
+  const topBat = [...played].sort((a, b) => b.career.runs - a.career.runs)[0];
+  const topBowl = [...played].sort((a, b) => b.career.wickets - a.career.wickets)[0];
+  const caps = [];
+  if (topBat.career.runs > 0 && best.id === topBat.id) caps.push('orange');
+  if (topBowl.career.wickets > 0 && best.id === topBowl.id) caps.push('purple');
+  return { id: best.id, name: best.name, jerseyNumber: best.jerseyNumber ?? null,
+    hasPhoto: !!best.hasPhoto, caps, career: best.career };
 }
 
 async function sendEmail(env, to, subject, text) {
@@ -239,8 +281,9 @@ export default {
         const row = await env.DB.prepare(`SELECT
           (SELECT COUNT(*) FROM users) AS players,
           (SELECT COUNT(*) FROM matches) AS matches,
-          (SELECT COUNT(*) FROM tournaments) AS tournaments`).first();
-        return json({ players: row.players, matches: row.matches, tournaments: row.tournaments });
+          (SELECT COUNT(*) FROM tournaments) AS tournaments,
+          (SELECT COUNT(*) FROM teams) AS teams`).first();
+        return json({ players: row.players, matches: row.matches, tournaments: row.tournaments, teams: row.teams });
       }
 
       // ---------- Apni DP / jersey badlo (sirf apni, session se) ----------
@@ -274,6 +317,29 @@ export default {
         if (!m) return err('Team logo photo nahi hai', 404);
         const bytes = Uint8Array.from(atob(m[2]), c => c.charCodeAt(0));
         return new Response(bytes, { headers: { 'content-type': m[1], 'cache-control': 'public, max-age=300' } });
+      }
+
+      // ---------- Saari Team (public — sirf dekhna, email/mobile kabhi nahi, badalna/mitana nahi) ----------
+      if (path === '/api/teams' && req.method === 'GET') {
+        const q = (url.searchParams.get('q') || '').trim().toLowerCase().slice(0, 60);
+        const rows = await env.DB.prepare('SELECT * FROM teams ORDER BY updated_at DESC LIMIT 200').all();
+        const recordOf = await teamRecords(env);
+        let teams = [];
+        for (const row of rows.results) {
+          const view = await teamView(env, row);
+          teams.push({ ...view, record: recordOf(view), bestPlayer: bestPlayerOf(view.players) });
+        }
+        const total = teams.length;
+        if (q) teams = teams.filter(t => t.name.toLowerCase().includes(q) || (t.city || '').toLowerCase().includes(q));
+        return json({ teams, total });
+      }
+      const publicTeamMatch = path.match(/^\/api\/teams\/([\w-]+)$/);
+      if (publicTeamMatch && req.method === 'GET') {
+        const row = await env.DB.prepare('SELECT * FROM teams WHERE id=?').bind(publicTeamMatch[1]).first();
+        if (!row) return err('Team nahi mili', 404);
+        const view = await teamView(env, row);
+        const recordOf = await teamRecords(env);
+        return json({ team: { ...view, record: recordOf(view), bestPlayer: bestPlayerOf(view.players) } });
       }
 
       // ---------- Players (public search — sirf public jaankari, email/mobile kabhi nahi) ----------
@@ -447,8 +513,8 @@ export default {
         if (count.c >= 10) return err('Zyada se zyada 10 team save ho sakti hain, purani team mitao');
         const playerIds = await cleanTeamPlayers(env, me.id, body.playerIds || []);
         const id = uid('team_');
-        await env.DB.prepare('INSERT INTO teams (id,owner_id,name,logo_id,logo_photo,player_ids,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)')
-          .bind(id, me.id, name, cleanLogo(body.logoId) || 'logo-01', cleanPhoto(body.logoPhoto), JSON.stringify(playerIds), now(), now()).run();
+        await env.DB.prepare('INSERT INTO teams (id,owner_id,name,city,logo_id,logo_photo,player_ids,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?)')
+          .bind(id, me.id, name, String(body.city || '').trim().slice(0, 40), cleanLogo(body.logoId) || 'logo-01', cleanPhoto(body.logoPhoto), JSON.stringify(playerIds), now(), now()).run();
         const row = await env.DB.prepare('SELECT * FROM teams WHERE id=?').bind(id).first();
         return json({ ok: true, team: await teamView(env, row) });
       }
@@ -466,8 +532,9 @@ export default {
         if (name.length < 2) return err('Team ka naam likho (kam se kam 2 akshar)');
         const playerIds = await cleanTeamPlayers(env, me.id, body.playerIds || JSON.parse(row.player_ids));
         const logoPhoto = 'logoPhoto' in body ? cleanPhoto(body.logoPhoto) : row.logo_photo;
-        await env.DB.prepare('UPDATE teams SET name=?,logo_id=?,logo_photo=?,player_ids=?,updated_at=? WHERE id=?')
-          .bind(name, cleanLogo(body.logoId) || row.logo_id, logoPhoto, JSON.stringify(playerIds), now(), row.id).run();
+        const city = 'city' in body ? String(body.city || '').trim().slice(0, 40) : (row.city || '');
+        await env.DB.prepare('UPDATE teams SET name=?,city=?,logo_id=?,logo_photo=?,player_ids=?,updated_at=? WHERE id=?')
+          .bind(name, city, cleanLogo(body.logoId) || row.logo_id, logoPhoto, JSON.stringify(playerIds), now(), row.id).run();
         const fresh = await env.DB.prepare('SELECT * FROM teams WHERE id=?').bind(row.id).first();
         return json({ ok: true, team: await teamView(env, fresh) });
       }
