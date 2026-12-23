@@ -83,3 +83,15 @@ CREATE TABLE IF NOT EXISTS player_match_stats (
 CREATE INDEX IF NOT EXISTS idx_matches_status ON matches(status, updated_at);
 CREATE INDEX IF NOT EXISTS idx_stats_player ON player_match_stats(player_id);
 CREATE INDEX IF NOT EXISTS idx_otps_ref ON otps(ref_id, player_id);
+CREATE TABLE IF NOT EXISTS teams (
+  id TEXT PRIMARY KEY,
+  owner_id TEXT NOT NULL,            -- team banane wala player
+  name TEXT NOT NULL,
+  logo_id TEXT NOT NULL DEFAULT 'logo-01', -- website ke andar ka sticker design (gallery upload nahi)
+  player_ids TEXT NOT NULL DEFAULT '[]',   -- JSON array of Player ID
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_teams_owner ON teams(owner_id, updated_at);
+-- tournament_teams.logo_id purani table mein migration se judta hai (src/index.js ensureSchema)
+-- teams.logo_photo: gallery se lagaya apna team logo (chhoti base64 image, player DP jaisa)

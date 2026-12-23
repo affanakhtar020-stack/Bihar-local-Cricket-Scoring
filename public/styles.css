@@ -101,3 +101,25 @@ footer{text-align:center;color:var(--subtle);font-size:12px;padding:18px}
 .searchresult .grow{flex:1;min-width:0;overflow-wrap:break-word}
 .searchresult .muted{font-size:13px}
 .searchresult .go{color:var(--warn);font-weight:800;flex:0 0 auto}
+/* Meri Team — logo sticker grid aur team logo */
+.teamlogo{display:inline-block;width:44px;height:44px;border-radius:50%;vertical-align:middle;flex:0 0 auto;overflow:hidden}
+.teamlogo svg{width:100%;height:100%;display:block}
+img.teamlogo{object-fit:cover;border:2px solid var(--warn);background:var(--soft)}
+.teamlogo.small{width:26px;height:26px}
+.teamlogo.big{width:88px;height:88px}
+.logogrid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:10px 0 14px}
+@media(max-width:420px){.logogrid{grid-template-columns:repeat(4,1fr);gap:7px}}
+.logochoice{background:var(--elev);border:2px solid var(--border);border-radius:14px;padding:10px 4px 8px;cursor:pointer;color:var(--muted);font:inherit;font-size:11px;font-weight:700;display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0}
+.logochoice .teamlogo{width:52px;height:52px}
+.logochoice span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.logochoice:hover{border-color:var(--primary2)}
+.logochoice.selected{border-color:var(--warn);color:var(--warn);background:var(--soft);box-shadow:0 0 0 2px rgba(245,201,40,.35)}
+/* Photo crop screen */
+.cropoverlay{position:fixed;inset:0;z-index:90;background:rgba(2,6,16,.88);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:16px}
+.cropcard{background:var(--surface);border:1px solid var(--border);border-radius:18px;padding:18px;width:min(420px,100%);max-height:94dvh;overflow:auto;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,.6)}
+.cropcard h3{margin:0 0 6px}
+.cropview{position:relative;margin:14px auto;overflow:hidden;border-radius:14px;background:#000;touch-action:none;cursor:grab}
+.cropview:active{cursor:grabbing}
+.cropview img{position:absolute;left:0;top:0;max-width:none;user-select:none;-webkit-user-drag:none;pointer-events:none}
+.cropring{position:absolute;inset:0;border-radius:50%;border:3px solid var(--warn);box-shadow:0 0 0 999px rgba(2,6,16,.55);pointer-events:none}
+.cropzoom{accent-color:var(--warn);height:36px}

@@ -31,6 +31,18 @@ async function ensureSchema(env) {
   const names = cols.results.map(c => c.name);
   if (!names.includes('jersey_number')) await env.DB.prepare('ALTER TABLE users ADD COLUMN jersey_number INTEGER').run();
   if (!names.includes('photo')) await env.DB.prepare('ALTER TABLE users ADD COLUMN photo TEXT').run();
+  // Meri Team (save ki hui team) — purana data tode bina migration
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS teams (
+    id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, name TEXT NOT NULL,
+    logo_id TEXT NOT NULL DEFAULT 'logo-01', player_ids TEXT NOT NULL DEFAULT '[]',
+    created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)`).run();
+  await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_teams_owner ON teams(owner_id, updated_at)').run();
+  const teamCols = await env.DB.prepare('PRAGMA table_info(teams)').all();
+  if (!teamCols.results.map(c => c.name).includes('logo_photo'))
+    await env.DB.prepare('ALTER TABLE teams ADD COLUMN logo_photo TEXT').run();
+  const ttCols = await env.DB.prepare('PRAGMA table_info(tournament_teams)').all();
+  if (!ttCols.results.map(c => c.name).includes('logo_id'))
+    await env.DB.prepare('ALTER TABLE tournament_teams ADD COLUMN logo_id TEXT').run();
   schemaReady = true;
 }
 function cleanJersey(v) {
@@ -45,6 +57,39 @@ function cleanPhoto(v) {
     throw new Error('DP sirf photo (JPG/PNG/WebP) honi chahiye');
   if (v.length > 280000) throw new Error('DP bahut badi hai, chhoti photo chuno (lagbhag 200KB tak)');
   return v;
+}
+
+// Team logo ke do raaste: website ke bane hue sticker design (ek sticker kitni bhi team use kar sakti hai, koi rok nahi)
+// ya gallery se apna logo photo (player DP jaisa surakshit tareeka). Match/tournament mein photo wali team
+// 'photo:<teamId>' se judti hai taaki photo har jagah ek hi jagah se aaye.
+const LOGO_COUNT = 32;
+function cleanLogo(v) {
+  if (v === null || v === undefined || v === '') return null;
+  if (/^photo:[\w-]+$/.test(String(v))) return v;
+  const m = String(v).match(/^logo-(\d{2})$/);
+  if (!m || +m[1] < 1 || +m[1] > LOGO_COUNT) throw new Error('Team logo sticker design mein se chuno ya gallery se apna logo lagao');
+  return v;
+}
+async function cleanTeamPlayers(env, ownerId, ids) {
+  if (!Array.isArray(ids)) throw new Error('Team ke khiladi chuno');
+  const clean = [...new Set([ownerId, ...ids.map(String)])];
+  if (clean.length < 1 || clean.length > 15) throw new Error('Team mein 1 se 15 khiladi ho sakte hain');
+  for (const pid of clean) {
+    if (!(await env.DB.prepare('SELECT id FROM users WHERE id=?').bind(pid).first()))
+      throw new Error(`Player ID ${pid} nahi mili. Bina Player ID koi team mein add nahi hoga.`);
+  }
+  return clean;
+}
+async function teamView(env, row) {
+  const ids = JSON.parse(row.player_ids || '[]');
+  const players = [];
+  for (const pid of ids) {
+    const u = await env.DB.prepare('SELECT id,name,city,batting_hand,bowling_hand,bowling_style,role,batting_position,jersey_number,(photo IS NOT NULL) AS has_photo FROM users WHERE id=?').bind(pid).first();
+    if (u) players.push(publicUser(u));
+  }
+  return { id: row.id, ownerId: row.owner_id, name: row.name, logoId: row.logo_id || 'logo-01',
+    hasLogoPhoto: !!row.logo_photo,
+    playerIds: players.map(p => p.id), players, createdAt: row.created_at, updatedAt: row.updated_at };
 }
 
 async function sendEmail(env, to, subject, text) {
@@ -208,6 +253,16 @@ export default {
         return new Response(bytes, { headers: { 'content-type': m[1], 'cache-control': 'public, max-age=300' } });
       }
 
+      const teamLogoMatch = path.match(/^\/api\/teams\/([\w-]+)\/logo$/);
+      if (teamLogoMatch && req.method === 'GET') {
+        const t = await env.DB.prepare('SELECT logo_photo FROM teams WHERE id=?').bind(teamLogoMatch[1]).first();
+        if (!t || !t.logo_photo) return err('Team logo photo nahi hai', 404);
+        const m = t.logo_photo.match(/^data:(image\/(?:jpeg|png|webp));base64,(.+)$/);
+        if (!m) return err('Team logo photo nahi hai', 404);
+        const bytes = Uint8Array.from(atob(m[2]), c => c.charCodeAt(0));
+        return new Response(bytes, { headers: { 'content-type': m[1], 'cache-control': 'public, max-age=300' } });
+      }
+
       // ---------- Players (public search — sirf public jaankari, email/mobile kabhi nahi) ----------
       if (path === '/api/players/search' && req.method === 'GET') {
         const raw = (url.searchParams.get('q') || '').trim().slice(0, 60);
@@ -242,6 +297,7 @@ export default {
         if (!me) return err('Pehle login karo', 401);
         const c = body.config;
         if (!c?.teamA || !c?.teamB || !c.teamAPlayers?.length || !c.teamBPlayers?.length) return err('Dono team aur khiladi chahiye');
+        c.teamALogo = cleanLogo(c.teamALogo); c.teamBLogo = cleanLogo(c.teamBLogo);
         const all = [...c.teamAPlayers, ...c.teamBPlayers];
         if (new Set(all).size !== all.length) return err('Ek khiladi dono team mein nahi ho sakta');
         for (const pid of all) {
@@ -327,8 +383,8 @@ export default {
           for (const pid of ids) if (!(await env.DB.prepare('SELECT id FROM users WHERE id=?').bind(pid).first()))
             return err(`Player ID ${pid} nahi mili. Bina Player ID koi team mein add nahi hoga.`);
           const id = uid('tt_');
-          await env.DB.prepare(`INSERT INTO tournament_teams (id,tournament_id,captain_id,team_name,player_ids,approvals,created_at)
-            VALUES (?,?,?,?,?,?,?)`).bind(id, t.id, me.id, body.teamName, JSON.stringify(ids), JSON.stringify({ [me.id]: 1 }), now()).run();
+          await env.DB.prepare(`INSERT INTO tournament_teams (id,tournament_id,captain_id,team_name,player_ids,approvals,created_at,logo_id)
+            VALUES (?,?,?,?,?,?,?,?)`).bind(id, t.id, me.id, body.teamName, JSON.stringify(ids), JSON.stringify({ [me.id]: 1 }), now(), cleanLogo(body.logoId)).run();
           await createApprovalOtps(env, 'team_approval', id, ids.filter(pid => pid !== me.id),
             `${me.name} ne aapko tournament "${t.name}" ki team "${body.teamName}" mein add karna chaha hai.`);
           return json({ ok: true, teamId: id });
@@ -356,6 +412,44 @@ export default {
           return json({ ok: true, motsPlayerId: mots });
         }
       }
+      // ---------- Meri Team (save ki hui team, sirf apni) ----------
+      if (path === '/api/my/teams' && req.method === 'GET') {
+        if (!me) return err('Pehle login karo', 401);
+        const rows = await env.DB.prepare('SELECT * FROM teams WHERE owner_id=? ORDER BY updated_at DESC').bind(me.id).all();
+        return json({ teams: await Promise.all(rows.results.map(r => teamView(env, r))) });
+      }
+      if (path === '/api/my/teams' && req.method === 'POST') {
+        if (!me) return err('Pehle login karo', 401);
+        const name = String(body.name || '').trim().slice(0, 40);
+        if (name.length < 2) return err('Team ka naam likho (kam se kam 2 akshar)');
+        const count = await env.DB.prepare('SELECT COUNT(*) c FROM teams WHERE owner_id=?').bind(me.id).first();
+        if (count.c >= 10) return err('Zyada se zyada 10 team save ho sakti hain, purani team mitao');
+        const playerIds = await cleanTeamPlayers(env, me.id, body.playerIds || []);
+        const id = uid('team_');
+        await env.DB.prepare('INSERT INTO teams (id,owner_id,name,logo_id,logo_photo,player_ids,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)')
+          .bind(id, me.id, name, cleanLogo(body.logoId) || 'logo-01', cleanPhoto(body.logoPhoto), JSON.stringify(playerIds), now(), now()).run();
+        const row = await env.DB.prepare('SELECT * FROM teams WHERE id=?').bind(id).first();
+        return json({ ok: true, team: await teamView(env, row) });
+      }
+      const teamRoute = path.match(/^\/api\/my\/teams\/([\w-]+)(\/(delete))?$/);
+      if (teamRoute && req.method === 'POST') {
+        if (!me) return err('Pehle login karo', 401);
+        const row = await env.DB.prepare('SELECT * FROM teams WHERE id=?').bind(teamRoute[1]).first();
+        if (!row) return err('Team nahi mili', 404);
+        if (row.owner_id !== me.id) return err('Ye team aapki nahi hai, sirf apni team badal/mita sakte ho', 403);
+        if (teamRoute[3] === 'delete') {
+          await env.DB.prepare('DELETE FROM teams WHERE id=?').bind(row.id).run();
+          return json({ ok: true, message: 'Team mita di gayi' });
+        }
+        const name = String(body.name || row.name).trim().slice(0, 40);
+        if (name.length < 2) return err('Team ka naam likho (kam se kam 2 akshar)');
+        const playerIds = await cleanTeamPlayers(env, me.id, body.playerIds || JSON.parse(row.player_ids));
+        const logoPhoto = 'logoPhoto' in body ? cleanPhoto(body.logoPhoto) : row.logo_photo;
+        await env.DB.prepare('UPDATE teams SET name=?,logo_id=?,logo_photo=?,player_ids=?,updated_at=? WHERE id=?')
+          .bind(name, cleanLogo(body.logoId) || row.logo_id, logoPhoto, JSON.stringify(playerIds), now(), row.id).run();
+        const fresh = await env.DB.prepare('SELECT * FROM teams WHERE id=?').bind(row.id).first();
+        return json({ ok: true, team: await teamView(env, fresh) });
+      }
       if (path === '/api/my/pending') {
         if (!me) return err('Pehle login karo', 401);
         const rows = await env.DB.prepare('SELECT ref_id,purpose,expires_at FROM otps WHERE player_id=? AND used=0 AND expires_at>?').bind(me.id, now()).all();
@@ -382,7 +476,7 @@ async function saveStats(env, matchId, cfg, state) {
 
 function pointsTable(teams, matchRows) {
   const table = {};
-  for (const t of teams) table[t.team_name] = { team: t.team_name, played: 0, won: 0, lost: 0, tied: 0, points: 0, runsFor: 0, ballsFor: 0, runsAgainst: 0, ballsAgainst: 0 };
+  for (const t of teams) table[t.team_name] = { team: t.team_name, logoId: t.logo_id || null, played: 0, won: 0, lost: 0, tied: 0, points: 0, runsFor: 0, ballsFor: 0, runsAgainst: 0, ballsAgainst: 0 };
   for (const r of matchRows) {
     if (r.status !== 'complete') continue;
     const cfg = JSON.parse(r.config);
