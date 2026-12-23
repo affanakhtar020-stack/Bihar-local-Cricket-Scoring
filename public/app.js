@@ -44,12 +44,23 @@ async function viewHome() {
     <p>Bol kar score karo, live link WhatsApp par bhej do, dost ghar baithe live dekhein.<br>
     Founder &amp; Owner: <strong>Affan Ansari</strong>, Gaya (Bihar) • Sab kuch <strong>FREE</strong></p>
     ${me ? '' : '<a class="btn" href="#/register">Free Account Banao</a>'}</div>
+  <div id="homestats"></div>
   <div class="grid2">
     <a class="bigchoice" href="#/new-match"><div class="ic">⚡</div><h2>Normal Match</h2><p>Ek aam match ke liye — team banao, khelo, live score karo</p></a>
     <a class="bigchoice" href="#/tournament"><div class="ic">🏆</div><h2>Tournament</h2><p>Tournament banao, team jodo, points table aur knockout</p></a>
   </div>
   <h2>Live aur haal ke match</h2>
   ${matches.length ? matches.map(matchCard).join('') : '<div class="card muted">Abhi koi match nahi hai. Pehla match aap shuru karo!</div>'}`;
+  // Live ginati — asal database se. API fail ho to patti chhup jaye, error na dikhe.
+  try {
+    const s = await api('/api/stats');
+    const box = document.getElementById('homestats');
+    if (box) box.innerHTML = `<div class="homestats">
+      <div class="hstat gold"><b>${Number(s.players) || 0}</b><span>Players Jud Chuke Hain</span></div>
+      <div class="hstat"><b>${Number(s.matches) || 0}</b><span>Matches</span></div>
+      <div class="hstat"><b>${Number(s.tournaments) || 0}</b><span>Tournaments</span></div>
+    </div>`;
+  } catch { /* stats na aaye to kuch mat dikhao */ }
 }
 async function viewLive() {
   const { matches } = await api('/api/matches');

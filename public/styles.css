@@ -60,3 +60,11 @@ footer{text-align:center;color:var(--subtle);font-size:12px;padding:18px}
 .stat b{display:block;font-size:24px}.stat span{color:var(--muted);font-size:12px}
 .switch{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--border)}
 .switch input{width:auto;margin:0;transform:scale(1.4)}
+/* Homepage live ginati (stats) */
+.homestats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px}
+.hstat{background:linear-gradient(160deg,var(--elev),var(--surface));border:1px solid var(--border);border-radius:12px;padding:16px 6px;text-align:center;min-width:0}
+.hstat b{display:block;font-size:34px;font-weight:900;line-height:1.1;font-variant-numeric:tabular-nums;color:var(--primary2)}
+.hstat.gold{border-color:var(--warn)}
+.hstat.gold b{color:var(--warn)}
+.hstat span{display:block;color:var(--muted);font-size:12px;font-weight:600;margin-top:4px;overflow-wrap:break-word}
+@media(max-width:420px){.hstat b{font-size:26px}.hstat span{font-size:11px}}

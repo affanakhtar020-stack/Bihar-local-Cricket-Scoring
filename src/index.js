@@ -150,6 +150,15 @@ export default {
       if (path === '/api/logout') return json({ ok: true }, 200, { 'set-cookie': 'blcs_session=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0' });
       if (path === '/api/me') return json({ user: me ? { ...publicUser(me), email: me.email } : null });
 
+      // ---------- Public stats (sirf ginati, koi private jaankari nahi) ----------
+      if (path === '/api/stats' && req.method === 'GET') {
+        const row = await env.DB.prepare(`SELECT
+          (SELECT COUNT(*) FROM users) AS players,
+          (SELECT COUNT(*) FROM matches) AS matches,
+          (SELECT COUNT(*) FROM tournaments) AS tournaments`).first();
+        return json({ players: row.players, matches: row.matches, tournaments: row.tournaments });
+      }
+
       // ---------- Players ----------
       if (path === '/api/players/search') {
         const q = `%${url.searchParams.get('q') || ''}%`;
