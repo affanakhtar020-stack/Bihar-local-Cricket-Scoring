@@ -341,10 +341,19 @@ export default {
         return json({ players: row.players, matches: row.matches, tournaments: row.tournaments, teams: row.teams });
       }
 
-      // ---------- Apni DP / jersey badlo (sirf apni, session se) ----------
+      // ---------- Apni DP badlo / jersey number pehli baar pakka karo (sirf apna, session se) ----------
+      // Affu ka niyam: jersey number ek baar choose kar liya to wahi rahega, baad mein badalna band.
       if (path === '/api/me/profile' && req.method === 'POST') {
         if (!me) return err('Pehle login karo', 401);
-        const jersey = 'jerseyNumber' in body ? cleanJersey(body.jerseyNumber) : me.jersey_number;
+        let jersey = me.jersey_number ?? null;
+        if ('jerseyNumber' in body) {
+          const wanted = cleanJersey(body.jerseyNumber);
+          if (jersey !== null && wanted !== jersey)
+            return err(`Jersey number #${jersey} pakka ho chuka hai, ab badla nahi ja sakta`);
+          if (jersey === null && wanted === null)
+            return err('Jersey number 1 se 999 ke beech chuno, ek baar choose karne par wahi pakka rahega');
+          jersey = wanted;
+        }
         if ('photo' in body) {
           await env.DB.prepare('UPDATE users SET jersey_number=?, photo=? WHERE id=?')
             .bind(jersey, cleanPhoto(body.photo), me.id).run();

@@ -307,7 +307,7 @@ function authForm(isRegister) {
   <div class="row"><div><label>Bowling Hand</label><select name="bowlingHand"><option>Right</option><option>Left</option></select></div>
   <div><label>Bowling Style</label><select name="bowlingStyle"><option>None</option><option>Fast</option><option>Medium</option><option>Spin</option><option>Off-Spin</option><option>Leg-Spin</option></select></div></div>
   <label>Batting Position</label><select name="battingPosition"><option>Opener</option><option>Middle Order</option><option>Finisher</option><option>Tail Ender</option></select>
-  <label>Jersey Number (1-999, chaaho to)</label><input name="jerseyNumber" type="number" min="1" max="999" placeholder="Jaise: 18">
+  <label>Jersey Number (1-999, chaaho to — ek baar choose kiya to wahi pakka, baad mein badlega nahi)</label><input name="jerseyNumber" type="number" min="1" max="999" placeholder="Jaise: 18">
   <label>DP — Profile Photo (chaaho to)</label><input id="dpfile" type="file" accept="image/*">
   <div id="dppreview"></div>` : ''}
   <label>Email (Gmail)</label><input name="email" type="email" required placeholder="Email ID likho" autocomplete="email">
@@ -424,45 +424,68 @@ async function viewPlayers() {
     <div id="results"><p class="muted">Player ka naam ya Player ID likho, profile yahin aa jayegi.</p></div></div>`;
   wirePlayerSearch(document.getElementById('q'), document.getElementById('results'));
 }
+const pfCam = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3.5 7.2 6H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-3.2L15 3.5H9zm3 4a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9zm0 2a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z"/></svg>';
 async function viewPlayer(id) {
   const { player, career } = await api('/api/players/' + id);
+  const statColors = ['#FFCC25', '#4DA3FF', '#20C987', '#FF8A1E', '#FF5364', '#B78CFF'];
   const stats = [['Match', career.matches], ['Run', career.runs], ['Chauke (4s)', career.fours], ['Chhakke (6s)', career.sixes],
     ['Shatak', career.hundreds || 0], ['Ardhashatak', career.fifties || 0], ['Sabse Bada Score', career.best],
     ['Strike Rate', career.strikeRate], ['Average', career.average], ['Wicket', career.wickets],
     ['Man of the Match', career.motm], ['Man of the Series', career.mots]];
   const isMe = me && me.id === player.id;
-  app.innerHTML = `<div class="card center">${avatar(player, 'big')}
-    <h2>${nameJersey(player)}</h2><span class="chip">${esc(player.id)}</span>
-    <p class="muted">${esc(player.style)} • ${esc(player.battingPosition)}${player.city ? ' • ' + esc(player.city) : ''}</p>
-    <p class="muted">Batting: ${esc(player.battingHand)}-hand • Bowling: ${esc(player.bowlingHand)}-arm ${esc(player.bowlingStyle)} • Role: ${esc(player.role)}</p></div>
-    ${isMe ? `<a class="bigchoice" href="#/my-teams" style="display:block;margin-bottom:14px"><div class="ic">🛡️</div><h2>Meri Team</h2><p>Team save karo, logo lagao, ek tap mein match/tournament mein use karo</p></a>` : ''}
-    ${isMe ? `<div class="card"><h3>DP aur Jersey Number Badlo</h3>
-      <label>Jersey Number (1-999)</label><input id="editjersey" type="number" min="1" max="999" value="${player.jerseyNumber ?? ''}" placeholder="Jaise: 18">
-      <label>DP — Nayi Profile Photo</label><input id="editdp" type="file" accept="image/*">
-      <div class="row"><button class="btn" onclick="saveProfile()">Save Karo</button>
-      ${player.hasPhoto ? '<button class="btn ghost" onclick="removeDp()">DP Hatao</button>' : ''}</div></div>` : ''}
-    <div class="card"><h3>Career Record</h3><div class="statgrid">
-    ${stats.map(([k, v]) => `<div class="stat"><b>${v}</b><span>${k}</span></div>`).join('')}</div></div>`;
-  pendingEditDp = null;
+  const hasJersey = player.jerseyNumber !== null && player.jerseyNumber !== undefined;
+  const dpHtml = isMe
+    ? `<button type="button" class="pf-dpbtn" onclick="changeDp()" aria-label="DP badlo" title="DP badlo">
+        <span class="pf-dpwrap">${avatar(player, 'big')}<span class="pf-cam">${pfCam}</span></span></button>
+       <p class="pf-dphint">DP par tap karo, gallery se photo badal jayegi</p>
+       <input id="editdp" type="file" accept="image/*" hidden>`
+    : `<span class="pf-dpwrap">${avatar(player, 'big')}</span>`;
+  app.innerHTML = `<div class="pf">
+    <div class="card pf-card">${dpHtml}
+    <h2 class="pf-name">${nameJersey(player)}</h2><span class="pf-id">${esc(player.id)}</span>
+    <p class="pf-line">${esc(player.style)} • ${esc(player.battingPosition)}${player.city ? ' • ' + esc(player.city) : ''}<br>
+    Batting: ${esc(player.battingHand)}-hand • Bowling: ${esc(player.bowlingHand)}-arm ${esc(player.bowlingStyle)}</p>
+    <div class="pf-caps">
+      <span class="pf-cap orange${career.runs > 0 ? '' : ' dim'}">🧢 Orange Cap${career.runs > 0 ? ' • ' + career.runs + ' run' : ''}</span>
+      <span class="pf-cap purple${career.wickets > 0 ? '' : ' dim'}">🧢 Purple Cap${career.wickets > 0 ? ' • ' + career.wickets + ' wicket' : ''}</span>
+    </div>
+    ${isMe && !hasJersey ? `<div class="pf-jerseyset">
+      <label for="editjersey">Apna Jersey Number Chuno (1-999)</label>
+      <p>Ek baar choose kar liya to wahi pakka rahega, baad mein badla nahi jayega. Soch kar chuno.</p>
+      <div class="pf-jerseyrow"><input id="editjersey" type="number" min="1" max="999" inputmode="numeric" placeholder="Jaise: 18">
+      <button type="button" class="btn" onclick="setJersey()">Pakka Karo</button></div></div>` : ''}
+    </div>
+    <div class="pf-career"><div class="pf-careerhead"><h3>Career Record</h3><span>asal number</span></div>
+    <div class="pf-stats">
+    ${stats.map(([k, v], i) => `<div class="pf-stat"><b style="color:${statColors[i % statColors.length]}">${v}</b><span>${k}</span></div>`).join('')}</div></div>
+    ${isMe ? `<div class="pf-actions"><button type="button" class="btn" onclick="changeDp()">DP Badlo</button>
+      <a class="btn orange" href="#/my-teams">Meri Team</a></div>
+      ${player.hasPhoto ? '<div class="pf-actions"><button type="button" class="btn ghost" onclick="removeDp()">DP Hatao</button></div>' : ''}` : ''}
+    </div>`;
   const editDp = document.getElementById('editdp');
   if (editDp) editDp.onchange = async () => {
+    const file = editDp.files[0];
+    editDp.value = '';
+    if (!file) return;
     try {
-      const data = await openCropper(editDp.files[0]);
-      if (!data) { editDp.value = ''; return; }
-      pendingEditDp = data;
-      editDp.insertAdjacentHTML('afterend', `<div class="center" id="editdppreview"><img class="avatar big" src="${data}" alt=""></div>`);
-      toast('Photo crop ho gayi, ab Save Karo dabao');
-    } catch (err) { toast(err.message); editDp.value = ''; }
+      const data = await openCropper(file);
+      if (!data) return;
+      me = (await post('/api/me/profile', { photo: data })).user;
+      playerInfo[me.id] = me; nav(); toast('DP badal gayi'); viewPlayer(me.id);
+    } catch (err) { toast(err.message); }
   };
 }
-let pendingEditDp = null;
-
-async function saveProfile() {
+function changeDp() {
+  const editDp = document.getElementById('editdp');
+  if (editDp) editDp.click();
+}
+async function setJersey() {
+  const value = document.getElementById('editjersey').value;
+  if (!value) { toast('Pehle jersey number likho'); return; }
+  if (!confirm(`Jersey number #${value} pakka kar dein? Ek baar choose karne ke baad ye badla nahi jayega.`)) return;
   try {
-    const body = { jerseyNumber: document.getElementById('editjersey').value };
-    if (pendingEditDp) body.photo = pendingEditDp;
-    me = (await post('/api/me/profile', body)).user;
-    playerInfo[me.id] = me; nav(); toast('DP / jersey save ho gaya'); viewPlayer(me.id);
+    me = (await post('/api/me/profile', { jerseyNumber: value })).user;
+    playerInfo[me.id] = me; nav(); toast(`Jersey number #${me.jerseyNumber} pakka ho gaya`); viewPlayer(me.id);
   } catch (e) { toast(e.message); }
 }
 async function removeDp() {

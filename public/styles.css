@@ -482,3 +482,55 @@ main{padding:12px 12px 16px}
   .bottomnav .ic svg{width:19px;height:19px}
 }
 @media(max-width:360px){.hp-trophy{width:58px}.hp-batball{width:42px}.hp-action small{display:none}}
+
+/* ---------- Profile page (demo jaisa chhota, ek screen fit) ---------- */
+.pf{max-width:560px;margin:0 auto}
+.pf-card{padding:14px 14px 12px;margin-bottom:10px;text-align:center;border-radius:20px}
+.pf-dpwrap{position:relative;display:inline-block;line-height:0}
+.pf-dpwrap .avatar.big{width:92px;height:92px;border-width:3px}
+.pf-dpwrap .avatar.big.initial{font-size:38px}
+.pf-dpbtn{border:0;background:none;padding:0;cursor:pointer;border-radius:50%}
+.pf-dpbtn:active{transform:scale(.97)}
+.pf-cam{position:absolute;right:2px;bottom:2px;width:28px;height:28px;border-radius:50%;
+  background:linear-gradient(150deg,#FFCC25,#FF8A1E);border:2px solid var(--surface);
+  display:flex;align-items:center;justify-content:center;box-shadow:0 4px 12px rgba(0,0,0,.45)}
+.pf-cam svg{width:15px;height:15px;fill:#141414}
+.pf-dphint{margin:6px 0 0;font-size:11px;color:var(--muted);font-weight:500}
+.pf-name{margin:8px 0 6px;font-size:21px;font-weight:800;line-height:1.2}
+.pf-id{display:inline-block;background:var(--soft);border:1px solid var(--border);border-radius:999px;
+  padding:3px 14px;font-size:12.5px;font-weight:600;letter-spacing:.4px}
+.pf-line{margin:7px 0 0;font-size:12.5px;color:var(--muted);font-weight:500;line-height:1.45}
+.pf-caps{display:flex;gap:8px;justify-content:center;margin-top:10px}
+.pf-cap{flex:1;max-width:190px;border-radius:999px;padding:6px 8px;font-size:12.5px;font-weight:700;color:#fff}
+.pf-cap.orange{background:linear-gradient(90deg,#FF8A1E,#FF6A00)}
+.pf-cap.purple{background:linear-gradient(90deg,#9B5DE5,#7C3AED)}
+.pf-cap.dim{opacity:.38;filter:saturate(.4)}
+.pf-jerseyset{margin-top:10px;background:var(--elev);border:1px dashed rgba(255,204,37,.55);border-radius:14px;padding:10px 12px;text-align:left}
+.pf-jerseyset label{display:block;font-size:12px;font-weight:600;color:var(--text);margin-bottom:2px}
+.pf-jerseyset p{margin:0 0 8px;font-size:11.5px;color:var(--muted);font-weight:500;line-height:1.4}
+.pf-jerseyrow{display:flex;gap:8px}
+.pf-jerseyrow input{margin:0;min-height:42px;padding:9px 12px}
+.pf-jerseyrow .btn{flex:0 0 auto;min-height:42px;padding:9px 16px;font-weight:700}
+.pf-career{margin-bottom:10px}
+.pf-careerhead{display:flex;justify-content:space-between;align-items:baseline;margin:2px 2px 8px}
+.pf-careerhead h3{margin:0;font-size:16px;font-weight:800}
+.pf-careerhead span{font-size:11px;color:var(--muted);font-weight:500}
+.pf-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.pf-stat{background:linear-gradient(165deg,var(--soft),var(--elev));border:1px solid var(--border);
+  border-radius:14px;padding:9px 4px 8px;text-align:center;min-width:0}
+.pf-stat b{display:block;font-size:19px;font-weight:800;line-height:1.15;font-variant-numeric:tabular-nums}
+.pf-stat span{display:block;color:var(--muted);font-size:11px;font-weight:500;margin-top:2px;line-height:1.25}
+.pf-actions{display:flex;gap:10px;margin-bottom:6px}
+.pf-actions .btn{flex:1;border-radius:999px;min-height:46px;font-size:15px;font-weight:800;
+  display:flex;align-items:center;justify-content:center}
+.pf-actions .btn.orange{background:linear-gradient(90deg,#FF8A1E,#FF6A00);color:#fff}
+.pf-actions .btn.ghost{font-weight:700}
+@media(max-width:420px){
+  .pf-card{padding:12px 12px 10px}
+  .pf-dpwrap .avatar.big{width:82px;height:82px}
+  .pf-dpwrap .avatar.big.initial{font-size:34px}
+  .pf-name{font-size:19px}
+  .pf-stat b{font-size:17px}
+  .pf-stat span{font-size:10.5px}
+  .pf-actions .btn{min-height:44px;font-size:14px}
+}
