@@ -211,10 +211,10 @@ async function viewHome() {
     Founder &amp; Owner: <strong>Affan Ansari</strong>, Gaya (Bihar) • Sab kuch <strong>FREE</strong></p>
     ${me ? '' : '<a class="btn" href="#/register">Free Account Banao</a>'}</div>
   <div id="homestats"></div>
-  ${me ? `<a class="bigchoice" href="#/my-teams" style="display:block;margin-bottom:14px"><div class="ic">🛡️</div><h2>Meri Team</h2><p>Apni team bana kar save karo — sticker logo ya gallery se apna logo, ek tap mein match mein lagao</p></a>` : ''}
-  <div class="grid2">
-    <a class="bigchoice" href="#/new-match"><div class="ic">⚡</div><h2>Normal Match</h2><p>Ek aam match ke liye — team banao, khelo, live score karo</p></a>
-    <a class="bigchoice" href="#/tournament"><div class="ic">🏆</div><h2>Tournament</h2><p>Tournament banao, team jodo, points table aur knockout</p></a>
+  <div class="quickgrid">
+    <a class="bigchoice" href="#/my-teams"><div class="ic">🛡️</div><h2>Meri Team</h2><p>Team save karo, logo lagao</p></a>
+    <a class="bigchoice blue" href="#/new-match"><div class="ic">⚡</div><h2>Normal Match</h2><p>Team chuno, live score karo</p></a>
+    <a class="bigchoice green" href="#/tournament"><div class="ic">🏆</div><h2>Tournament</h2><p>Points table, knockout</p></a>
   </div>
   <h2>Live aur haal ke match</h2>
   ${matches.length ? matches.map(matchCard).join('') : '<div class="card muted">Abhi koi match nahi hai. Pehla match aap shuru karo!</div>'}`;
@@ -642,6 +642,35 @@ function scorecardHtml(m) {
 }
 
 
+
+// ---------- Team ranking + Orange/Purple Cap (asal record se) ----------
+const capBadge = type => {
+  const orange = type === 'orange';
+  const color = orange ? '#FF8A1E' : '#9B5DE5';
+  const label = orange ? 'Orange Cap — sabse zyada run' : 'Purple Cap — sabse zyada wicket';
+  return `<span class="capbadge" title="${label}" aria-label="${label}"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 15a8 8 0 0 1 16 0z" fill="${color}"/><rect x="2.5" y="15" width="19" height="2.6" rx="1.3" fill="${color}"/><circle cx="12" cy="6.4" r="1.6" fill="${color}"/></svg><small>${orange ? 'Orange Cap' : 'Purple Cap'}</small></span>`;
+};
+function bestPlayersHtml(players) {
+  const list = (players || []).map(pl => ({ ...pl, c: pl.career || { matches: 0, runs: 0, wickets: 0, motm: 0 } }));
+  const played = list.filter(pl => pl.c.matches > 0);
+  const notPlayed = list.filter(pl => !(pl.c.matches > 0));
+  if (!played.length) return `<div class="bestplayers"><h4>⭐ Best Players</h4><p class="muted">Abhi match nahi khela — pehla match hote hi yahan performance ke hisaab se ranking aur Orange/Purple Cap dikhega.</p></div>`;
+  const score = pl => pl.c.runs + pl.c.wickets * 20 + pl.c.motm * 30;
+  const ranked = [...played].sort((a, b) => score(b) - score(a) || b.c.runs - a.c.runs || b.c.wickets - a.c.wickets);
+  const topBat = [...played].sort((a, b) => b.c.runs - a.c.runs)[0];
+  const topBowl = [...played].sort((a, b) => b.c.wickets - a.c.wickets)[0];
+  const row = (pl, i) => `<div class="rankrow">
+    <span class="ranknum">${i + 1}</span>${avatar(pl, 'small')}
+    <span class="grow"><a href="#/player/${pl.id}">${nameJersey(pl)}</a>
+    ${topBat && topBat.c.runs > 0 && pl.id === topBat.id ? capBadge('orange') : ''}
+    ${topBowl && topBowl.c.wickets > 0 && pl.id === topBowl.id ? capBadge('purple') : ''}
+    <br><span class="muted">${pl.c.matches} match • ${pl.c.runs} run • ${pl.c.wickets} wicket • ${pl.c.motm} Man of the Match</span></span></div>`;
+  return `<div class="bestplayers"><h4>⭐ Best Players — Performance Ranking</h4>
+    ${ranked.map(row).join('')}
+    ${notPlayed.length ? `<p class="muted" style="margin:8px 0 0">Abhi match nahi khela: ${notPlayed.map(pl => esc(pl.name)).join(', ')}</p>` : ''}
+  </div>`;
+}
+
 // ---------- Meri Team (save ki hui team) ----------
 let myTeams = [], editTeamId = null, chosenLogo = 'logo-01', chosenLogoPhoto = undefined;
 async function loadMyTeams() {
@@ -671,6 +700,7 @@ async function viewMyTeams() {
   ${myTeams.length ? myTeams.map(t => `<div class="card"><div class="playerline">${teamLogo(t, 'big')}
     <span class="grow"><strong style="font-size:18px">${esc(t.name)}</strong><br>
     <span class="muted">${t.players.length} khiladi: ${t.players.map(pl => esc(pl.name)).join(', ')}</span></span></div>
+    ${bestPlayersHtml(t.players)}
     <div class="row" style="margin-top:10px">
       <button class="btn ghost" onclick="editTeamId='${t.id}';viewMyTeams()">✏️ Badlo</button>
       <button class="btn danger" onclick="deleteTeam('${t.id}')">🗑️ Mitao</button>
@@ -758,6 +788,8 @@ async function viewTournament(id) {
     <tr><th>Team</th><th>P</th><th>W</th><th>L</th><th>T</th><th>Pts</th><th>NRR</th></tr>
     ${d.pointsTable.map(r => `<tr><td>${teamLogo(r.logoId, 'small')} ${esc(r.team)}</td><td>${r.played}</td><td>${r.won}</td><td>${r.lost}</td><td>${r.tied}</td><td><strong>${r.points}</strong></td><td>${r.nrr}</td></tr>`).join('') || '<tr><td colspan="7" class="muted">Team judne par table banegi</td></tr>'}</table>
     <p class="muted">Upar wali 4 team Semi-Final khelegi, jeetne wale Final. Match banate waqt stage chuno.</p></div>
+  <div class="card">${bestPlayersHtml(d.leaderboard || [])}
+    <p class="muted" style="margin:8px 0 0">Orange Cap sabse zyada run wale ko, Purple Cap sabse zyada wicket wale ko — is tournament ke asal record se.</p></div>
   <div class="card"><h3>Teams</h3>
     ${d.teams.map(team => `<div class="switch"><span>${teamLogo(team.logo_id)} <strong>${esc(team.team_name)}</strong> <span class="chip">${esc(team.status)}</span><br>
       <span class="muted">${JSON.parse(team.player_ids).map(pid => pavatar(pid) + ' ' + pname(pid)).join(' &nbsp; ')}</span></span></div>`).join('') || '<p class="muted">Abhi koi team nahi judi.</p>'}

@@ -80,12 +80,25 @@ async function cleanTeamPlayers(env, ownerId, ids) {
   }
   return clean;
 }
+async function careerSummaries(env, ids) {
+  const out = {};
+  for (const pid of ids) out[pid] = { matches: 0, runs: 0, wickets: 0, motm: 0 };
+  if (!ids.length) return out;
+  const ph = ids.map(() => '?').join(',');
+  const stats = await env.DB.prepare(`SELECT player_id, COUNT(*) matches, COALESCE(SUM(runs),0) runs, COALESCE(SUM(wickets),0) wickets
+    FROM player_match_stats WHERE player_id IN (${ph}) GROUP BY player_id`).bind(...ids).all();
+  for (const r of stats.results) if (out[r.player_id]) Object.assign(out[r.player_id], { matches: r.matches, runs: r.runs, wickets: r.wickets });
+  const motm = await env.DB.prepare(`SELECT motm_player_id pid, COUNT(*) c FROM matches WHERE motm_player_id IN (${ph}) GROUP BY motm_player_id`).bind(...ids).all();
+  for (const r of motm.results) if (out[r.pid]) out[r.pid].motm = r.c;
+  return out;
+}
 async function teamView(env, row) {
   const ids = JSON.parse(row.player_ids || '[]');
   const players = [];
+  const careers = await careerSummaries(env, ids);
   for (const pid of ids) {
     const u = await env.DB.prepare('SELECT id,name,city,batting_hand,bowling_hand,bowling_style,role,batting_position,jersey_number,(photo IS NOT NULL) AS has_photo FROM users WHERE id=?').bind(pid).first();
-    if (u) players.push(publicUser(u));
+    if (u) players.push({ ...publicUser(u), career: careers[pid] });
   }
   return { id: row.id, ownerId: row.owner_id, name: row.name, logoId: row.logo_id || 'logo-01',
     hasLogoPhoto: !!row.logo_photo,
@@ -375,7 +388,15 @@ export default {
         if (!action) {
           const teams = await env.DB.prepare('SELECT * FROM tournament_teams WHERE tournament_id=?').bind(t.id).all();
           const ms = await env.DB.prepare('SELECT * FROM matches WHERE tournament_id=? ORDER BY created_at').bind(t.id).all();
-          return json({ tournament: t, teams: teams.results, matches: ms.results.map(matchView), pointsTable: pointsTable(teams.results, ms.results) });
+          const lb = await env.DB.prepare(`SELECT s.player_id pid, COUNT(*) matches, COALESCE(SUM(s.runs),0) runs, COALESCE(SUM(s.wickets),0) wickets,
+            u.name, u.jersey_number, (u.photo IS NOT NULL) AS has_photo
+            FROM player_match_stats s JOIN matches m ON m.id=s.match_id JOIN users u ON u.id=s.player_id
+            WHERE m.tournament_id=? GROUP BY s.player_id`).bind(t.id).all();
+          const motmRows = await env.DB.prepare('SELECT motm_player_id pid, COUNT(*) c FROM matches WHERE tournament_id=? AND motm_player_id IS NOT NULL GROUP BY motm_player_id').bind(t.id).all();
+          const motmMap = {}; for (const r of motmRows.results) motmMap[r.pid] = r.c;
+          const leaderboard = lb.results.map(r => ({ id: r.pid, name: r.name, jerseyNumber: r.jersey_number ?? null,
+            hasPhoto: !!r.has_photo, career: { matches: r.matches, runs: r.runs, wickets: r.wickets, motm: motmMap[r.pid] || 0 } }));
+          return json({ tournament: t, teams: teams.results, matches: ms.results.map(matchView), pointsTable: pointsTable(teams.results, ms.results), leaderboard });
         }
         if (action === 'teams') {
           if (!me) return err('Pehle login karo', 401);
