@@ -409,3 +409,76 @@ main{padding:12px 12px 16px}
 .bottomnav a.active{background:linear-gradient(180deg,rgba(255,204,37,.22),rgba(255,196,0,.1));border:1.5px solid rgba(255,204,37,.85);color:#FFCC25;box-shadow:0 0 18px rgba(255,196,0,.3)}
 .bottomnav a.active .lbl::after{display:none}
 .bottomnav .navsearch .ic{color:#FFCC25}
+
+/* Homepage compact — poori cheez phone ki ek screen mein (24 Dec 2026) */
+@media(max-width:640px){
+  body{padding-bottom:54px;font-size:13px}
+  main{padding:6px 8px 8px}
+  footer{display:none}
+  .topbar{padding:6px 10px 3px}
+  .topbar-row{gap:8px}
+  .brand{gap:8px;align-items:center}
+  .brand-logo{width:40px;height:40px;box-shadow:0 5px 14px rgba(255,196,0,.32)}
+  .brand-logo svg{width:30px;height:30px}
+  .brand-text{gap:3px}
+  .brand strong{font-size:15.5px;font-weight:800;line-height:1.08}
+  .ownerchip{font-size:9.5px;font-weight:700;padding:2px 7px;border-radius:6px}
+  .topicons{gap:8px;padding-top:0}
+  .topicon{width:31px;height:31px}
+  .topicon svg{width:20px;height:20px}
+  .topicon.profile svg{width:18px;height:18px}
+  .belldot{top:3px;right:4px;width:7px;height:7px}
+  #topnav{margin-top:0;gap:2px}
+  #topnav a,#topnav button{font-size:12px;font-weight:500;padding:2px 5px}
+  .toplic{font-weight:700}
+  .topuser{font-size:12px;font-weight:500;padding:2px 3px}
+  .hp-banner{border-radius:16px;padding:10px 11px 11px;margin-bottom:7px}
+  .hp-banner-main{gap:4px}
+  .hp-banner-title{gap:5px}
+  .hp-batball{width:50px}
+  .hp-banner h1{font-size:clamp(19px,5.7vw,24px);font-weight:800;line-height:1.05}
+  .hp-tagline{margin-top:6px;font-size:11.5px;font-weight:400;line-height:1.32}
+  .hp-stars{margin:5px 0 4px;font-size:10px;letter-spacing:3px;gap:7px}
+  .hp-founder{font-size:11px;font-weight:400;line-height:1.35}
+  .hp-founder b{font-weight:700}
+  .hp-cta{gap:6px;margin-top:8px;font-size:12.5px;font-weight:700;padding:8px 14px}
+  .hp-cta-ic{width:20px;height:20px;font-size:11px}
+  .hp-trophy{width:74px}
+  .hp-stats{gap:6px;margin-bottom:8px}
+  .hp-stat{gap:5px;border-radius:13px;padding:7px 6px}
+  .hp-stat-ic{font-size:17px}
+  .hp-stat b{font-size:19px;font-weight:800;line-height:1}
+  .hp-stat span{font-size:9.5px;font-weight:500;line-height:1.2}
+  .hp-quickhead{gap:5px;margin:0 2px 6px}
+  .hp-bolt{font-size:17px}
+  .hp-quickhead h2{font-size:15px;font-weight:800}
+  .hp-quick{gap:6px;margin-bottom:8px}
+  .hp-action{gap:1px;padding:8px 2px 7px;border-radius:14px}
+  .hp-action-ic{width:37px;height:37px;font-size:19px;margin-bottom:3px}
+  .hp-action b{font-size:11.5px;font-weight:700;line-height:1.15}
+  .hp-action small{font-size:9px;font-weight:400;line-height:1.15}
+  .hp-arrow{margin-top:4px;width:19px;height:19px;font-size:11px;font-weight:700;border-width:1.5px}
+  .hp-livecard{border-radius:16px;padding:9px;margin-bottom:0}
+  .hp-livehead{gap:6px;margin-bottom:7px}
+  .hp-livehead h2{font-size:14px;font-weight:800}
+  .hp-livepill{gap:4px;font-size:10px;font-weight:700;padding:4px 9px}
+  .hp-livepill i{width:6px;height:6px}
+  .hp-viewall{font-size:10px;font-weight:600;padding:4px 8px}
+  .hp-match{gap:6px;border-radius:13px;padding:8px;margin-bottom:6px}
+  .hp-mteam{gap:5px}
+  .hp-mteam b{font-size:11px;font-weight:600}
+  .hp-mteam .teamlogo.big{width:34px;height:34px}
+  .hp-vs{font-size:15px;font-weight:800}
+  .hp-mscore{padding-left:8px}
+  .hp-livescore{font-size:9px;font-weight:700;padding:2px 7px;margin-bottom:3px}
+  .hp-mscore b{font-size:17px;font-weight:800}
+  .hp-mscore b small{font-size:11px}
+  .hp-mscore small{font-size:10px}
+  .hp-nomatch{border-radius:14px;padding:8px 10px;font-size:11.5px;font-weight:500}
+  .hp-quote{font-size:15px}
+  .bottomnav{padding:4px 4px calc(4px + env(safe-area-inset-bottom));gap:2px}
+  .bottomnav a,.bottomnav .navsearch{border-radius:12px;padding:4px 1px 3px;font-size:10px;font-weight:500;line-height:1.15}
+  .bottomnav .ic{height:20px}
+  .bottomnav .ic svg{width:19px;height:19px}
+}
+@media(max-width:360px){.hp-trophy{width:58px}.hp-batball{width:42px}.hp-action small{display:none}}
