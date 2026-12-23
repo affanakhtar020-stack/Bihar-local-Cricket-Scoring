@@ -167,11 +167,23 @@ export function applyEvent(state, cfg, ev) {
   delete inn._outId;
 
   inn.currentOverRuns += teamRuns;
-  // Ball-by-ball commentary (naam ID se hai, frontend naam laga deta hai)
+  // Ball-by-ball commentary (naam ID se hai, frontend naam laga deta hai).
+  // Bolti commentary ke liye ball ki poori detail bhi rakho — frontend isi se
+  // professional jumle banata hai (khiladi ka naam, tareef, bowler/batter charcha).
+  const overEnd = legal && inn.legalBalls % 6 === 0;
   state.commentary.push({ innings: state.current,
     ball: `${Math.floor(legalBefore / 6)}.${legalBefore % 6 + 1}`,
     text: commentaryText(ev, ballStrikerId, ballBowlerId, inn, teamRuns),
-    score: `${inn.runs}/${inn.wickets}` });
+    score: `${inn.runs}/${inn.wickets}`,
+    type: ev.type, runs: ev.runs || 0, teamRuns, kind: ev.kind || '',
+    strikerId: ballStrikerId, bowlerId: ballBowlerId,
+    outId: ev.type === 'wicket' ? (ev.kind === 'runout' && ev.outPlayerId ? ev.outPlayerId : ballStrikerId) : null,
+    fielderId: ev.fielderId || null, freeHit: wasFreeHit,
+    overEnd, overRuns: overEnd ? inn.currentOverRuns : null,
+    legalBalls: inn.legalBalls, teamScore: inn.runs, wicketsDown: inn.wickets,
+    strikerRuns: striker.runs, strikerBalls: striker.balls,
+    bowlerRuns: bowler.runs, bowlerWickets: bowler.wickets,
+    partnershipRuns: inn.partnership.runs });
   if (legal && inn.legalBalls % 6 === 0) {
     inn.overRunsList.push(inn.currentOverRuns);
     inn.currentOverRuns = 0;
