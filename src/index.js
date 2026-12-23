@@ -230,7 +230,17 @@ function matchView(row) {
 export default {
   async fetch(req, env) {
     const url = new URL(req.url), path = url.pathname;
-    if (!path.startsWith('/api/')) return env.ASSETS.fetch(req);
+    if (!path.startsWith('/api/')) {
+      const assetRes = await env.ASSETS.fetch(req);
+      const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml; charset=utf-8', '.svg': 'image/svg+xml' };
+      const ext = path.includes('.') ? path.slice(path.lastIndexOf('.')).toLowerCase() : '';
+      const headers = new Headers(assetRes.headers);
+      // Assets galat content-type (octet-stream) ke saath upload hue the, isliye
+      // iPhone homepage ko file samajh raha tha. Sahi type yahan pakka lagao.
+      headers.set('content-type', types[ext] || 'text/html; charset=utf-8');
+      headers.delete('content-disposition');
+      return new Response(assetRes.body, { status: assetRes.status, statusText: assetRes.statusText, headers });
+    }
     const body = req.method === 'POST' ? await req.json().catch(() => ({})) : {};
     try {
       await ensureSchema(env);

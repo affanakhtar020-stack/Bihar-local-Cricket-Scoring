@@ -3,3 +3,5 @@ Allow: /
 Disallow: /api/
 
 Sitemap: https://bihar-local-cricket-scoring.affanakhtar020.workers.dev/sitemap.xml
+
+# version: 20261223-2335-content-type-fix

@@ -926,3 +926,5 @@ async function route() {
 }
 window.addEventListener('hashchange', route);
 (async () => { me = (await api('/api/me').catch(() => ({}))).user || null; route(); })();
+
+// version: 20261223-2335-content-type-fix
