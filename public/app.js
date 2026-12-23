@@ -2328,4 +2328,4 @@ if ('serviceWorker' in navigator) {
 }
 (async () => { me = (await api('/api/me').catch(() => ({}))).user || null; route(); flushQueue(); })();
 
-// version: 20261224-14-commentator-naam
+// version: 20261224-15-demo-commentary

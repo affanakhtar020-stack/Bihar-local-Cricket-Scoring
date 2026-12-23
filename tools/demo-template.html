@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>DEMO Commentary Check — Bihar Local Cricket Scoring</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#070D1B">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<style>
+*{box-sizing:border-box}
+html{background:#070D1B}
+body{margin:0;background:#070D1B;color:#F4F7FF;font-family:Inter,ui-sans-serif,system-ui,sans-serif;padding:8px 10px 14px}
+.wrap{max-width:480px;margin:0 auto}
+.top{display:flex;align-items:center;gap:8px;margin:2px 0 8px}
+.demobadge{background:#F02D3A;color:#fff;font-weight:900;font-size:13px;padding:4px 10px;border-radius:999px;letter-spacing:.5px}
+.top h1{font-size:16px;margin:0;line-height:1.15}
+.top h1 span{color:#FFCC25}
+.ownerchip{margin-left:auto;flex:0 0 auto;background:rgba(255,204,37,.14);border:1px solid rgba(255,204,37,.75);color:#FFCC25;font-size:10px;font-weight:800;padding:4px 8px;border-radius:999px}
+.note{font-size:12px;color:#A8B6D0;margin:0 0 8px}
+.card{background:#111E35;border:1px solid #263A5B;border-radius:14px;padding:10px 12px;margin-bottom:8px}
+.teams{font-size:13px;color:#A8B6D0;text-align:center}
+.scorebig{text-align:center;font-size:38px;font-weight:900;line-height:1.05}
+.scorebig small{font-size:16px;color:#A8B6D0;font-weight:700}
+.livebadge{background:#F02D3A;color:#fff;font-size:10px;font-weight:900;padding:2px 8px;border-radius:999px;vertical-align:middle}
+.target{text-align:center;font-size:12px;color:#FFCC25;font-weight:700;min-height:15px}
+.batsmen{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}
+.bat{background:#0B1427;border:1px solid #263A5B;border-radius:10px;padding:6px 9px;font-size:13px}
+.bat.striker{border-color:#FFCC25}
+.bat b{font-size:16px}
+.muted{color:#A8B6D0}
+.bowlerline{display:flex;justify-content:space-between;font-size:13px;margin-top:7px}
+.overballs{text-align:center;margin-top:6px;min-height:26px}
+.ball{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:24px;padding:0 4px;margin:0 2px;border-radius:999px;background:#263A5B;font-size:12px;font-weight:800}
+.ball.boundary{background:#FF8A1E;color:#111}
+.ball.wicket{background:#F02D3A;color:#fff}
+.ball.extra{background:#5B4B8A}
+.speechbar{display:flex;flex-wrap:wrap;gap:7px;align-items:center}
+.speechbtn{background:#FFCC25;color:#111;border:0;border-radius:999px;font-weight:900;font-size:14px;padding:10px 16px;cursor:pointer}
+.speechbtn.on{background:#F02D3A;color:#fff}
+.speechwho{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12px;width:100%}
+.speechperson{border:1px solid #263A5B;border-radius:999px;padding:3px 9px;color:#A8B6D0}
+.speechperson.active{border-color:#FFCC25;color:#FFCC25;font-weight:800}
+.pad{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}
+.pad button{background:#172743;color:#F4F7FF;border:1px solid #263A5B;border-radius:12px;font-size:19px;font-weight:900;padding:11px 2px;cursor:pointer;min-height:52px}
+.pad button small{display:block;font-size:9px;color:#FFCC25;letter-spacing:1px}
+.pad button:active{transform:scale(.97)}
+.pad .out{background:#F02D3A;color:#fff}
+.pad .extra{font-size:14px;background:#101D35}
+.pad .undo{font-size:13px;color:#FFCC25}
+.pad .runout{background:#8A1E2D;color:#fff;font-size:15px}
+.pad .reset{font-size:14px;color:#A8B6D0}
+.pad button:disabled{opacity:.45}
+.menu h3{margin:2px 0 8px;font-size:15px}
+.chipbtn{background:#172743;color:#F4F7FF;border:1px solid #263A5B;border-radius:999px;font-size:13px;font-weight:700;padding:8px 12px;margin:3px;cursor:pointer}
+.chipbtn.danger{background:#8A1E2D}
+.bigbtn{width:100%;background:#20C987;color:#06281A;border:0;border-radius:12px;font-weight:900;font-size:16px;padding:13px;cursor:pointer}
+h3.sec{margin:2px 0 7px;font-size:14px}
+.log{max-height:150px;overflow-y:auto;font-size:13px;line-height:1.45}
+.log .row{padding:5px 0;border-bottom:1px solid #1D3152}
+.log .who{color:#FFCC25;font-weight:800}
+.log .commball{color:#2C7BFF;font-weight:800;margin-right:6px}
+.log .commscore{color:#A8B6D0;float:right}
+#toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#FFCC25;color:#111;font-weight:800;font-size:13px;padding:10px 16px;border-radius:999px;display:none;max-width:92vw;text-align:center;z-index:9}
+footer{text-align:center;color:#7183A3;font-size:11px;margin-top:4px}
+a{color:#2C7BFF}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <span class="demobadge">DEMO</span>
+    <h1>Bihar Local<br><span>Cricket Scoring</span></h1>
+    <span class="ownerchip">👑 Owner: Affan Ansari</span>
+  </div>
+  <p class="note">Ye <strong>demo match</strong> hai, asal match nahi — kuch bhi select karo, score badlega aur Affan Ansari + Mohammad Nafees ki commentary usi ball par hogi. Asal account/match/ginati par koi asar nahi padega.</p>
+  <div id="app">Load ho raha hai…</div>
+  <footer>DEMO Commentary Check • Founder &amp; Owner: <strong>Affan Ansari</strong>, Gaya (Bihar) • <a href="/">Asal website kholo</a></footer>
+</div>
+<div id="toast"></div>
+<script>
+'use strict';
+/* Demo page — asal website wala hi scoring engine (src/engine.js) aur wahi
+   bolti commentary system (public/app.js) yahan joda gaya hai, taaki check
+   bilkul asal ho. Dobara banane ke liye: node tools/build-demo.mjs */
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const overs = b => `${Math.floor(b/6)}.${b%6}`;
+function toast(msg) { const t = document.getElementById('toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(toast._t); toast._t = setTimeout(() => t.style.display = 'none', 3600); }
+let playerInfo = {};
+
+/* ===== Asal scoring engine (src/engine.js se) ===== */
+__ENGINE__
+
+/* ===== Asal bolti commentary system (public/app.js se) ===== */
+__COMMENTARY__
+
+/* ===== Demo match ka UI ===== */
+__DEMO_UI__
+</script>
+</body>
+</html>
