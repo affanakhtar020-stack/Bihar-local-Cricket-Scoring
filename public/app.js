@@ -458,9 +458,7 @@ async function viewPlayer(id) {
     <div class="pf-career"><div class="pf-careerhead"><h3>Career Record</h3><span>asal number</span></div>
     <div class="pf-stats">
     ${stats.map(([k, v], i) => `<div class="pf-stat"><b style="color:${statColors[i % statColors.length]}">${v}</b><span>${k}</span></div>`).join('')}</div></div>
-    ${isMe ? `<div class="pf-actions"><button type="button" class="btn" onclick="changeDp()">DP Badlo</button>
-      <a class="btn orange" href="#/my-teams">Meri Team</a></div>
-      ${player.hasPhoto ? '<div class="pf-actions"><button type="button" class="btn ghost" onclick="removeDp()">DP Hatao</button></div>' : ''}` : ''}
+    ${isMe ? `<div class="pf-actions"><a class="btn orange" href="#/my-teams">Meri Team</a></div>` : ''}
     </div>`;
   const editDp = document.getElementById('editdp');
   if (editDp) editDp.onchange = async () => {
@@ -488,12 +486,6 @@ async function setJersey() {
     playerInfo[me.id] = me; nav(); toast(`Jersey number #${me.jerseyNumber} pakka ho gaya`); viewPlayer(me.id);
   } catch (e) { toast(e.message); }
 }
-async function removeDp() {
-  try { me = (await post('/api/me/profile', { photo: null })).user;
-    playerInfo[me.id] = me; toast('DP hata di gayi'); viewPlayer(me.id); }
-  catch (e) { toast(e.message); }
-}
-
 // ---------- Match banana ----------
 function playerPicker(id, label) {
   return `<label>${label} — Player ID se khiladi jodo</label>
