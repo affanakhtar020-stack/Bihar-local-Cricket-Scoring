@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+
+Sitemap: https://bihar-local-cricket-scoring.affanakhtar020.workers.dev/sitemap.xml
