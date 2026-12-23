@@ -105,3 +105,7 @@ CREATE TABLE IF NOT EXISTS tournament_fixtures (
   created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_fixtures_tournament ON tournament_fixtures(tournament_id, created_at);
+-- users.is_admin INTEGER DEFAULT 0  (sabse pehla account = website owner)
+CREATE TABLE IF NOT EXISTS rate_limits (
+  key TEXT PRIMARY KEY, count INTEGER DEFAULT 0, window_start INTEGER NOT NULL
+);

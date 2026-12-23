@@ -51,6 +51,18 @@ async function ensureSchema(env) {
     team_a_id TEXT NOT NULL, team_b_id TEXT NOT NULL,
     stage TEXT DEFAULT 'league', match_id TEXT, created_at INTEGER NOT NULL)`).run();
   await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_fixtures_tournament ON tournament_fixtures(tournament_id, created_at)').run();
+  // Admin (website owner) — sabse pehla account owner hai, sirf use admin panel dikhega
+  const userCols = await env.DB.prepare('PRAGMA table_info(users)').all();
+  if (!userCols.results.map(c => c.name).includes('is_admin'))
+    await env.DB.prepare('ALTER TABLE users ADD COLUMN is_admin INTEGER DEFAULT 0').run();
+  const adminCount = await env.DB.prepare('SELECT COUNT(*) c FROM users WHERE is_admin=1').first();
+  if (!adminCount.c) {
+    const first = await env.DB.prepare('SELECT id FROM users ORDER BY created_at ASC LIMIT 1').first();
+    if (first) await env.DB.prepare('UPDATE users SET is_admin=1 WHERE id=?').bind(first.id).run();
+  }
+  // Spam rok — rate limit ginati
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS rate_limits (
+    key TEXT PRIMARY KEY, count INTEGER DEFAULT 0, window_start INTEGER NOT NULL)`).run();
   schemaReady = true;
 }
 function cleanJersey(v) {
@@ -168,6 +180,18 @@ async function sendEmail(env, to, subject, text) {
   if (!res.ok) throw new Error('OTP email nahi gaya. Thodi der baad phir try karo.');
 }
 const otpCode = () => String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, '0');
+// Spam rok — ek samay-khidki mein hadd se zyada koshish roko
+async function rateLimit(env, key, max, windowMs) {
+  const row = await env.DB.prepare('SELECT count,window_start FROM rate_limits WHERE key=?').bind(key).first();
+  if (!row || now() - row.window_start > windowMs) {
+    await env.DB.prepare('INSERT OR REPLACE INTO rate_limits (key,count,window_start) VALUES (?,1,?)').bind(key, now()).run();
+    return true;
+  }
+  if (row.count >= max) return false;
+  await env.DB.prepare('UPDATE rate_limits SET count=count+1 WHERE key=?').bind(key).run();
+  return true;
+}
+const clientIp = req => req.headers.get('cf-connecting-ip') || 'unknown';
 
 async function currentUser(env, req) {
   const cookie = req.headers.get('cookie') || '';
@@ -175,7 +199,7 @@ async function currentUser(env, req) {
   if (!m) return null;
   const row = await env.DB.prepare('SELECT user_id, expires_at FROM sessions WHERE token_hash=?').bind(await sha256(m[1])).first();
   if (!row || row.expires_at < now()) return null;
-  return env.DB.prepare('SELECT id,name,email,city,batting_hand,bowling_hand,bowling_style,role,batting_position,jersey_number,(photo IS NOT NULL) AS has_photo FROM users WHERE id=?').bind(row.user_id).first();
+  return env.DB.prepare('SELECT id,name,email,city,batting_hand,bowling_hand,bowling_style,role,batting_position,jersey_number,is_admin,(photo IS NOT NULL) AS has_photo FROM users WHERE id=?').bind(row.user_id).first();
 }
 async function makeSession(env, userId) {
   const token = uid() + uid();
@@ -259,6 +283,12 @@ export default {
       if (path === '/api/register' && req.method === 'POST') {
         const { name, email, password, city, battingHand, bowlingHand, bowlingStyle, role, battingPosition, jerseyNumber, photo } = body;
         if (!name || !validEmail(email) || !password || password.length < 6) return err('Naam, sahi email aur kam se kam 6 akshar ka password chahiye');
+        // Spam rok: ek phone/net se 1 ghante mein 5 se zyada naya account nahi,
+        // ek email par 1 minute se pehle dobara code nahi
+        if (!(await rateLimit(env, 'reg-ip:' + clientIp(req), 5, 3600e3)))
+          return err('Bahut saare account bann rahe hain. Ek ghante baad koshish karo.', 429);
+        if (!(await rateLimit(env, 'reg-email:' + email.toLowerCase(), 1, 60e3)))
+          return err('Code abhi bheja gaya hai. Ek minute ruko, phir koshish karo.', 429);
         const exists = await env.DB.prepare('SELECT id FROM users WHERE email=?').bind(email.toLowerCase()).first();
         if (exists) return err('Is email se account pehle se hai, login karo');
         const code = otpCode();
@@ -284,13 +314,18 @@ export default {
         const d = JSON.parse(row.data);
         let id = playerCode();
         while (await env.DB.prepare('SELECT id FROM users WHERE id=?').bind(id).first()) id = playerCode();
-        await env.DB.prepare(`INSERT INTO users (id,name,email,password_hash,city,batting_hand,bowling_hand,bowling_style,role,batting_position,jersey_number,photo,created_at)
-          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(id, d.name, d.email, d.passwordHash, d.city, d.battingHand, d.bowlingHand, d.bowlingStyle, d.role, d.battingPosition, d.jerseyNumber ?? null, d.photo ?? null, now()).run();
+        // Sabse pehla account website owner (admin) hai
+        const userCount = await env.DB.prepare('SELECT COUNT(*) c FROM users').first();
+        await env.DB.prepare(`INSERT INTO users (id,name,email,password_hash,city,batting_hand,bowling_hand,bowling_style,role,batting_position,jersey_number,photo,created_at,is_admin)
+          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(id, d.name, d.email, d.passwordHash, d.city, d.battingHand, d.bowlingHand, d.bowlingStyle, d.role, d.battingPosition, d.jerseyNumber ?? null, d.photo ?? null, now(), userCount.c === 0 ? 1 : 0).run();
         await env.DB.prepare('DELETE FROM pending_registrations WHERE email=?').bind(row.email).run();
         const user = await env.DB.prepare('SELECT * FROM users WHERE id=?').bind(id).first();
         return json({ ok: true, user: { ...publicUser(user), email: user.email } }, 200, { 'set-cookie': await makeSession(env, id) });
       }
       if (path === '/api/login' && req.method === 'POST') {
+        // Spam rok: ek email par 15 minute mein 10 se zyada koshish nahi
+        if (!(await rateLimit(env, 'login:' + (body.email || '').toLowerCase(), 10, 15 * 60e3)))
+          return err('Bahut baar koshish ho gayi. 15 minute baad login karo.', 429);
         const user = await env.DB.prepare('SELECT * FROM users WHERE email=?').bind((body.email || '').toLowerCase()).first();
         if (!user || !(await checkPassword(body.password || '', user.password_hash))) return err('Email ya password galat hai', 401);
         return json({ ok: true, user: { ...publicUser(user), email: user.email } }, 200, { 'set-cookie': await makeSession(env, user.id) });
@@ -337,7 +372,62 @@ export default {
         return json({ ok: true, message: 'Naya password ban gaya hai. Ab naye password se Sign In karo.' });
       }
       if (path === '/api/logout') return json({ ok: true }, 200, { 'set-cookie': 'blcs_session=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0' });
-      if (path === '/api/me') return json({ user: me ? { ...publicUser(me), email: me.email } : null });
+      if (path === '/api/me') return json({ user: me ? { ...publicUser(me), email: me.email, isAdmin: !!me.is_admin } : null });
+      // ---------- Admin Panel (sirf website owner Affan Ansari) ----------
+      if (path.startsWith('/api/admin/')) {
+        if (!me || !me.is_admin) return err('Ye sirf website owner ke liye hai', 403);
+        if (path === '/api/admin/overview') {
+          const [users, matches, teams, tournaments] = await Promise.all([
+            env.DB.prepare('SELECT id,name,email,city,jersey_number,is_admin,created_at FROM users ORDER BY created_at DESC LIMIT 100').all(),
+            env.DB.prepare('SELECT id,status,result,config,creator_id,created_at FROM matches ORDER BY created_at DESC LIMIT 50').all(),
+            env.DB.prepare('SELECT id,name,owner_id,created_at FROM teams ORDER BY created_at DESC LIMIT 100').all(),
+            env.DB.prepare('SELECT id,name,city,status,creator_id,created_at FROM tournaments ORDER BY created_at DESC LIMIT 50').all(),
+          ]);
+          const counts = {};
+          for (const [k, tbl] of [['players', 'users'], ['matches', 'matches'], ['teams', 'teams'], ['tournaments', 'tournaments']])
+            counts[k] = (await env.DB.prepare(`SELECT COUNT(*) c FROM ${tbl}`).first()).c;
+          return json({ counts,
+            users: users.results,
+            matches: matches.results.map(r => { const c = JSON.parse(r.config); return { id: r.id, status: r.status, result: r.result, teamA: c.teamA, teamB: c.teamB, creatorId: r.creator_id, createdAt: r.created_at }; }),
+            teams: teams.results, tournaments: tournaments.results });
+        }
+        if (path === '/api/admin/delete-user' && req.method === 'POST') {
+          const target = await env.DB.prepare('SELECT id,is_admin FROM users WHERE id=?').bind(body.playerId).first();
+          if (!target) return err('Khiladi nahi mila', 404);
+          if (target.is_admin || target.id === me.id) return err('Owner ka account hataya nahi ja sakta');
+          await env.DB.batch([
+            env.DB.prepare('DELETE FROM sessions WHERE user_id=?').bind(target.id),
+            env.DB.prepare('DELETE FROM player_match_stats WHERE player_id=?').bind(target.id),
+            env.DB.prepare('DELETE FROM teams WHERE owner_id=?').bind(target.id),
+            env.DB.prepare('DELETE FROM otps WHERE player_id=?').bind(target.id),
+            env.DB.prepare('DELETE FROM users WHERE id=?').bind(target.id),
+          ]);
+          return json({ ok: true, message: 'Galat account hata diya' });
+        }
+        if (path === '/api/admin/delete-team' && req.method === 'POST') {
+          await env.DB.prepare('DELETE FROM teams WHERE id=?').bind(body.teamId).run();
+          return json({ ok: true, message: 'Team hata di' });
+        }
+        if (path === '/api/admin/delete-match' && req.method === 'POST') {
+          await env.DB.batch([
+            env.DB.prepare('DELETE FROM player_match_stats WHERE match_id=?').bind(body.matchId),
+            env.DB.prepare("DELETE FROM otps WHERE ref_id=?").bind(body.matchId),
+            env.DB.prepare('UPDATE tournament_fixtures SET match_id=NULL WHERE match_id=?').bind(body.matchId),
+            env.DB.prepare('DELETE FROM matches WHERE id=?').bind(body.matchId),
+          ]);
+          return json({ ok: true, message: 'Match hata diya' });
+        }
+        if (path === '/api/admin/delete-tournament' && req.method === 'POST') {
+          await env.DB.batch([
+            env.DB.prepare('DELETE FROM tournament_fixtures WHERE tournament_id=?').bind(body.tournamentId),
+            env.DB.prepare('DELETE FROM tournament_teams WHERE tournament_id=?').bind(body.tournamentId),
+            env.DB.prepare('UPDATE matches SET tournament_id=NULL WHERE tournament_id=?').bind(body.tournamentId),
+            env.DB.prepare('DELETE FROM tournaments WHERE id=?').bind(body.tournamentId),
+          ]);
+          return json({ ok: true, message: 'Tournament hata diya' });
+        }
+        return err('Raasta nahi mila', 404);
+      }
 
       // ---------- Public stats (sirf ginati, koi private jaankari nahi) ----------
       if (path === '/api/stats' && req.method === 'GET') {
@@ -483,6 +573,10 @@ export default {
       }
       if (path === '/api/matches' && req.method === 'POST') {
         if (!me) return err('Pehle login karo', 401);
+        // Spam rok: ek khiladi ek din mein 15 se zyada match nahi (email hadd bachane ke liye)
+        const dayMatches = await env.DB.prepare('SELECT COUNT(*) c FROM matches WHERE creator_id=? AND created_at>?')
+          .bind(me.id, now() - 86400e3).first();
+        if (dayMatches.c >= 15) return err('Aaj ke match ki hadd poori ho gayi (15). Kal phir match banao.', 429);
         const c = body.config;
         if (!c?.teamA || !c?.teamB || !c.teamAPlayers?.length || !c.teamBPlayers?.length) return err('Dono team aur khiladi chahiye');
         c.teamALogo = cleanLogo(c.teamALogo); c.teamBLogo = cleanLogo(c.teamBLogo);

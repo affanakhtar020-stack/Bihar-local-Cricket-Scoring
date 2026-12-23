@@ -291,6 +291,48 @@ async function resendMatchOtp(matchId, pid) {
   try { const d = await post(`/api/matches/${matchId}/resend-otp`, { playerId: pid }); toast(d.message); }
   catch (e) { toast(e.message); }
 }
+// ---------- Admin Panel (sirf owner Affan Ansari ko dikhega) ----------
+async function viewAdmin() {
+  if (!me || !me.isAdmin) { app.innerHTML = '<div class="card">Ye page sirf website owner ke liye hai.</div>'; return; }
+  app.innerHTML = '<div class="card">Admin panel khul raha hai…</div>';
+  let d;
+  try { d = await api('/api/admin/overview'); } catch (e) { app.innerHTML = `<div class="card">${esc(e.message)}</div>`; return; }
+  const dt = ts => new Date(ts).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+  app.innerHTML = `
+  <div class="card"><h2>👑 Admin Panel</h2>
+    <p class="muted">Owner: Affan Ansari — galat account, team, match ya tournament yahan se hata sakte ho. Hataane par wapas nahi aayega.</p>
+    <div class="grid3">
+      <div class="stat"><strong>${d.counts.players}</strong><span>Khiladi</span></div>
+      <div class="stat"><strong>${d.counts.matches}</strong><span>Match</span></div>
+      <div class="stat"><strong>${d.counts.teams}</strong><span>Team</span></div>
+      <div class="stat"><strong>${d.counts.tournaments}</strong><span>Tournament</span></div>
+    </div></div>
+  <div class="card"><h3>Khiladi (${d.users.length})</h3>
+    ${d.users.map(u => `<div class="switch"><span><strong>${esc(u.name)}</strong>${u.jersey_number ? ' #' + u.jersey_number : ''}${u.is_admin ? ' 👑 Owner' : ''}<br>
+      <span class="muted">${u.id} • ${esc(u.email)} • ${esc(u.city || '')} • ${dt(u.created_at)}</span></span>
+      ${u.is_admin ? '' : `<button class="btn danger" onclick="adminDelete('delete-user','${u.id}','${esc(u.name)} ka account')">Hatao</button>`}</div>`).join('') || '<p class="muted">Koi khiladi nahi</p>'}
+  </div>
+  <div class="card"><h3>Match (${d.matches.length})</h3>
+    ${d.matches.map(m => `<div class="switch"><span><a href="#/match/${m.id}"><strong>${esc(m.teamA)} vs ${esc(m.teamB)}</strong></a><br>
+      <span class="muted">${m.status}${m.result ? ' • ' + esc(m.result) : ''} • ${dt(m.createdAt)}</span></span>
+      <button class="btn danger" onclick="adminDelete('delete-match','${m.id}','ye match')">Hatao</button></div>`).join('') || '<p class="muted">Koi match nahi</p>'}
+  </div>
+  <div class="card"><h3>Team (${d.teams.length})</h3>
+    ${d.teams.map(t => `<div class="switch"><span><strong>${esc(t.name)}</strong><br><span class="muted">Banane wala: ${t.owner_id} • ${dt(t.created_at)}</span></span>
+      <button class="btn danger" onclick="adminDelete('delete-team','${t.id}','${esc(t.name)} team')">Hatao</button></div>`).join('') || '<p class="muted">Koi team nahi</p>'}
+  </div>
+  <div class="card"><h3>Tournament (${d.tournaments.length})</h3>
+    ${d.tournaments.map(t => `<div class="switch"><span><a href="#/tournament/${t.id}"><strong>${esc(t.name)}</strong></a><br>
+      <span class="muted">${esc(t.city || '')} • ${t.status} • ${dt(t.created_at)}</span></span>
+      <button class="btn danger" onclick="adminDelete('delete-tournament','${t.id}','${esc(t.name)} tournament')">Hatao</button></div>`).join('') || '<p class="muted">Koi tournament nahi</p>'}
+  </div>`;
+}
+async function adminDelete(kind, id, label) {
+  if (!confirm(`Pakka ${label} hata dun? Ye wapas nahi aayega.`)) return;
+  const key = { 'delete-user': 'playerId', 'delete-team': 'teamId', 'delete-match': 'matchId', 'delete-tournament': 'tournamentId' }[kind];
+  try { const d = await post('/api/admin/' + kind, { [key]: id }); toast(d.message); viewAdmin(); }
+  catch (e) { toast(e.message); }
+}
 async function resendTeamOtp(tournamentId, teamId, pid) {
   try { const d = await post(`/api/tournaments/${tournamentId}/resend-team-otp`, { teamId, playerId: pid }); toast(d.message); }
   catch (e) { toast(e.message); }
@@ -576,7 +618,8 @@ async function viewPlayer(id) {
     <div class="pf-stats">
     ${stats.map(([k, v], i) => `<div class="pf-stat"><b style="color:${statColors[i % statColors.length]}">${v}</b><span>${k}</span></div>`).join('')}</div></div>
     ${isMe ? `<div class="pf-actions"><a class="btn orange" href="#/my-teams">Meri Team</a>
-      <button type="button" class="btn ghost" onclick="toggleEditProfile()">✏️ Profile Sudharo</button></div>
+      <button type="button" class="btn ghost" onclick="toggleEditProfile()">✏️ Profile Sudharo</button>
+      ${me.isAdmin ? '<a class="btn" href="#/admin">👑 Admin Panel</a>' : ''}</div>
       <div id="editprofilebox" hidden>${editProfileForm(player)}</div>` : ''}
     ${(recentMatches || []).length ? `<div class="card"><h3>Purane Match</h3>
       ${recentMatches.map(m => `<a class="searchresult" href="#/match/${m.matchId}">
@@ -1456,6 +1499,7 @@ async function route() {
     if (!parts.length) return await viewHome();
     if (parts[0] === 'live') return await viewLive();
     if (parts[0] === 'notifications') return await viewNotifications();
+    if (parts[0] === 'admin') return await viewAdmin();
     if (parts[0] === 'login') return authForm(false);
     if (parts[0] === 'forgot-password') return viewForgot();
     if (parts[0] === 'register') return authForm(true);
@@ -1494,4 +1538,4 @@ if ('serviceWorker' in navigator) {
 }
 (async () => { me = (await api('/api/me').catch(() => ({}))).user || null; route(); flushQueue(); })();
 
-// version: 20261224-7-poster
+// version: 20261224-8-admin
