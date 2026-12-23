@@ -12,6 +12,7 @@ export function newInnings(battingTeam, bowlingTeam, strikerId, nonStrikerId, bo
     batting: {}, bowling: {}, extras: { wide: 0, noball: 0, bye: 0, legbye: 0 },
     fallOfWickets: [], overBalls: [], lastOverBalls: [], freeHit: false,
     needBatsman: false, needBatsmanEnd: 'striker', needBowler: false, complete: false, partnership: { runs: 0, balls: 0 },
+    overRunsList: [], currentOverRuns: 0,
   };
 }
 function bat(inn, id) { return inn.batting[id] ??= { runs: 0, balls: 0, fours: 0, sixes: 0, out: false, howOut: '', batting: true }; }
@@ -22,10 +23,40 @@ export function initState(cfg) {
   const inn = newInnings(cfg.battingFirst, cfg.battingFirst === 'A' ? 'B' : 'A',
     cfg.openers[0], cfg.openers[1], cfg.firstBowler);
   bat(inn, cfg.openers[0]); bat(inn, cfg.openers[1]); bowl(inn, cfg.firstBowler);
-  return { innings: [inn], current: 0, status: 'live', result: '', motm: null, target: null };
+  return { innings: [inn], current: 0, status: 'live', result: '', motm: null, target: null, commentary: [] };
 }
 
 function swap(inn) { [inn.strikerId, inn.nonStrikerId] = [inn.nonStrikerId, inn.strikerId]; }
+function commentaryText(ev, strikerId, bowlerId, inn, teamRuns) {
+  const S = strikerId, B = bowlerId;
+  if (ev.type === 'run') {
+    if (ev.runs === 0) return `${B} ki ball, ${S} ne roka — dot ball.`;
+    if (ev.runs === 4) return `CHAUKA! ${S} ne ${B} ko chauka maara!`;
+    if (ev.runs === 6) return `CHHAKKA! ${S} ne ${B} ko lamba chhakka maara!`;
+    return `${B} ki ball par ${S} ne ${ev.runs} run liya.`;
+  }
+  if (ev.type === 'wide') return ev.runs > 0
+    ? `Wide ball! Bhaag kar ${ev.runs} run aur bane, kul ${teamRuns} run.`
+    : `Wide ball, ${teamRuns} run mila.`;
+  if (ev.type === 'noball') return ev.runs === 4 ? `No Ball aur CHAUKA! ${S} ne chauka maara, kul ${teamRuns} run.`
+    : ev.runs === 6 ? `No Ball aur CHHAKKA! ${S} ne chhakka maara, kul ${teamRuns} run.`
+    : ev.runs > 0 ? `No Ball! ${S} ne ${ev.runs} run liya, kul ${teamRuns} run.`
+    : `No Ball! Agli ball Free Hit hogi.`;
+  if (ev.type === 'bye') return `Bye ke ${ev.runs} run, ball keeper ke paas se nikli.`;
+  if (ev.type === 'legbye') return `Leg Bye ke ${ev.runs} run.`;
+  if (ev.type === 'wicket') {
+    const outId = ev.kind === 'runout' && ev.outPlayerId ? ev.outPlayerId : S;
+    const base =
+      ev.kind === 'bowled' ? `WICKET! ${B} ne ${outId} ko bowled kar diya!` :
+      ev.kind === 'caught' ? `WICKET! ${outId} catch out${ev.fielderId ? `, catch ${ev.fielderId} ne liya` : ''}, bowler ${B}!` :
+      ev.kind === 'lbw' ? `WICKET! ${outId} LBW out, bowler ${B}!` :
+      ev.kind === 'stumped' ? `WICKET! ${outId} stump out${ev.fielderId ? `, keeper ${ev.fielderId}` : ''}, bowler ${B}!` :
+      ev.kind === 'hitwicket' ? `WICKET! ${outId} hit wicket out!` :
+      `WICKET! ${outId} run out${ev.fielderId ? `, ${ev.fielderId} ne kiya` : ''}!`;
+    return ev.runs > 0 ? base + ` Usse pehle ${ev.runs} run bane.` : base;
+  }
+  return '';
+}
 function label(ev) {
   if (ev.type === 'wide') return ev.runs > 0 ? `Wd+${ev.runs}` : 'Wd';
   if (ev.type === 'noball') return ev.runs > 0 ? `Nb+${ev.runs}` : 'Nb';
@@ -62,6 +93,7 @@ export function applyEvent(state, cfg, ev) {
 
   const striker = bat(inn, inn.strikerId), bowler = bowl(inn, inn.bowlerId);
   const wasFreeHit = inn.freeHit;
+  const ballStrikerId = inn.strikerId, ballBowlerId = inn.bowlerId, legalBefore = inn.legalBalls;
   let legal = true, teamRuns = 0, batRuns = 0, crossRuns = 0;
 
   if (ev.type === 'run') {
@@ -134,6 +166,16 @@ export function applyEvent(state, cfg, ev) {
   }
   delete inn._outId;
 
+  inn.currentOverRuns += teamRuns;
+  // Ball-by-ball commentary (naam ID se hai, frontend naam laga deta hai)
+  state.commentary.push({ innings: state.current,
+    ball: `${Math.floor(legalBefore / 6)}.${legalBefore % 6 + 1}`,
+    text: commentaryText(ev, ballStrikerId, ballBowlerId, inn, teamRuns),
+    score: `${inn.runs}/${inn.wickets}` });
+  if (legal && inn.legalBalls % 6 === 0) {
+    inn.overRunsList.push(inn.currentOverRuns);
+    inn.currentOverRuns = 0;
+  }
   if (legal && inn.legalBalls % 6 === 0 && !oversDone && !allOut && !chased) {
     if (bowler.overRuns === 0) bowler.maidens++;
     bowler.overRuns = 0;

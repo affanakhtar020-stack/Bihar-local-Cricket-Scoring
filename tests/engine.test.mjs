@@ -110,3 +110,15 @@ test('caught: catch lene wale ka naam scorecard mein', () => {
   const s2 = replay(cfg, [{ type: 'wicket', kind: 'stumped', fielderId: 'b2' }]);
   assert.equal(s2.innings[0].batting.a1.howOut, 'st b2 b b1');
 });
+
+test('commentary aur over-wise graph ka hisaab', () => {
+  const s = replay(cfg, [run(4), run(6), { type: 'wide', runs: 0 }, run(1), run(0), run(2), run(1)]);
+  const inn = s.innings[0];
+  assert.equal(inn.overRunsList[0], 4 + 6 + 1 + 1 + 0 + 2 + 1); // over 1 kul 15
+  assert.equal(s.commentary.length, 7);
+  assert.match(s.commentary[0].text, /CHAUKA/);
+  assert.match(s.commentary[1].text, /CHHAKKA/);
+  assert.equal(s.commentary[0].ball, '0.1');
+  assert.equal(s.commentary[6].score, '15/0');
+  assert.equal(inn.partnership.runs, 15);
+});

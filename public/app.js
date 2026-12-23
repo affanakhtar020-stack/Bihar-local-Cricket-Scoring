@@ -790,6 +790,9 @@ function renderMatch(m, isCreator) {
     <div class="scorebig ${scoreSmall ? 'small' : ''}">${inn.runs}/${inn.wickets} <span class="muted" style="font-size:.45em">(${overs(inn.legalBalls)}/${m.config.overs})</span></div>
     <div class="muted">${teamLogo(m.config.teamALogo, 'small')} ${esc(m.config.teamA)} vs ${teamLogo(m.config.teamBLogo, 'small')} ${esc(m.config.teamB)}${inn.freeHit ? ' • <strong style="color:var(--warn)">FREE HIT</strong>' : ''}
     ${needRun !== null && st.status === 'live' ? ` • Jeetne ke liye ${needRun} run, ${ballsLeft} ball baaki` : ''}</div>
+    <div class="muted" style="font-size:13px;margin-top:4px">Run Rate <strong style="color:var(--text)">${inn.legalBalls ? (inn.runs / (inn.legalBalls / 6)).toFixed(2) : '0.00'}</strong>
+    ${needRun !== null && ballsLeft > 0 && st.status === 'live' ? ` • Chahiye Run Rate <strong style="color:var(--warn)">${(needRun / (ballsLeft / 6)).toFixed(2)}</strong>` : ''}
+    • Partnership <strong style="color:var(--text)">${inn.partnership.runs} run (${inn.partnership.balls} ball)</strong></div>
     ${m.status === 'band' ? `<div class="card" style="border-color:var(--live)"><h3 style="color:var(--live);margin:0">⛔ Match band ho gaya hai</h3><p class="muted" style="margin:6px 0 0">Live scoring band kar di gayi hai. Scorecard neeche waisa hi hai jaisa band hone par tha.</p></div>` : ''}
     ${m.result ? `<h3 style="color:var(--ok)">${esc(m.result)}</h3>` : ''}
     ${st.motm ? `<div class="card" style="border-color:var(--warn)"><div style="font-size:34px">🏆</div>
@@ -805,9 +808,33 @@ function renderMatch(m, isCreator) {
     <button id="livebandbtn" class="bandbtn" onclick="bandMatch('${m.id}')">⛔ Live Band Karo</button>
     <button id="matchcancelbtn" class="cancelbtn" onclick="cancelMatch('${m.id}')">✕ Match Cancel Karo</button></div>
     <p class="matchactions-note"><strong>Live Band</strong> = match ruk jayega, scorecard waisa hi rahega.<br><strong>Cancel</strong> = match hi radd, list/ginati mein nahi dikhega aur record mein nahi judega.</p>` : ''}
+  ${manhattanHtml(m)}
+  ${commentaryHtml(m)}
   ${scorecardHtml(m)}
   </div>`;
   updateQueueBadge();
+}
+// Over-wise graph (Manhattan) — har over mein kitne run bane
+function manhattanHtml(m) {
+  const blocks = m.state.innings.map((inn, i) => {
+    const list = [...(inn.overRunsList || [])];
+    if (inn.currentOverRuns > 0 || (inn.legalBalls % 6 !== 0 && !inn.complete)) list.push(inn.currentOverRuns || 0);
+    if (!list.length) return '';
+    const max = Math.max(...list, 6);
+    return `<div class="manh"><div class="muted" style="font-size:12px;margin-bottom:4px">${i === 0 ? 'Pehli' : 'Dusri'} Innings — ${esc(inn.battingTeam === 'A' ? m.config.teamA : m.config.teamB)}</div>
+    <div class="manh-bars">${list.map((r, o) => `<span class="manh-col" title="Over ${o + 1}: ${r} run">
+      <b>${r}</b><i style="height:${Math.max(6, Math.round(r / max * 64))}px"></i><small>${o + 1}</small></span>`).join('')}</div></div>`;
+  }).join('');
+  return blocks ? `<div class="card"><h3>📊 Over-wise Graph</h3>${blocks}</div>` : '';
+}
+// Ball-by-ball commentary — aakhri ball sabse upar
+function commentaryHtml(m) {
+  const list = (m.state.commentary || []).slice(-40).reverse();
+  if (!list.length) return '';
+  const named = t => esc(t.replace(/BLCS-[A-Z0-9]+/g, id => (playerInfo[id] || {}).name || id));
+  return `<div class="card"><h3>🎙️ Ball-by-Ball Commentary</h3>
+    ${list.map(c => `<div class="commrow"><span class="commball">${esc(c.ball)}</span>
+      <span class="grow">${named(c.text)}</span><span class="commscore">${esc(c.score)}</span></div>`).join('')}</div>`;
 }
 function scoringPad(m, inn) {
   if (inn.needBatsman) {
@@ -1292,4 +1319,4 @@ if ('serviceWorker' in navigator) {
 }
 (async () => { me = (await api('/api/me').catch(() => ({}))).user || null; route(); flushQueue(); })();
 
-// version: 20261224-3-pwa-offline
+// version: 20261224-4-commentary
