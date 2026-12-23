@@ -1,0 +1,15 @@
+{
+  "name": "bihar-local-cricket-scoring",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Bihar Local Cricket Scoring — Founder & Owner: Affan Ansari, Gaya (Bihar)",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "db:create": "wrangler d1 create bihar-local-cricket-scoring-db",
+    "db:schema": "wrangler d1 execute bihar-local-cricket-scoring-db --remote --file=schema.sql",
+    "test": "node --test tests/engine.test.mjs"
+  },
+  "devDependencies": { "wrangler": "^4.0.0" }
+}

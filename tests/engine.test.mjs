@@ -1,0 +1,63 @@
+import { test } from 'node:test';
+import assert from 'node:assert';
+import { replay } from '../src/engine.js';
+
+const cfg = { teamA: 'Gaya', teamB: 'Sherghati', overs: 2, playersPerTeam: 3,
+  teamAPlayers: ['a1', 'a2', 'a3'], teamBPlayers: ['b1', 'b2', 'b3'],
+  battingFirst: 'A', openers: ['a1', 'a2'], firstBowler: 'b1',
+  rules: { bye: true, noBallRun: true, freeHit: true, wideRun: true } };
+const run = runs => ({ type: 'run', runs });
+
+test('score, strike change, over change', () => {
+  const s = replay(cfg, [run(4), run(1), run(6), run(0), run(2), run(1)]);
+  const inn = s.innings[0];
+  assert.equal(inn.runs, 14); assert.equal(inn.legalBalls, 6);
+  assert.equal(inn.needBowler, true);
+  assert.equal(inn.batting.a1.runs, 5); assert.equal(inn.batting.a2.runs, 9); assert.equal(inn.batting.a1.fours, 1); assert.equal(inn.batting.a2.sixes, 1);
+});
+
+test('wide aur no-ball legal ball nahi, free hit par bowled nahi', () => {
+  const s = replay(cfg, [{ type: 'wide', runs: 0 }, { type: 'noball', runs: 2 }]);
+  assert.equal(s.innings[0].runs, 4); assert.equal(s.innings[0].legalBalls, 0);
+  assert.equal(s.innings[0].freeHit, true);
+  assert.throws(() => replay(cfg, [{ type: 'noball', runs: 0 }, { type: 'wicket', kind: 'bowled' }]), /Free Hit/);
+});
+
+test('bye band ho to bye event rukta hai', () => {
+  const c2 = { ...cfg, rules: { ...cfg.rules, bye: false } };
+  assert.throws(() => replay(c2, [{ type: 'bye', runs: 1 }]), /Bye/);
+});
+
+test('poora match: target, jeet, Man of the Match', () => {
+  const events = [
+    run(6), run(6), run(4), run(1), run(1), run(0),           // over 1: 18
+    { type: 'new_bowler', playerId: 'b2' },
+    run(6), run(4), run(2), run(1), run(0), run(0),           // over 2: 13 => 31
+    { type: 'start_second_innings', openers: ['b1', 'b2'], firstBowler: 'a1' },
+    { type: 'wicket', kind: 'bowled' },
+    { type: 'new_batsman', playerId: 'b3' },
+    run(1), run(1), run(0), run(0), run(0),                   // over 1: 2/1
+    { type: 'new_bowler', playerId: 'a2' },
+    run(2), run(0), run(0), run(0), run(0), run(0),           // over 2: 4/1
+  ];
+  const s = replay(cfg, events);
+  assert.equal(s.status, 'complete');
+  assert.equal(s.winner, 'A');
+  assert.match(s.result, /27 run se jeeta/);
+  assert.ok(s.motm.playerId);
+});
+
+test('chase jeet wicket se', () => {
+  const c1 = { ...cfg, overs: 1 };
+  const events = [run(1), run(0), run(0), run(0), run(0), run(0),
+    { type: 'start_second_innings', openers: ['b1', 'b2'], firstBowler: 'a1' }, run(2)];
+  const s = replay(c1, events);
+  assert.equal(s.status, 'complete'); assert.equal(s.winner, 'B');
+  assert.match(s.result, /wicket se jeeta/);
+});
+
+test('undo replay se sahi rehta hai (aakhri event hatao)', () => {
+  const events = [run(4), run(6)];
+  const s = replay(cfg, events.slice(0, -1));
+  assert.equal(s.innings[0].runs, 4);
+});

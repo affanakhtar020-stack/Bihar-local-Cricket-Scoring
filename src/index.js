@@ -1,0 +1,334 @@
+// Bihar Local Cricket Scoring — Cloudflare Worker (API + static assets)
+// Founder & Owner: Affan Ansari, Gaya (Bihar). Sab free shuruaat.
+// Secrets (wrangler secret put): BREVO_API_KEY, EMAIL_FROM (verified sender), SESSION_SECRET
+import { replay, playerPoints } from './engine.js';
+
+const enc = new TextEncoder();
+const now = () => Date.now();
+const uid = (p = '') => p + [...crypto.getRandomValues(new Uint8Array(9))].map(b => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[b % 31]).join('');
+const playerCode = () => 'BLCS-' + [...crypto.getRandomValues(new Uint8Array(4))].map(b => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[b % 31]).join('');
+async function sha256(s) { const h = await crypto.subtle.digest('SHA-256', enc.encode(s)); return [...new Uint8Array(h)].map(b => b.toString(16).padStart(2, '0')).join(''); }
+async function hashPassword(pw) {
+  const salt = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
+  const key = await crypto.subtle.importKey('raw', enc.encode(pw), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: enc.encode(salt), iterations: 100000, hash: 'SHA-256' }, key, 256);
+  return salt + ':' + [...new Uint8Array(bits)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+async function checkPassword(pw, stored) {
+  const [salt, hash] = stored.split(':');
+  const key = await crypto.subtle.importKey('raw', enc.encode(pw), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: enc.encode(salt), iterations: 100000, hash: 'SHA-256' }, key, 256);
+  return [...new Uint8Array(bits)].map(b => b.toString(16).padStart(2, '0')).join('') === hash;
+}
+const json = (data, status = 200, headers = {}) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json', ...headers } });
+const err = (msg, status = 400) => json({ error: msg }, status);
+const validEmail = e => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e || '');
+
+async function sendEmail(env, to, subject, text) {
+  if (!env.BREVO_API_KEY || !env.EMAIL_FROM) {
+    throw new Error('Email service abhi set nahi hai. Website owner ko BREVO_API_KEY aur EMAIL_FROM secret lagana hoga, tabhi OTP jayega.');
+  }
+  const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+    method: 'POST',
+    headers: { 'api-key': env.BREVO_API_KEY, 'content-type': 'application/json', accept: 'application/json' },
+    body: JSON.stringify({
+      sender: { name: 'Bihar Local Cricket Scoring', email: env.EMAIL_FROM },
+      to: [{ email: to }], subject, textContent: text,
+    }),
+  });
+  if (!res.ok) throw new Error('OTP email nahi gaya. Thodi der baad phir try karo.');
+}
+const otpCode = () => String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, '0');
+
+async function currentUser(env, req) {
+  const cookie = req.headers.get('cookie') || '';
+  const m = cookie.match(/blcs_session=([^;]+)/);
+  if (!m) return null;
+  const row = await env.DB.prepare('SELECT user_id, expires_at FROM sessions WHERE token_hash=?').bind(await sha256(m[1])).first();
+  if (!row || row.expires_at < now()) return null;
+  return env.DB.prepare('SELECT id,name,email,city,batting_hand,bowling_hand,bowling_style,role,batting_position FROM users WHERE id=?').bind(row.user_id).first();
+}
+async function makeSession(env, userId) {
+  const token = uid() + uid();
+  await env.DB.prepare('INSERT INTO sessions (token_hash,user_id,expires_at) VALUES (?,?,?)')
+    .bind(await sha256(token), userId, now() + 30 * 864e5).run();
+  return `blcs_session=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${30 * 86400}`;
+}
+const publicUser = u => u && ({ id: u.id, name: u.name, city: u.city, battingHand: u.batting_hand, bowlingHand: u.bowling_hand, bowlingStyle: u.bowling_style, role: u.role, battingPosition: u.batting_position,
+  style: `${u.batting_hand}-hand ${u.role}${u.bowling_style !== 'None' ? ` • ${u.bowling_hand}-arm ${u.bowling_style}` : ''}` });
+
+async function career(env, playerId) {
+  const s = await env.DB.prepare(`SELECT COUNT(*) matches, COALESCE(SUM(runs),0) runs, COALESCE(SUM(balls),0) balls,
+    COALESCE(SUM(fours),0) fours, COALESCE(SUM(sixes),0) sixes, COALESCE(SUM(out),0) outs,
+    COALESCE(SUM(wickets),0) wickets, COALESCE(SUM(runs_conceded),0) conceded, COALESCE(SUM(balls_bowled),0) bowled,
+    COALESCE(MAX(runs),0) best, SUM(CASE WHEN runs>=100 THEN 1 ELSE 0 END) hundreds, SUM(CASE WHEN runs>=50 AND runs<100 THEN 1 ELSE 0 END) fifties
+    FROM player_match_stats WHERE player_id=?`).bind(playerId).first();
+  const motm = await env.DB.prepare('SELECT COUNT(*) c FROM matches WHERE motm_player_id=?').bind(playerId).first();
+  const mots = await env.DB.prepare('SELECT COUNT(*) c FROM tournaments WHERE mots_player_id=?').bind(playerId).first();
+  return { ...s, strikeRate: s.balls ? +(s.runs / s.balls * 100).toFixed(1) : 0,
+    average: s.outs ? +(s.runs / s.outs).toFixed(1) : s.runs, motm: motm.c, mots: mots.c };
+}
+
+async function createApprovalOtps(env, purpose, refId, playerIds, contextText) {
+  for (const pid of playerIds) {
+    const player = await env.DB.prepare('SELECT name,email FROM users WHERE id=?').bind(pid).first();
+    if (!player) throw new Error(`Player ID ${pid} nahi mili. Bina Player ID koi add nahi hoga.`);
+    const code = otpCode();
+    await env.DB.prepare('INSERT INTO otps (id,purpose,ref_id,player_id,otp_hash,expires_at,created_at) VALUES (?,?,?,?,?,?,?)')
+      .bind(uid('otp_'), purpose, refId, pid, await sha256(code), now() + 30 * 60e3, now()).run();
+    await sendEmail(env, player.email, 'Bihar Local Cricket Scoring — Approval OTP',
+      `Namaste ${player.name},\n\n${contextText}\n\nAgar aap iske liye raazi hain to ye OTP batao/dalo: ${code}\nYe OTP 30 minute mein khatam ho jayega. Raazi nahi ho to OTP kisi ko mat do, aap add nahi hoge.\n\n— Bihar Local Cricket Scoring (Founder & Owner: Affan Ansari)`);
+  }
+}
+async function verifyApprovalOtp(env, refId, playerId, code) {
+  const row = await env.DB.prepare('SELECT * FROM otps WHERE ref_id=? AND player_id=? AND used=0 ORDER BY created_at DESC').bind(refId, playerId).first();
+  if (!row) throw new Error('Is khiladi ke liye koi OTP nahi bheja gaya');
+  if (row.expires_at < now()) throw new Error('OTP ka samay khatam ho gaya, naya OTP mangao');
+  if (row.attempts >= 5) throw new Error('Bahut baar galat OTP dala, naya OTP mangao');
+  if (await sha256(String(code)) !== row.otp_hash) {
+    await env.DB.prepare('UPDATE otps SET attempts=attempts+1 WHERE id=?').bind(row.id).run();
+    throw new Error('Galat OTP hai');
+  }
+  await env.DB.prepare('UPDATE otps SET used=1 WHERE id=?').bind(row.id).run();
+}
+
+function matchView(row) {
+  const cfg = JSON.parse(row.config), events = JSON.parse(row.events), approvals = JSON.parse(row.approvals);
+  let state = null;
+  if (row.status !== 'pending_approval') { try { state = replay(cfg, events); } catch { state = null; } }
+  return { id: row.id, creatorId: row.creator_id, tournamentId: row.tournament_id, stage: row.stage,
+    status: row.status, config: cfg, approvals, state, result: row.result, winner: row.winner,
+    motmPlayerId: row.motm_player_id, updatedAt: row.updated_at };
+}
+
+export default {
+  async fetch(req, env) {
+    const url = new URL(req.url), path = url.pathname;
+    if (!path.startsWith('/api/')) return env.ASSETS.fetch(req);
+    const body = req.method === 'POST' ? await req.json().catch(() => ({})) : {};
+    const me = await currentUser(env, req);
+    try {
+      // ---------- Auth ----------
+      if (path === '/api/register' && req.method === 'POST') {
+        const { name, email, password, city, battingHand, bowlingHand, bowlingStyle, role, battingPosition } = body;
+        if (!name || !validEmail(email) || !password || password.length < 6) return err('Naam, sahi email aur kam se kam 6 akshar ka password chahiye');
+        const exists = await env.DB.prepare('SELECT id FROM users WHERE email=?').bind(email.toLowerCase()).first();
+        if (exists) return err('Is email se account pehle se hai, login karo');
+        const code = otpCode();
+        const data = { name, email: email.toLowerCase(), passwordHash: await hashPassword(password), city: city || '',
+          battingHand: battingHand || 'Right', bowlingHand: bowlingHand || 'Right', bowlingStyle: bowlingStyle || 'None',
+          role: role || 'Batsman', battingPosition: battingPosition || 'Middle Order' };
+        await env.DB.prepare('INSERT OR REPLACE INTO pending_registrations (email,data,otp_hash,expires_at,attempts,created_at) VALUES (?,?,?,?,0,?)')
+          .bind(data.email, JSON.stringify(data), await sha256(code), now() + 10 * 60e3, now()).run();
+        await sendEmail(env, data.email, 'Bihar Local Cricket Scoring — Email Verification Code',
+          `Namaste ${name},\n\nAapka account verification code hai: ${code}\nYe code 10 minute mein khatam ho jayega. Code dalne par hi aapka account aur Player ID banegi.\n\n— Bihar Local Cricket Scoring (Founder & Owner: Affan Ansari)`);
+        return json({ ok: true, message: 'Code aapke email par bheja gaya hai' });
+      }
+      if (path === '/api/register/verify' && req.method === 'POST') {
+        const row = await env.DB.prepare('SELECT * FROM pending_registrations WHERE email=?').bind((body.email || '').toLowerCase()).first();
+        if (!row) return err('Pehle account ki jaankari bharo');
+        if (row.expires_at < now()) return err('Code ka samay khatam, naya code mangao');
+        if (row.attempts >= 5) return err('Bahut baar galat code dala, naya code mangao');
+        if (await sha256(String(body.code)) !== row.otp_hash) {
+          await env.DB.prepare('UPDATE pending_registrations SET attempts=attempts+1 WHERE email=?').bind(row.email).run();
+          return err('Galat code hai');
+        }
+        const d = JSON.parse(row.data);
+        let id = playerCode();
+        while (await env.DB.prepare('SELECT id FROM users WHERE id=?').bind(id).first()) id = playerCode();
+        await env.DB.prepare(`INSERT INTO users (id,name,email,password_hash,city,batting_hand,bowling_hand,bowling_style,role,batting_position,created_at)
+          VALUES (?,?,?,?,?,?,?,?,?,?,?)`).bind(id, d.name, d.email, d.passwordHash, d.city, d.battingHand, d.bowlingHand, d.bowlingStyle, d.role, d.battingPosition, now()).run();
+        await env.DB.prepare('DELETE FROM pending_registrations WHERE email=?').bind(row.email).run();
+        const user = await env.DB.prepare('SELECT * FROM users WHERE id=?').bind(id).first();
+        return json({ ok: true, user: { ...publicUser(user), email: user.email } }, 200, { 'set-cookie': await makeSession(env, id) });
+      }
+      if (path === '/api/login' && req.method === 'POST') {
+        const user = await env.DB.prepare('SELECT * FROM users WHERE email=?').bind((body.email || '').toLowerCase()).first();
+        if (!user || !(await checkPassword(body.password || '', user.password_hash))) return err('Email ya password galat hai', 401);
+        return json({ ok: true, user: { ...publicUser(user), email: user.email } }, 200, { 'set-cookie': await makeSession(env, user.id) });
+      }
+      if (path === '/api/logout') return json({ ok: true }, 200, { 'set-cookie': 'blcs_session=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0' });
+      if (path === '/api/me') return json({ user: me ? { ...publicUser(me), email: me.email } : null });
+
+      // ---------- Players ----------
+      if (path === '/api/players/search') {
+        const q = `%${url.searchParams.get('q') || ''}%`;
+        const rows = await env.DB.prepare('SELECT * FROM users WHERE name LIKE ? OR id LIKE ? LIMIT 20').bind(q, q).all();
+        return json({ players: rows.results.map(publicUser) });
+      }
+      const playerMatch = path.match(/^\/api\/players\/([\w-]+)$/);
+      if (playerMatch) {
+        const u = await env.DB.prepare('SELECT * FROM users WHERE id=?').bind(playerMatch[1]).first();
+        if (!u) return err('Player nahi mila', 404);
+        return json({ player: publicUser(u), career: await career(env, u.id) });
+      }
+
+      // ---------- Matches ----------
+      if (path === '/api/matches' && req.method === 'GET') {
+        const rows = await env.DB.prepare("SELECT * FROM matches WHERE status!='pending_approval' ORDER BY updated_at DESC LIMIT 30").all();
+        return json({ matches: rows.results.map(matchView) });
+      }
+      if (path === '/api/matches' && req.method === 'POST') {
+        if (!me) return err('Pehle login karo', 401);
+        const c = body.config;
+        if (!c?.teamA || !c?.teamB || !c.teamAPlayers?.length || !c.teamBPlayers?.length) return err('Dono team aur khiladi chahiye');
+        const all = [...c.teamAPlayers, ...c.teamBPlayers];
+        if (new Set(all).size !== all.length) return err('Ek khiladi dono team mein nahi ho sakta');
+        for (const pid of all) {
+          if (!(await env.DB.prepare('SELECT id FROM users WHERE id=?').bind(pid).first()))
+            return err(`Player ID ${pid} nahi mili. Bina Player ID koi match mein add nahi hoga.`);
+        }
+        const id = uid('m_');
+        const approvals = { [me.id]: 1 };
+        await env.DB.prepare(`INSERT INTO matches (id,creator_id,tournament_id,stage,config,events,status,approvals,created_at,updated_at)
+          VALUES (?,?,?,?,?,'[]','pending_approval',?,?,?)`)
+          .bind(id, me.id, body.tournamentId || null, body.stage || 'normal', JSON.stringify(c), JSON.stringify(approvals), now(), now()).run();
+        const needOtp = all.filter(pid => pid !== me.id);
+        await createApprovalOtps(env, 'match_approval', id, needOtp,
+          `${me.name} ne aapko "${c.teamA} vs ${c.teamB}" match mein add karna chaha hai.`);
+        return json({ ok: true, matchId: id, message: 'Har khiladi ke email par approval OTP bheja gaya hai' });
+      }
+      const mRoute = path.match(/^\/api\/matches\/([\w-]+)(\/(approve|start|ball|undo|second-innings|resend-otp))?$/);
+      if (mRoute) {
+        const row = await env.DB.prepare('SELECT * FROM matches WHERE id=?').bind(mRoute[1]).first();
+        if (!row) return err('Match nahi mila', 404);
+        const action = mRoute[3];
+        if (!action) return json({ match: matchView(row) }); // live dekhna bina account ke
+        const cfg = JSON.parse(row.config), approvals = JSON.parse(row.approvals);
+        if (action === 'approve') {
+          await verifyApprovalOtp(env, row.id, body.playerId, body.code);
+          approvals[body.playerId] = 1;
+          await env.DB.prepare('UPDATE matches SET approvals=?,updated_at=? WHERE id=?').bind(JSON.stringify(approvals), now(), row.id).run();
+          return json({ ok: true, approvals });
+        }
+        if (action === 'resend-otp') {
+          if (!me || me.id !== row.creator_id) return err('Sirf match banane wala OTP dobara bhej sakta hai', 403);
+          await createApprovalOtps(env, 'match_approval', row.id, [body.playerId], `Match "${cfg.teamA} vs ${cfg.teamB}" ke liye approval OTP dobara bheja gaya hai.`);
+          return json({ ok: true });
+        }
+        if (!me || me.id !== row.creator_id) return err('Scoring sirf match banane wala kar sakta hai', 403);
+        if (action === 'start') {
+          const all = [...cfg.teamAPlayers, ...cfg.teamBPlayers];
+          const pending = all.filter(pid => !approvals[pid]);
+          if (pending.length) return err(`Abhi ${pending.length} khiladiyon ka OTP approval baaki hai`);
+          cfg.openers = body.openers; cfg.firstBowler = body.firstBowler; cfg.battingFirst = body.battingFirst || 'A';
+          replay(cfg, []); // validate
+          await env.DB.prepare("UPDATE matches SET config=?,status='live',updated_at=? WHERE id=?").bind(JSON.stringify(cfg), now(), row.id).run();
+          return json({ ok: true });
+        }
+        const events = JSON.parse(row.events);
+        if (action === 'ball') events.push(body.event);
+        else if (action === 'undo') events.pop();
+        else if (action === 'second-innings') events.push({ type: 'start_second_innings', openers: body.openers, firstBowler: body.firstBowler });
+        const state = replay(cfg, events); // galat event yahi ruk jayega
+        await env.DB.prepare('UPDATE matches SET events=?,status=?,result=?,winner=?,motm_player_id=?,updated_at=? WHERE id=?')
+          .bind(JSON.stringify(events), state.status, state.result || '', state.winner || null, state.motm?.playerId || null, now(), row.id).run();
+        if (state.status === 'complete') await saveStats(env, row.id, cfg, state);
+        const fresh = await env.DB.prepare('SELECT * FROM matches WHERE id=?').bind(row.id).first();
+        return json({ ok: true, match: matchView(fresh) });
+      }
+
+      // ---------- Tournaments ----------
+      if (path === '/api/tournaments' && req.method === 'GET') {
+        const rows = await env.DB.prepare('SELECT * FROM tournaments ORDER BY created_at DESC LIMIT 30').all();
+        return json({ tournaments: rows.results });
+      }
+      if (path === '/api/tournaments' && req.method === 'POST') {
+        if (!me) return err('Pehle login karo', 401);
+        if (!body.name) return err('Tournament ka naam chahiye');
+        const id = uid('t_');
+        await env.DB.prepare('INSERT INTO tournaments (id,creator_id,name,city,overs,created_at) VALUES (?,?,?,?,?,?)')
+          .bind(id, me.id, body.name, body.city || '', body.overs || 10, now()).run();
+        return json({ ok: true, tournamentId: id });
+      }
+      const tRoute = path.match(/^\/api\/tournaments\/([\w-]+)(\/(teams|approve-team|finish))?$/);
+      if (tRoute) {
+        const t = await env.DB.prepare('SELECT * FROM tournaments WHERE id=?').bind(tRoute[1]).first();
+        if (!t) return err('Tournament nahi mila', 404);
+        const action = tRoute[3];
+        if (!action) {
+          const teams = await env.DB.prepare('SELECT * FROM tournament_teams WHERE tournament_id=?').bind(t.id).all();
+          const ms = await env.DB.prepare('SELECT * FROM matches WHERE tournament_id=? ORDER BY created_at').bind(t.id).all();
+          return json({ tournament: t, teams: teams.results, matches: ms.results.map(matchView), pointsTable: pointsTable(teams.results, ms.results) });
+        }
+        if (action === 'teams') {
+          if (!me) return err('Pehle login karo', 401);
+          const ids = body.playerIds || [];
+          for (const pid of ids) if (!(await env.DB.prepare('SELECT id FROM users WHERE id=?').bind(pid).first()))
+            return err(`Player ID ${pid} nahi mili. Bina Player ID koi team mein add nahi hoga.`);
+          const id = uid('tt_');
+          await env.DB.prepare(`INSERT INTO tournament_teams (id,tournament_id,captain_id,team_name,player_ids,approvals,created_at)
+            VALUES (?,?,?,?,?,?,?)`).bind(id, t.id, me.id, body.teamName, JSON.stringify(ids), JSON.stringify({ [me.id]: 1 }), now()).run();
+          await createApprovalOtps(env, 'team_approval', id, ids.filter(pid => pid !== me.id),
+            `${me.name} ne aapko tournament "${t.name}" ki team "${body.teamName}" mein add karna chaha hai.`);
+          return json({ ok: true, teamId: id });
+        }
+        if (action === 'approve-team') {
+          const team = await env.DB.prepare('SELECT * FROM tournament_teams WHERE id=?').bind(body.teamId).first();
+          if (!team) return err('Team nahi mili', 404);
+          await verifyApprovalOtp(env, team.id, body.playerId, body.code);
+          const approvals = JSON.parse(team.approvals); approvals[body.playerId] = 1;
+          const all = JSON.parse(team.player_ids);
+          const status = all.every(pid => approvals[pid]) ? 'approved' : 'pending_approval';
+          await env.DB.prepare('UPDATE tournament_teams SET approvals=?,status=? WHERE id=?').bind(JSON.stringify(approvals), status, team.id).run();
+          return json({ ok: true, status });
+        }
+        if (action === 'finish') {
+          if (!me || me.id !== t.creator_id) return err('Sirf tournament banane wala khatam kar sakta hai', 403);
+          const ms = await env.DB.prepare("SELECT * FROM matches WHERE tournament_id=? AND status='complete'").bind(t.id).all();
+          const totals = {};
+          for (const r of ms.results) {
+            const cfg = JSON.parse(r.config), state = replay(cfg, JSON.parse(r.events));
+            for (const p of playerPoints(state, cfg)) totals[p.playerId] = (totals[p.playerId] || 0) + p.points;
+          }
+          const mots = Object.entries(totals).sort((a, b) => b[1] - a[1])[0]?.[0] || null;
+          await env.DB.prepare("UPDATE tournaments SET status='complete',mots_player_id=? WHERE id=?").bind(mots, t.id).run();
+          return json({ ok: true, motsPlayerId: mots });
+        }
+      }
+      if (path === '/api/my/pending') {
+        if (!me) return err('Pehle login karo', 401);
+        const rows = await env.DB.prepare('SELECT ref_id,purpose,expires_at FROM otps WHERE player_id=? AND used=0 AND expires_at>?').bind(me.id, now()).all();
+        return json({ pending: rows.results });
+      }
+      return err('Raasta nahi mila', 404);
+    } catch (e) { return err(e.message || 'Kuch galat ho gaya', 400); }
+  },
+};
+
+async function saveStats(env, matchId, cfg, state) {
+  await env.DB.prepare('DELETE FROM player_match_stats WHERE match_id=?').bind(matchId).run();
+  const agg = {};
+  const get = id => agg[id] ??= { runs: 0, balls: 0, fours: 0, sixes: 0, out: 0, wickets: 0, conceded: 0, bowled: 0 };
+  for (const pid of [...cfg.teamAPlayers, ...cfg.teamBPlayers]) get(pid);
+  state.innings.forEach(inn => {
+    for (const [id, b] of Object.entries(inn.batting)) { const a = get(id); a.runs += b.runs; a.balls += b.balls; a.fours += b.fours; a.sixes += b.sixes; a.out += b.out ? 1 : 0; }
+    for (const [id, bw] of Object.entries(inn.bowling)) { const a = get(id); a.wickets += bw.wickets; a.conceded += bw.runs; a.bowled += bw.balls; }
+  });
+  const stmt = env.DB.prepare(`INSERT INTO player_match_stats (match_id,player_id,runs,balls,fours,sixes,out,wickets,runs_conceded,balls_bowled)
+    VALUES (?,?,?,?,?,?,?,?,?,?)`);
+  await env.DB.batch(Object.entries(agg).map(([id, a]) => stmt.bind(matchId, id, a.runs, a.balls, a.fours, a.sixes, a.out, a.wickets, a.conceded, a.bowled)));
+}
+
+function pointsTable(teams, matchRows) {
+  const table = {};
+  for (const t of teams) table[t.team_name] = { team: t.team_name, played: 0, won: 0, lost: 0, tied: 0, points: 0, runsFor: 0, ballsFor: 0, runsAgainst: 0, ballsAgainst: 0 };
+  for (const r of matchRows) {
+    if (r.status !== 'complete') continue;
+    const cfg = JSON.parse(r.config);
+    if (!table[cfg.teamA] || !table[cfg.teamB]) continue;
+    const state = replay(cfg, JSON.parse(r.events));
+    const [i1, i2] = state.innings;
+    const A = table[cfg.teamA], B = table[cfg.teamB];
+    A.played++; B.played++;
+    const maxBalls = cfg.overs * 6;
+    const adj = inn => inn.wickets >= cfg.playersPerTeam - 1 ? maxBalls : inn.legalBalls;
+    const first = i1.battingTeam === 'A' ? A : B, second = i1.battingTeam === 'A' ? B : A;
+    first.runsFor += i1.runs; first.ballsFor += adj(i1); first.runsAgainst += i2.runs; first.ballsAgainst += adj(i2);
+    second.runsFor += i2.runs; second.ballsFor += adj(i2); second.runsAgainst += i1.runs; second.ballsAgainst += adj(i1);
+    if (r.winner === 'tie') { A.tied++; B.tied++; A.points++; B.points++; }
+    else { const w = r.winner === 'A' ? A : B, l = r.winner === 'A' ? B : A; w.won++; w.points += 2; l.lost++; }
+  }
+  return Object.values(table).map(t => ({ ...t, nrr: +(((t.runsFor / Math.max(t.ballsFor, 1)) - (t.runsAgainst / Math.max(t.ballsAgainst, 1))) * 6).toFixed(3) }))
+    .sort((a, b) => b.points - a.points || b.nrr - a.nrr);
+}

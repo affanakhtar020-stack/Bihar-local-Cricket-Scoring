@@ -1,0 +1,197 @@
+// Bihar Local Cricket Scoring — scoring engine (pure, testable, server-authoritative)
+// Event types: {type:'run',runs:0..7} {type:'wide',runs:extra} {type:'noball',runs:batRuns}
+// {type:'bye'|'legbye',runs} {type:'wicket',kind, runs?} {type:'new_batsman',playerId}
+// {type:'new_bowler',playerId} {type:'start_innings',...} handled by config.
+
+export function newInnings(battingTeam, bowlingTeam, strikerId, nonStrikerId, bowlerId) {
+  return {
+    battingTeam, bowlingTeam, runs: 0, wickets: 0, legalBalls: 0,
+    strikerId, nonStrikerId, bowlerId, prevBowlerId: null,
+    batting: {}, bowling: {}, extras: { wide: 0, noball: 0, bye: 0, legbye: 0 },
+    fallOfWickets: [], overBalls: [], lastOverBalls: [], freeHit: false,
+    needBatsman: false, needBowler: false, complete: false, partnership: { runs: 0, balls: 0 },
+  };
+}
+function bat(inn, id) { return inn.batting[id] ??= { runs: 0, balls: 0, fours: 0, sixes: 0, out: false, howOut: '', batting: true }; }
+function bowl(inn, id) { return inn.bowling[id] ??= { balls: 0, maidens: 0, runs: 0, wickets: 0, overRuns: 0 }; }
+export function oversText(legalBalls) { return `${Math.floor(legalBalls / 6)}.${legalBalls % 6}`; }
+
+export function initState(cfg) {
+  const inn = newInnings(cfg.battingFirst, cfg.battingFirst === 'A' ? 'B' : 'A',
+    cfg.openers[0], cfg.openers[1], cfg.firstBowler);
+  bat(inn, cfg.openers[0]); bat(inn, cfg.openers[1]); bowl(inn, cfg.firstBowler);
+  return { innings: [inn], current: 0, status: 'live', result: '', motm: null, target: null };
+}
+
+function swap(inn) { [inn.strikerId, inn.nonStrikerId] = [inn.nonStrikerId, inn.strikerId]; }
+function label(ev) {
+  if (ev.type === 'wide') return ev.runs > 0 ? `Wd+${ev.runs}` : 'Wd';
+  if (ev.type === 'noball') return ev.runs > 0 ? `Nb+${ev.runs}` : 'Nb';
+  if (ev.type === 'wicket') return 'W';
+  if (ev.type === 'bye') return `${ev.runs}B`;
+  if (ev.type === 'legbye') return `${ev.runs}Lb`;
+  return String(ev.runs);
+}
+
+export function applyEvent(state, cfg, ev) {
+  if (state.status === 'complete') throw new Error('Match khatam ho chuka hai');
+  const inn = state.innings[state.current];
+  const maxBalls = cfg.overs * 6;
+  const teamSize = cfg.playersPerTeam;
+
+  if (ev.type === 'new_batsman') {
+    if (!inn.needBatsman) throw new Error('Abhi naya batsman nahi chahiye');
+    if (inn.batting[ev.playerId]?.out) throw new Error('Ye khiladi out ho chuka hai');
+    inn.strikerId = ev.playerId; bat(inn, ev.playerId); inn.needBatsman = false;
+    return state;
+  }
+  if (ev.type === 'new_bowler') {
+    if (!inn.needBowler) throw new Error('Abhi naya bowler nahi chahiye');
+    if (ev.playerId === inn.prevBowlerId) throw new Error('Ek bowler lagatar do over nahi daal sakta');
+    inn.bowlerId = ev.playerId; bowl(inn, ev.playerId); inn.needBowler = false;
+    return state;
+  }
+  if (inn.needBatsman) throw new Error('Pehle naya batsman chuno');
+  if (inn.needBowler) throw new Error('Pehle naya bowler chuno');
+  if (inn.complete) throw new Error('Innings khatam hai');
+
+  const striker = bat(inn, inn.strikerId), bowler = bowl(inn, inn.bowlerId);
+  const wasFreeHit = inn.freeHit;
+  let legal = true, teamRuns = 0, batRuns = 0, crossRuns = 0;
+
+  if (ev.type === 'run') {
+    batRuns = teamRuns = crossRuns = ev.runs;
+    striker.balls++; bowler.balls++;
+    if (ev.runs === 4) striker.fours++;
+    if (ev.runs === 6) striker.sixes++;
+  } else if (ev.type === 'wide') {
+    legal = false;
+    const wideRun = cfg.rules.wideRun ? 1 : 0;
+    teamRuns = wideRun + (ev.runs || 0); crossRuns = ev.runs || 0;
+    inn.extras.wide += teamRuns;
+  } else if (ev.type === 'noball') {
+    legal = false;
+    const nbRun = cfg.rules.noBallRun ? 1 : 0;
+    batRuns = ev.runs || 0; teamRuns = nbRun + batRuns; crossRuns = batRuns;
+    inn.extras.noball += nbRun;
+    striker.balls++;
+    if (batRuns === 4) striker.fours++;
+    if (batRuns === 6) striker.sixes++;
+    if (cfg.rules.freeHit) inn.freeHit = true;
+  } else if (ev.type === 'bye' || ev.type === 'legbye') {
+    if (ev.type === 'bye' && !cfg.rules.bye) throw new Error('Is match mein Bye ka niyam nahi hai');
+    teamRuns = crossRuns = ev.runs;
+    inn.extras[ev.type] += ev.runs;
+    striker.balls++; bowler.balls++;
+  } else if (ev.type === 'wicket') {
+    if (wasFreeHit && ev.kind !== 'runout') throw new Error('Free Hit par sirf Run Out ho sakta hai');
+    batRuns = teamRuns = crossRuns = ev.runs || 0;
+    striker.balls++; bowler.balls++;
+    inn.wickets++;
+    striker.out = true; striker.batting = false;
+    striker.howOut = ev.kind === 'bowled' ? `b ${inn.bowlerId}` : ev.kind;
+    if (ev.kind !== 'runout') bowler.wickets++;
+    inn.fallOfWickets.push({ wicket: inn.wickets, runs: inn.runs + teamRuns, playerId: inn.strikerId, over: oversText(inn.legalBalls + 1) });
+    inn.partnership = { runs: 0, balls: 0 };
+  } else throw new Error('Galat event');
+
+  striker.runs += batRuns;
+  inn.runs += teamRuns;
+  bowler.runs += (ev.type === 'bye' || ev.type === 'legbye') ? 0 : teamRuns;
+  bowler.overRuns += (ev.type === 'bye' || ev.type === 'legbye') ? 0 : teamRuns;
+  if (legal) { inn.legalBalls++; inn.partnership.balls++; }
+  inn.partnership.runs += teamRuns;
+  inn.overBalls.push(label(ev));
+  if (ev.type !== 'noball' && legal) inn.freeHit = false;
+  if (crossRuns % 2 === 1) swap(inn);
+
+  const allOut = inn.wickets >= teamSize - 1;
+  const oversDone = inn.legalBalls >= maxBalls;
+  const chased = state.current === 1 && state.target && inn.runs >= state.target;
+
+  if (ev.type === 'wicket' && !allOut && !oversDone && !chased) inn.needBatsman = true;
+
+  if (legal && inn.legalBalls % 6 === 0 && !oversDone && !allOut && !chased) {
+    if (bowler.overRuns === 0) bowler.maidens++;
+    bowler.overRuns = 0;
+    inn.lastOverBalls = inn.overBalls; inn.overBalls = [];
+    inn.prevBowlerId = inn.bowlerId; inn.needBowler = true;
+    swap(inn);
+  }
+
+  if (allOut || oversDone || chased) finishInnings(state, cfg);
+  return state;
+}
+
+function finishInnings(state, cfg) {
+  const inn = state.innings[state.current];
+  inn.complete = true; inn.needBatsman = false; inn.needBowler = false;
+  if (state.current === 0) {
+    state.target = inn.runs + 1;
+    state.status = 'innings_break';
+  } else {
+    state.status = 'complete';
+    const first = state.innings[0], second = state.innings[1];
+    const name = t => t === 'A' ? cfg.teamA : cfg.teamB;
+    if (second.runs >= state.target) {
+      const wktsLeft = cfg.playersPerTeam - 1 - second.wickets;
+      state.result = `${name(second.battingTeam)} ${wktsLeft} wicket se jeeta`;
+      state.winner = second.battingTeam;
+    } else if (second.runs === first.runs) {
+      state.result = 'Match Tie ho gaya'; state.winner = 'tie';
+    } else {
+      state.result = `${name(first.battingTeam)} ${first.runs - second.runs} run se jeeta`;
+      state.winner = first.battingTeam;
+    }
+    state.motm = pickMotm(state, cfg);
+  }
+}
+
+export function startSecondInnings(state, cfg, openers, firstBowler) {
+  if (state.status !== 'innings_break') throw new Error('Pehli innings abhi khatam nahi hui');
+  const first = state.innings[0];
+  const inn = newInnings(first.bowlingTeam, first.battingTeam, openers[0], openers[1], firstBowler);
+  bat(inn, openers[0]); bat(inn, openers[1]); bowl(inn, firstBowler);
+  state.innings.push(inn); state.current = 1; state.status = 'live';
+  return state;
+}
+
+// Man of the Match: run + wicket*25 + boundary bonus + strike-rate/economy asar + jeetne wali team bonus
+export function playerPoints(state, cfg) {
+  const pts = {};
+  const add = (id, p, why) => { pts[id] ??= { playerId: id, points: 0, reasons: [] }; pts[id].points += p; if (why) pts[id].reasons.push(why); };
+  state.innings.forEach(inn => {
+    for (const [id, b] of Object.entries(inn.batting)) {
+      if (b.balls === 0 && b.runs === 0) continue;
+      const sr = b.balls ? b.runs / b.balls * 100 : 0;
+      add(id, b.runs + b.fours * 1 + b.sixes * 2 + (sr >= 150 && b.runs >= 20 ? 10 : sr >= 120 && b.runs >= 20 ? 5 : 0),
+        `${b.runs} run (${b.balls} ball, ${b.fours}x4, ${b.sixes}x6)`);
+    }
+    for (const [id, bw] of Object.entries(inn.bowling)) {
+      if (bw.balls === 0) continue;
+      const econ = bw.runs / (bw.balls / 6);
+      add(id, bw.wickets * 25 + bw.maidens * 8 + (econ <= 6 && bw.balls >= 12 ? 8 : 0),
+        `${bw.wickets} wicket, ${bw.runs} run diye (${oversText(bw.balls)} over)`);
+    }
+  });
+  if (state.winner && state.winner !== 'tie') {
+    const winPlayers = state.winner === 'A' ? cfg.teamAPlayers : cfg.teamBPlayers;
+    for (const id of winPlayers) if (pts[id]) pts[id].points += 5;
+  }
+  return Object.values(pts).sort((a, b) => b.points - a.points);
+}
+export function pickMotm(state, cfg) {
+  const ranked = playerPoints(state, cfg);
+  if (!ranked.length) return null;
+  const top = ranked[0];
+  return { playerId: top.playerId, points: Math.round(top.points), reason: top.reasons.join(' + ') };
+}
+
+export function replay(cfg, events) {
+  const state = initState(cfg);
+  for (const ev of events) {
+    if (ev.type === 'start_second_innings') startSecondInnings(state, cfg, ev.openers, ev.firstBowler);
+    else applyEvent(state, cfg, ev);
+  }
+  return state;
+}

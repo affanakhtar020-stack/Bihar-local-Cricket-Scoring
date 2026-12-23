@@ -1,0 +1,83 @@
+-- Bihar Local Cricket Scoring — D1 schema
+CREATE TABLE IF NOT EXISTS users (
+  id TEXT PRIMARY KEY,               -- Player ID, jaise BLCS-7K2P
+  name TEXT NOT NULL,
+  email TEXT NOT NULL UNIQUE,
+  password_hash TEXT NOT NULL,       -- PBKDF2 salt:hash
+  city TEXT DEFAULT '',
+  batting_hand TEXT DEFAULT 'Right',
+  bowling_hand TEXT DEFAULT 'Right',
+  bowling_style TEXT DEFAULT 'None',
+  role TEXT DEFAULT 'Batsman',
+  batting_position TEXT DEFAULT 'Middle Order',
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS pending_registrations (
+  email TEXT PRIMARY KEY,
+  data TEXT NOT NULL,                -- JSON: naam, password_hash, profile fields
+  otp_hash TEXT NOT NULL,
+  expires_at INTEGER NOT NULL,
+  attempts INTEGER DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sessions (
+  token_hash TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  expires_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS otps (
+  id TEXT PRIMARY KEY,
+  purpose TEXT NOT NULL,             -- match_approval | team_approval
+  ref_id TEXT NOT NULL,              -- match id ya tournament team id
+  player_id TEXT NOT NULL,
+  otp_hash TEXT NOT NULL,
+  expires_at INTEGER NOT NULL,
+  attempts INTEGER DEFAULT 0,
+  used INTEGER DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS matches (
+  id TEXT PRIMARY KEY,
+  creator_id TEXT NOT NULL,
+  tournament_id TEXT,
+  stage TEXT DEFAULT 'normal',       -- normal | league | semi | final
+  config TEXT NOT NULL,              -- JSON
+  events TEXT NOT NULL DEFAULT '[]', -- JSON event list (undo = aakhri event hatao)
+  status TEXT NOT NULL DEFAULT 'pending_approval', -- pending_approval|live|innings_break|complete|cancelled
+  approvals TEXT NOT NULL DEFAULT '{}', -- JSON playerId -> 1 approved
+  winner TEXT,
+  motm_player_id TEXT,
+  result TEXT DEFAULT '',
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS tournaments (
+  id TEXT PRIMARY KEY,
+  creator_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  city TEXT DEFAULT '',
+  overs INTEGER DEFAULT 10,
+  status TEXT DEFAULT 'open',        -- open|live|complete
+  mots_player_id TEXT,
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS tournament_teams (
+  id TEXT PRIMARY KEY,
+  tournament_id TEXT NOT NULL,
+  captain_id TEXT NOT NULL,
+  team_name TEXT NOT NULL,
+  player_ids TEXT NOT NULL,          -- JSON array
+  approvals TEXT NOT NULL DEFAULT '{}',
+  status TEXT DEFAULT 'pending_approval',
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS player_match_stats (
+  match_id TEXT NOT NULL,
+  player_id TEXT NOT NULL,
+  runs INTEGER DEFAULT 0, balls INTEGER DEFAULT 0, fours INTEGER DEFAULT 0, sixes INTEGER DEFAULT 0,
+  out INTEGER DEFAULT 0, wickets INTEGER DEFAULT 0, runs_conceded INTEGER DEFAULT 0, balls_bowled INTEGER DEFAULT 0,
+  PRIMARY KEY (match_id, player_id)
+);
+CREATE INDEX IF NOT EXISTS idx_matches_status ON matches(status, updated_at);
+CREATE INDEX IF NOT EXISTS idx_stats_player ON player_match_stats(player_id);
+CREATE INDEX IF NOT EXISTS idx_otps_ref ON otps(ref_id, player_id);

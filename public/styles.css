@@ -1,0 +1,62 @@
+:root{--bg:#050B18;--surface:#0B1427;--elev:#101D35;--soft:#142442;--border:#1D3152;--text:#F5F8FF;--muted:#A8B6D0;--subtle:#7183A3;--primary:#0866F5;--primary2:#2C7BFF;--live:#F02D3A;--ok:#25C77A;--warn:#F5C928}
+*{box-sizing:border-box}html,body{margin:0;padding:0}
+body{background:radial-gradient(900px 500px at 50% -100px,#0d2148,var(--bg));color:var(--text);font-family:Inter,ui-sans-serif,system-ui,sans-serif;font-size:15px;padding-bottom:76px}
+a{color:var(--primary2);text-decoration:none}
+.topbar{position:sticky;top:0;z-index:20;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 16px;background:rgba(5,11,24,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--border)}
+.brand{display:flex;gap:10px;align-items:center;color:var(--text)}
+.brand .logo{font-size:28px;background:var(--soft);border:1px solid var(--border);border-radius:12px;padding:6px}
+.brand strong{display:block;font-size:16px}.brand small{color:var(--muted);font-size:11px}
+#topnav{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+#topnav a,#topnav button{color:var(--muted);background:none;border:0;font:inherit;cursor:pointer;padding:8px 10px;border-radius:8px}
+#topnav a.active{background:var(--primary);color:#fff}
+main{max-width:980px;margin:0 auto;padding:16px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px;margin-bottom:14px;box-shadow:0 10px 30px rgba(0,0,0,.22)}
+.hero{text-align:center;padding:28px 16px}
+.hero h1{font-size:30px;margin:6px 0}.hero p{color:var(--muted)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:640px){.grid2{grid-template-columns:1fr}.brand small{display:none}}
+.bigchoice{display:block;text-align:center;padding:26px 16px;border-radius:16px;background:linear-gradient(160deg,var(--elev),var(--surface));border:1px solid var(--border);color:var(--text)}
+.bigchoice .ic{font-size:40px}.bigchoice h2{margin:8px 0 4px}.bigchoice p{color:var(--muted);margin:0}
+.btn{display:inline-block;background:var(--primary);color:#fff;border:0;border-radius:10px;padding:12px 18px;font:inherit;font-weight:700;cursor:pointer;min-height:44px}
+.btn:hover{background:var(--primary2)}.btn.ghost{background:var(--soft);color:var(--text);border:1px solid var(--border)}
+.btn.danger{background:var(--live)}.btn.ok{background:var(--ok);color:#04150c}.btn:disabled{opacity:.5}
+input,select,textarea{width:100%;background:var(--elev);border:1px solid var(--border);color:var(--text);border-radius:10px;padding:12px;font:inherit;margin:4px 0 12px;min-height:44px}
+label{font-size:13px;color:var(--muted);font-weight:600}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.row>*{flex:1}
+.livebadge{background:var(--live);color:#fff;font-size:11px;font-weight:800;padding:3px 8px;border-radius:999px;letter-spacing:.5px}
+.livebadge::before{content:'● ';animation:pulse 1.2s infinite}
+@keyframes pulse{50%{opacity:.3}}
+.scorebig{font-size:52px;font-weight:900;font-variant-numeric:tabular-nums;line-height:1.05;text-align:center}
+.scorebig.small{font-size:30px}
+.muted{color:var(--muted)}.center{text-align:center}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{padding:8px 6px;text-align:right;border-bottom:1px solid var(--border);font-size:13px}
+th:first-child,td:first-child{text-align:left}
+.ball{display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;border-radius:50%;background:#fff;color:#111;font-weight:800;margin:3px;font-size:14px}
+.ball.boundary{background:#b8d61e}.ball.wicket{background:var(--live);color:#fff}.ball.extra{background:var(--warn)}
+/* Scoring screen — photo jaisi, ek screen bina scroll */
+.scoring{max-width:520px;margin:0 auto}
+.scorehead{display:flex;justify-content:space-between;align-items:center}
+.roundbtn{width:44px;height:44px;border-radius:50%;background:var(--soft);border:1px solid var(--border);color:var(--text);font-size:18px;cursor:pointer}
+.batsmen{display:grid;grid-template-columns:1fr 1fr;gap:0;border:1px solid var(--border);border-radius:12px;overflow:hidden;margin:10px 0}
+.batsmen>div{padding:12px;background:var(--elev)}.batsmen>div+div{border-left:1px solid var(--border)}
+.batsmen .striker{color:#2dd4bf;font-weight:800}
+.bowlerline{display:flex;justify-content:space-between;padding:10px 12px;background:var(--soft);border-radius:10px;margin-bottom:8px}
+.pad{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:10px}
+.pad button{min-height:58px;border-radius:10px;border:1px solid var(--border);background:#f5f8ff;color:#0b1427;font-size:19px;font-weight:800;cursor:pointer}
+.pad button small{display:block;font-size:10px;letter-spacing:1px;color:#5b6b87}
+.pad button.undo{color:#0e7490;font-size:15px}.pad button.out{color:var(--live);font-size:16px}
+.pad button.extra{background:var(--elev);color:var(--text);font-size:14px;min-height:48px}
+.pad button.mic{background:var(--primary);color:#fff;font-size:15px;min-height:48px}
+.pad button:active{transform:scale(.97)}
+.bottomnav{position:fixed;left:0;right:0;bottom:0;z-index:20;display:flex;background:rgba(11,20,39,.97);border-top:1px solid var(--border)}
+.bottomnav a{flex:1;text-align:center;padding:10px 4px;color:var(--muted);font-size:12px}
+.bottomnav a.active{color:#fff}.bottomnav .ic{display:block;font-size:20px}
+footer{text-align:center;color:var(--subtle);font-size:12px;padding:18px}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:86px;background:var(--elev);border:1px solid var(--border);color:var(--text);padding:12px 18px;border-radius:12px;display:none;z-index:50;max-width:92vw;text-align:center}
+.chip{display:inline-block;background:var(--soft);border:1px solid var(--border);border-radius:999px;padding:4px 10px;margin:2px;font-size:13px}
+.statgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:10px}
+.stat{background:var(--elev);border:1px solid var(--border);border-radius:12px;padding:12px;text-align:center}
+.stat b{display:block;font-size:24px}.stat span{color:var(--muted);font-size:12px}
+.switch{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--border)}
+.switch input{width:auto;margin:0;transform:scale(1.4)}
