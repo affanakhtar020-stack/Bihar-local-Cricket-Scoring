@@ -237,8 +237,10 @@ async function viewLive() {
 }
 
 function authForm(isRegister) {
-  app.innerHTML = `<div class="card" style="max-width:520px;margin:auto">
-  <h2>${isRegister ? 'Account Banao — Player ID milegi' : 'Login Karo'}</h2>
+  app.innerHTML = `<div class="card authcard">
+  <div class="authbrand" aria-label="Bihar Cricket"><span class="authbrand-name">Bihar Cricke<span class="authbrand-accent">t</span></span>
+  <span class="authbrand-sub">Bihar Local Cricket Scoring • Owner: Affan Ansari</span></div>
+  <h2 class="center">${isRegister ? 'Account Banao — Player ID milegi' : 'Sign In Karo'}</h2>
   <form id="authform">
   ${isRegister ? `<label>Poora Naam</label><input name="name" required>
   <label>Gaon / Sheher</label><input name="city" placeholder="Jaise: Gaya">
@@ -250,11 +252,11 @@ function authForm(isRegister) {
   <label>Jersey Number (1-999, chaaho to)</label><input name="jerseyNumber" type="number" min="1" max="999" placeholder="Jaise: 18">
   <label>DP — Profile Photo (chaaho to)</label><input id="dpfile" type="file" accept="image/*">
   <div id="dppreview"></div>` : ''}
-  <label>Email (Gmail)</label><input name="email" type="email" required>
-  <label>Password</label><input name="password" type="password" required minlength="6">
-  <button class="btn" style="width:100%">${isRegister ? 'Email par Code Bhejo' : 'Login'}</button></form>
+  <label>Email (Gmail)</label><input name="email" type="email" required placeholder="Email ID likho" autocomplete="email">
+  <label>Password</label><input name="password" type="password" required minlength="6" placeholder="Password likho" autocomplete="${isRegister ? 'new-password' : 'current-password'}">
+  <button class="btn authbtn">${isRegister ? 'Email par Code Bhejo' : 'Sign In'}</button></form>
   <div id="codebox"></div>
-  <p class="muted">${isRegister ? 'Code aapke email par jayega. Code dalne par hi account khulega.' : 'Account nahi hai? <a href="#/register">Account banao</a>'}</p></div>`;
+  <p class="muted center">${isRegister ? 'Code aapke email par jayega. Code dalne par hi account khulega.<br>Pehle se account hai? <a href="#/login"><strong>Sign In</strong></a>' : 'Account nahi hai? <a href="#/register"><strong>Sign Up</strong></a>'}</p></div>`;
   let pendingDp = null;
   const dpInput = document.getElementById('dpfile');
   if (dpInput) dpInput.onchange = async () => {
