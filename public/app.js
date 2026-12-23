@@ -869,6 +869,7 @@ function renderMatch(m, isCreator) {
     ${m.result ? `<h3 style="color:var(--ok)">${esc(m.result)}</h3>` : ''}
     ${st.motm ? `<div class="card" style="border-color:var(--warn)"><div style="font-size:34px">🏆</div>
       <strong>Man of the Match: ${pname(st.motm.playerId)}</strong><div class="muted">${esc(st.motm.reason)}</div></div>` : ''}
+    <button class="btn" style="margin-top:10px" onclick="sharePoster('${m.id}')">🖼️ ${m.status === 'complete' ? 'Result Poster' : 'Live Poster'} WhatsApp Par Bhejo</button>
   </div>
   <div id="queuebadge" class="queuebadge" hidden></div>
   <div class="batsmen">${batRow(inn.strikerId)}${batRow(inn.nonStrikerId)}</div>
@@ -1046,6 +1047,77 @@ function shareMatch() {
   const link = location.href;
   if (navigator.share) navigator.share({ title: 'Live Cricket Score', text: 'Live score dekho:', url: link });
   else { navigator.clipboard?.writeText(link); toast('Live link copy ho gaya, WhatsApp par bhej do'); }
+}
+// ---------- Result / Live poster card (WhatsApp par photo ke saath share) ----------
+async function sharePoster(matchId) {
+  try {
+    toast('Poster ban raha hai…');
+    const { match: m } = await api('/api/matches/' + matchId);
+    await loadNames([...m.config.teamAPlayers, ...m.config.teamBPlayers]);
+    const blob = await makePoster(m);
+    const file = new File([blob], 'bihar-cricket-result.png', { type: 'image/png' });
+    const text = `${m.config.teamA} vs ${m.config.teamB}${m.result ? ' — ' + m.result : ' — Live score dekho'}\n${location.href}`;
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({ files: [file], title: 'Bihar Local Cricket Scoring', text });
+    } else {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob); a.download = 'bihar-cricket-result.png'; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      navigator.clipboard?.writeText(location.href);
+      toast('Poster download ho gaya aur link copy ho gaya — WhatsApp par dono bhej do');
+    }
+  } catch (e) { if (e.name !== 'AbortError') toast('Poster nahi bana: ' + e.message); }
+}
+async function makePoster(m) {
+  const W = 1080, H = 1350;
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const x = c.getContext('2d');
+  const grad = x.createLinearGradient(0, 0, 0, H);
+  grad.addColorStop(0, '#0D1B36'); grad.addColorStop(1, '#070D1B');
+  x.fillStyle = grad; x.fillRect(0, 0, W, H);
+  x.strokeStyle = '#FFCC25'; x.lineWidth = 10; x.strokeRect(28, 28, W - 56, H - 56);
+  x.textAlign = 'center';
+  x.fillStyle = '#FFCC25'; x.font = '900 54px Arial';
+  x.fillText('BIHAR LOCAL', W / 2, 130);
+  x.fillStyle = '#F4F7FF'; x.font = '900 64px Arial';
+  x.fillText('CRICKET SCORING', W / 2, 205);
+  const done = m.status === 'complete';
+  x.fillStyle = done ? '#20C987' : '#FF5364'; x.font = '900 72px Arial';
+  x.fillText(done ? '🏆 MATCH RESULT' : '🔴 LIVE MATCH', W / 2, 330);
+  const innScore = team => {
+    const inn = m.state.innings.find(i => i.battingTeam === team);
+    return inn ? `${inn.runs}/${inn.wickets} (${overs(inn.legalBalls)} over)` : 'Batting baaki';
+  };
+  const teamBlock = (name, score, cy) => {
+    x.beginPath(); x.arc(W / 2, cy, 74, 0, Math.PI * 2);
+    x.fillStyle = '#172743'; x.fill();
+    x.strokeStyle = '#FFCC25'; x.lineWidth = 6; x.stroke();
+    x.fillStyle = '#FFCC25'; x.font = '900 64px Arial';
+    x.fillText((name || '?').trim()[0].toUpperCase(), W / 2, cy + 24);
+    x.fillStyle = '#F4F7FF'; x.font = '800 58px Arial';
+    x.fillText(name, W / 2, cy + 150);
+    x.fillStyle = '#FFCC25'; x.font = '900 66px Arial';
+    x.fillText(score, W / 2, cy + 228);
+  };
+  teamBlock(m.config.teamA, innScore('A'), 450);
+  x.fillStyle = '#A8B6D0'; x.font = '900 44px Arial';
+  x.fillText('— VS —', W / 2, 735);
+  teamBlock(m.config.teamB, innScore('B'), 835);
+  let y = 1145;
+  if (m.result) {
+    x.fillStyle = '#20C987'; x.font = '900 52px Arial';
+    x.fillText(m.result, W / 2, y); y += 66;
+  }
+  if (m.state.motm) {
+    const p = playerInfo[m.state.motm.playerId] || {};
+    x.fillStyle = '#FFB547'; x.font = '800 44px Arial';
+    x.fillText(`⭐ Man of the Match: ${p.name || ''}${p.jerseyNumber ? ' #' + p.jerseyNumber : ''}`, W / 2, y);
+  }
+  x.fillStyle = '#A8B6D0'; x.font = '600 34px Arial';
+  x.fillText('Founder & Owner: Affan Ansari, Gaya (Bihar)', W / 2, H - 110);
+  x.fillStyle = '#FFCC25'; x.font = '700 32px Arial';
+  x.fillText('bihar-local-cricket-scoring.affanakhtar020.workers.dev', W / 2, H - 58);
+  return new Promise(resolve => c.toBlob(resolve, 'image/png'));
 }
 function voiceScore(id) {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -1422,4 +1494,4 @@ if ('serviceWorker' in navigator) {
 }
 (async () => { me = (await api('/api/me').catch(() => ({}))).user || null; route(); flushQueue(); })();
 
-// version: 20261224-6-fixtures
+// version: 20261224-7-poster
