@@ -965,10 +965,13 @@ function pickSpeechVoice() {
 }
 if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = () => pickSpeechVoice();
 function speakLine(text, kind = 'ball') {
-  if (!speechComm.on || !('speechSynthesis' in window) || !text || text === speechComm.lastLine) return;
-  // Ball aate hi beech wali charcha rok do; bahut peeche pad jayein to purani chhodo
+  if (!speechComm.on || !('speechSynthesis' in window) || !text) return;
+  // Khaali samay wali charcha dohrao mat; lekin har ball ki line hamesha bolo —
+  // ek jaisi line do ball par aaye to bhi dusri ball chhupni nahi chahiye
+  if (kind !== 'ball' && text === speechComm.lastLine) return;
+  // Ball aate hi beech wali charcha rok do. Ball ki line kabhi mat kaato —
+  // chauka gaya to chauke ki hi charcha poori sunegi, agli ball uske baad bolegi
   if (kind === 'ball' && speechComm.speakingKind === 'filler') speechSynthesis.cancel();
-  if (speechComm.pending > 2) speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(text);
   const voice = pickSpeechVoice();
   if (voice) { u.voice = voice; u.lang = voice.lang; } else u.lang = 'hi-IN';
@@ -1029,8 +1032,9 @@ function syncSpeechCommentary(m) {
   } else if (list.length > speechComm.lastCount) {
     const fresh = list.slice(speechComm.lastCount);
     speechComm.lastCount = list.length;
-    // Ek saath bahut ball aa jayein to sirf taaza ball bolo, peeche mat pado
-    fresh.slice(-2).forEach((c, i) => speakLine(ballSpeechLine(m, c, list.length - fresh.slice(-2).length + i), 'ball'));
+    // Har nayi ball ki charcha usi ball ke record se bolo — koi ball chhodo mat,
+    // warna chauke ki jagah agli ball ki baat sunai degi
+    fresh.forEach((c, i) => speakLine(ballSpeechLine(m, c, speechComm.lastCount - fresh.length + i), 'ball'));
   }
   if (m.status === 'innings_break' && !speechComm.announced.break) {
     speechComm.announced.break = true;
@@ -1074,7 +1078,9 @@ function situationSpeechLine(m, idx) {
     if (hist.length >= 3 && hist.slice(-3).every(isBowlerWicket))
       return `${plainName(inn.bowlerId)} ne hat-trick le li hai! Lagatar teen wicket, ye gendbaazi aaj ki sabse badi baat hai.`;
     if (hist.length >= 2 && isBowlerWicket(hist[hist.length - 1]) && isBowlerWicket(hist[hist.length - 2]))
-      return `Dhyaan dijiye, ${plainName(inn.bowlerId)} ke paas HAT-TRICK ka mauka hai! Agli ball match ka sabse bada pal ho sakti hai.`;
+      return inn.needBowler
+        ? `Dhyaan dijiye, ${plainName(inn.bowlerId)} ke paas HAT-TRICK ka mauka bana hua hai! Jab woh apna agla over daalne aayenge, pehli ball itihaas bana sakti hai.`
+        : `Dhyaan dijiye, ${plainName(inn.bowlerId)} ke paas HAT-TRICK ka mauka hai! Agli ball match ka sabse bada pal ho sakti hai.`;
     if (!inn.needBatsman && s.runs >= 90 && s.runs < 100)
       return `${plainName(inn.strikerId)} shatak se sirf ${100 - s.runs} run door hain. Har ball par nazar unhi par hai.`;
     if (!inn.needBatsman && s.runs >= 40 && s.runs < 50)
@@ -1090,10 +1096,14 @@ function situationSpeechLine(m, idx) {
     khaas,
     () => inn.needBatsman ? `Wicket girne ke baad naya batsman aayega. ${plainName(inn.nonStrikerId)} ${ns.runs} run par crease par tike hue hain, un par ab badi zimmedari hai.`
       : `Crease par ${plainName(inn.strikerId)} ${s.runs} run par khel rahe hain, ${s.balls} ball mein, jismein ${s.fours} chauke aur ${s.sixes} chhakke shamil hain. Dusre chhor par ${plainName(inn.nonStrikerId)} ${ns.runs} run par unka saath de rahe hain.`,
-    () => `Gendbaazi ki baat karein to ${plainName(inn.bowlerId)} ne ${overs(bw.balls)} over mein ${bw.runs} run dekar ${bw.wickets} wicket liye hain. ${bw.wickets >= 2 ? 'Aaj ye bowler poori lay mein hai, batsman ko sambhal kar khelna hoga.' : 'Bowler ek aur wicket ki talaash mein hai, yahi pal match palat sakta hai.'}`,
+    () => inn.needBowler
+      ? `Pichhla over ${plainName(inn.bowlerId)} ne dala, unke figures hain ${overs(bw.balls)} over mein ${bw.runs} run dekar ${bw.wickets} wicket. Ab naya bowler aayega, dekhte hain captain kise ball dete hain.`
+      : `Gendbaazi ki baat karein to ${plainName(inn.bowlerId)} ne ${overs(bw.balls)} over mein ${bw.runs} run dekar ${bw.wickets} wicket liye hain. ${bw.wickets >= 2 ? 'Aaj ye bowler poori lay mein hai, batsman ko sambhal kar khelna hoga.' : 'Bowler ek aur wicket ki talaash mein hai, yahi pal match palat sakta hai.'}`,
     () => st.current === 1 && st.target
       ? `Match ki haalat saaf hai, ${batTeam} ko jeet ke liye ${st.target - inn.runs} run chahiye aur ${ballsLeft} ball baaki hain. Chahiye run rate ${ballsLeft ? ((st.target - inn.runs) / (ballsLeft / 6)).toFixed(1) : '0'} ka hai, har ball keemti hai.`
-      : `Is raftaar se ${batTeam} ka score ${Math.round(rr * m.config.overs)} run ke aas-paas ja sakta hai. ${ballsLeft} ball baaki hain aur ${m.config.playersPerTeam - 1 - inn.wickets} wicket haath mein hain.`,
+      : inn.legalBalls >= 12
+        ? `Is raftaar se ${batTeam} ka score ${Math.round(rr * m.config.overs)} run ke aas-paas ja sakta hai. ${ballsLeft} ball baaki hain aur ${m.config.playersPerTeam - 1 - inn.wickets} wicket haath mein hain.`
+        : `Abhi innings ki shuruaat hai, score ${inn.runs} run hai ${inn.wickets} wicket par. ${ballsLeft} ball baaki hain aur ${m.config.playersPerTeam - 1 - inn.wickets} wicket haath mein hain, yahan ek badi partnership match bana sakti hai.`,
     () => inn.partnership.balls > 1 ? `Dono batsman ke beech ${inn.partnership.runs} run ki partnership ho chuki hai, ${inn.partnership.balls} ball mein. ${inn.partnership.runs >= 50 ? 'Ye jodi match ko apni mutthi mein kar rahi hai.' : 'Ek badi partnership yahan match ka rukh badal sakti hai.'}`
       : `Nayi jodi crease par hai. Yahan ek achhi partnership match ka rukh badal sakti hai.`,
     () => `Score hai ${inn.runs} run, ${inn.wickets} wicket par, ${overs(inn.legalBalls)} over mein. Run rate ${rr.toFixed(1)} ka chal raha hai. Dekhte hain agla over kis ke naam rehta hai.`,
@@ -1140,11 +1150,22 @@ function ballSpeechLine(m, c, idx) {
   ]);
   else if (c.type === 'wicket') {
     const O = plainName(c.outId || c.strikerId), F = c.fielderId ? plainName(c.fielderId) : '';
+    // Out hue khiladi ke apne run bolo — run-out mein non-striker out ho to
+    // striker ke number uske naam par mat lagao
+    const outRuns = c.outRuns ?? (inn.batting[c.outId || c.strikerId] || {}).runs ?? bat.runs;
+    const how = c.kind === 'bowled' ? `${B} ne unhe bowled kar diya`
+      : c.kind === 'caught' ? (F ? `${F} ne catch pakda, bowler ${B}` : `${B} ki ball par catch out hue`)
+      : c.kind === 'stumped' ? (F ? `keeper ${F} ne stump kiya, bowler ${B}` : `${B} ki ball par stump out hue`)
+      : c.kind === 'lbw' ? `${B} ki ball par LBW out hue`
+      : c.kind === 'hitwicket' ? `hit wicket out hue`
+      : c.kind === 'runout' ? (F ? `${F} ki shandaar fielding se run out hue` : 'run out ka shikaar bane')
+      : `${B} ne ye badi safalta dilayi`;
     line = pick([
-      `WICKET! ${O} out ho gaye! ${c.kind === 'runout' ? (F ? F + ' ki shandaar fielding ne kaam kiya' : 'Run out ka shikaar bane') : B + ' ne ye badi safalta dilayi'}. Match mein naya mod aa gaya hai.`,
-      `OUT! ${O} ko pavilion lautna hoga. ${c.kind === 'caught' && F ? F + ' ne pakda shandaar catch, ' : ''}${B} ki team mein khushi ki lehar hai.`,
-      `Bada wicket gira! ${O} ${bat.runs} run bana kar out hue. Ab naye batsman par zimmedari hogi.`,
+      `WICKET! ${O} out ho gaye! ${how}. Match mein naya mod aa gaya hai.`,
+      `OUT! ${O} ko pavilion lautna hoga, ${how}. ${B} ki team mein khushi ki lehar hai.`,
+      `Bada wicket gira! ${O} ${outRuns} run bana kar out hue, ${how}. Ab naye batsman par zimmedari hogi.`,
     ]);
+    if (c.runs > 0) line += ` Out hone se pehle is ball par ${c.runs} run bane the.`;
   }
   else if (c.type === 'run' && c.runs === 0) line = pick([
     `Dot ball. ${B} ki achhi gend, ${S} ne roka. Dabav badh raha hai.`,
@@ -1152,23 +1173,38 @@ function ballSpeechLine(m, c, idx) {
     `Koi run nahi. ${S} savdhaani se khel rahe hain, ${B} line par atke hue hain.`,
     `Dot ball! ${S} shot khelne ki koshish mein the, lekin ${B} ne mauka nahi diya.`,
   ]);
-  else if (c.type === 'wide') line = pick([
-    `Wide ball! ${B} line se bhatke, ${c.teamRuns} run muft mein mile. Bowler ko disha sudharni hogi.`,
-    `Wide! Keeper ke paas se nikli ball, ${c.teamRuns} run jud gaye. ${B} par dabav hai.`,
-  ]);
-  else if (c.type === 'noball') line = c.runs >= 4 ? pick([
-    `No Ball aur ${c.runs === 6 ? 'CHHAKKA' : 'CHAUKA'}! ${S} ne poora fayda uthaya, kul ${c.teamRuns} run bane. Agli ball Free Hit hogi!`,
-    `No Ball par ${S} ka bada shot! ${c.teamRuns} run ek ball mein, aur ab Free Hit ka mauka milega.`,
+  else if (c.type === 'wide') line = c.teamRuns === 0 ? pick([
+    `Wide ball! ${B} line se bhatke, lekin is match ke niyam se wide ka run nahi mila. Bowler ko disha sudharni hogi.`,
+    `Wide! Keeper ke paas se nikli ball, run koi nahi juda. ${B} ko line par dhyaan dena hoga.`,
+  ]) : c.runs > 0 ? pick([
+    `Wide ball! ${B} line se bhatke, bhaag kar ${c.runs} run aur bane, kul ${c.teamRuns} run mile. Bowler ko disha sudharni hogi.`,
+    `Wide! Keeper ke paas se nikli ball, daud kar kul ${c.teamRuns} run jud gaye. ${B} par dabav hai.`,
   ]) : pick([
-    `No Ball! ${B} ka pair crease se aage nikla. Agli ball Free Hit hogi, ${S} ke paas bada shot khelne ka sunahra mauka hai.`,
-    `No Ball de di gayi hai. ${c.teamRuns} run bane, aur Free Hit par batsman bina dare shot khel sakta hai.`,
+    `Wide ball! ${B} line se bhatke, ${c.teamRuns} run muft mein mila. Bowler ko disha sudharni hogi.`,
+    `Wide! Keeper ke paas se nikli ball, ${c.teamRuns} run jud gaya. ${B} par dabav hai.`,
   ]);
+  else if (c.type === 'noball') {
+    // Free Hit sirf tab bolo jab match ke niyam mein Free Hit hai
+    const fh = m.config.rules && m.config.rules.freeHit;
+    const fhLine = fh ? ' Agli ball Free Hit hogi!' : '';
+    line = c.runs >= 4 ? pick([
+      `No Ball aur ${c.runs === 6 ? 'CHHAKKA' : 'CHAUKA'}! ${S} ne ${c.runs === 6 ? 'chhakka' : 'chauka'} maara, kul ${c.teamRuns} run bane.${fhLine}`,
+      `No Ball par ${S} ka ${c.runs === 6 ? 'CHHAKKA' : 'CHAUKA'}! ${c.teamRuns} run ek ball mein bane.${fh ? ' Ab Free Hit ka mauka milega.' : ''}`,
+    ]) : c.runs > 0 ? pick([
+      `No Ball! ${S} ne bat se ${c.runs} run liya, kul ${c.teamRuns} run bane.${fhLine}`,
+      `No Ball de di gayi hai, ${S} ne ${c.runs} run daud kar liya, kul ${c.teamRuns} run.${fh ? ' Free Hit par batsman bina dare shot khel sakta hai.' : ''}`,
+    ]) : pick([
+      `No Ball! ${B} ka pair crease se aage nikla.${fh ? ` Agli ball Free Hit hogi, ${S} ke paas bada shot khelne ka sunahra mauka hai.` : ' Bowler ko pair par dhyaan dena hoga.'}`,
+      `No Ball de di gayi hai, kul ${c.teamRuns} run bane.${fh ? ' Free Hit par batsman bina dare shot khel sakta hai.' : ''}`,
+    ]);
+  }
   else if (c.type === 'bye' || c.type === 'legbye') line = pick([
     `${c.type === 'bye' ? 'Bye' : 'Leg Bye'} ke ${c.runs} run. Ball keeper ke paas se nikli, batsman ne daud kar run poora kiya.`,
     `${c.runs} ${c.type === 'bye' ? 'Bye' : 'Leg Bye'} run mile. Fielding team ko chaukanna rehna hoga, ye chhote run match mein bade saabit hote hain.`,
   ]);
   else if (c.type === 'run') line = pick([
-    `${S} ne ${c.runs} run liya. Score aage badh raha hai, strike ${c.runs % 2 ? 'badal gayi hai' : 'wahi rahegi'}.`,
+    // Over ki aakhri ball par chhor bhi badalta hai, isliye strike ka hisaab dono se lagao
+    `${S} ne ${c.runs} run liya. Score aage badh raha hai, strike ${(c.runs % 2 === 1) !== !!c.overEnd ? 'badal gayi hai' : 'wahi rahegi'}.`,
     `Achhi daud dono batsman ke beech, ${c.runs} run poora. ${S} ab ${bat.runs} run par pahunch gaye hain.`,
     `${B} ki ball par ${S} ne gap mein khela, ${c.runs} run mile. Partnership mazboot ho rahi hai.`,
   ]);
@@ -1210,21 +1246,52 @@ function ballSpeechLine(m, c, idx) {
     tail = ` ${B} chaar wicket le chuke hain, paanch wicket ke haul se sirf ek kadam door hain!`;
   else if (bw.wickets === 2 && c.type === 'wicket')
     tail = ` ${B} ke do wicket ho gaye, teesra wicket unhe match ka hero bana sakta hai.`;
-  else if (need !== null && need > 0 && ballsLeft <= 6 && ballsLeft > 0 && m.status === 'live')
-    tail = ` Aakhri over chal raha hai! Jeet ke liye ${need} run chahiye, ${ballsLeft} ball baaki hain. Har ball par dil ki dhadkan badh rahi hai!`;
-  else if (c.innings === 0 && ballsLeft <= 6 && ballsLeft > 0 && m.status === 'live')
-    tail = ` Innings ka aakhri over hai, ${ballsLeft} ball baaki hain. Batsman bade shot ki koshish karega, score jitna bade utna achha.`;
   else if ((c.partnershipRuns || 0) >= 100)
     tail = ` Aur ye partnership sau run ke paar pahunch gayi hai! Dono batsman ne match ko apni mutthi mein kar liya hai, kya jodi jami hai!`;
   else if ((c.partnershipRuns || 0) >= 50 && idx % 2 === 1)
     tail = ` Dono ke beech ${c.partnershipRuns} run ki mazboot partnership ho chuki hai. Bowling team ko ye jodi todni hi hogi.`;
-  else if (need !== null && need > 0 && ballsLeft > 0 && m.status === 'live' && idx % 3 === 0)
-    tail = ` Jeet ke liye ab ${need} run chahiye, ${ballsLeft} ball baaki hain.`;
-  else if (idx % 3 === 2)
-    tail = ` Score ${c.score} hai, ${S} ${bat.runs} run par khel rahe hain aur ${B} ke figures hain ${bw.wickets} wicket, ${bw.runs} run dekar.`;
+  // Milestone ke paas wali baat dabne mat do — boundary/dot ki charcha ke saath
+  // 50/100 ke paas hona bhi bolo, dono baatein asal score se hain
+  if (c.type !== 'wicket' && !/ardhashatak|shatak/i.test(tail)) {
+    if (bat.runs >= 90 && bat.runs < 100)
+      tail += ` ${S} shatak se sirf ${100 - bat.runs} run door hain!`;
+    else if (bat.runs >= 40 && bat.runs < 50)
+      tail += ` ${S} ardhashatak ke paas hain, sirf ${50 - bat.runs} run aur chahiye.`;
+  }
   line += tail;
-  if (c.overEnd && m.status === 'live' && !tail.includes('Over khatam'))
-    line += ` Over khatam, is over mein ${c.overRuns} run bane. Score ${c.score}, ${overs(c.legalBalls)} over mein.`;
+  if (c.overEnd && c.overRuns !== null && c.overRuns !== undefined)
+    line += ` Over khatam, is over mein ${c.overRuns} run bane.`;
+  // Radio commentary: har ball ke baad poori tasveer bolo taaki sunne wale ko
+  // score dekhna na pade — kul score, wicket, over, dono batsman, bowler,
+  // aur chase ho to kitne run chahiye kitni ball bachi. Sab asal record se.
+  const inningsOver = c.legalBalls >= m.config.overs * 6
+    || c.wicketsDown >= m.config.playersPerTeam - 1
+    || (need !== null && need <= 0);
+  const partnerId = c.partnerId || null;
+  const P = partnerId ? plainName(partnerId) : '';
+  const partnerRuns = c.partnerRuns ?? (partnerId ? (inn.batting[partnerId] || {}).runs : null);
+  const bowlerOvers = overs(c.bowlerBalls ?? (inn.bowling[c.bowlerId] || {}).balls ?? 0);
+  line += ` Score ab ${c.teamScore} run, ${c.wicketsDown} wicket par, ${overs(c.legalBalls)} over mein.`;
+  if (c.type === 'wicket') {
+    const outIsStriker = (c.outId || c.strikerId) === c.strikerId;
+    const survivorName = outIsStriker ? P : S;
+    const survivorRuns = outIsStriker ? partnerRuns : bat.runs;
+    if (!inningsOver && survivorName)
+      line += ` ${survivorName} ${survivorRuns} run par crease par hain, naya batsman aayega.`;
+  } else if (P && partnerRuns !== null && partnerRuns !== undefined) {
+    line += ` ${S} ${bat.runs} run par hain, dusre chhor par ${P} ${partnerRuns} run par.`;
+  } else {
+    line += ` ${S} ${bat.runs} run par khel rahe hain.`;
+  }
+  line += c.overEnd && !inningsOver
+    ? ` Pichhla over ${B} ne dala, unke figures hain ${bowlerOvers} over mein ${bw.runs} run dekar ${bw.wickets} wicket, ab naya bowler aayega.`
+    : ` Gendbaazi ${B} kar rahe hain, ${bowlerOvers} over mein ${bw.runs} run dekar ${bw.wickets} wicket liye hain.`;
+  if (need !== null && need > 0 && ballsLeft > 0)
+    line += ballsLeft <= 6
+      ? ` Aakhri over chal raha hai! Jeet ke liye ${need} run chahiye, ${ballsLeft} ball baaki hain. Har ball par dil ki dhadkan badh rahi hai!`
+      : ` Jeet ke liye ${need} run chahiye, ${ballsLeft} ball baaki hain.`;
+  else if (c.innings === 0 && ballsLeft <= 6 && ballsLeft > 0 && !inningsOver)
+    line += ` Innings ki aakhri ${ballsLeft} ball baaki hain, batsman bade shot ki koshish karega.`;
   return line;
 }
 // Ball-by-ball commentary — aakhri ball sabse upar
@@ -1823,4 +1890,4 @@ if ('serviceWorker' in navigator) {
 }
 (async () => { me = (await api('/api/me').catch(() => ({}))).user || null; route(); flushQueue(); })();
 
-// version: 20261224-9-bolti-commentary
+// version: 20261224-11-radio-commentary

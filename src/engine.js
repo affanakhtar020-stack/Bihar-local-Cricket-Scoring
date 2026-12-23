@@ -27,7 +27,7 @@ export function initState(cfg) {
 }
 
 function swap(inn) { [inn.strikerId, inn.nonStrikerId] = [inn.nonStrikerId, inn.strikerId]; }
-function commentaryText(ev, strikerId, bowlerId, inn, teamRuns) {
+function commentaryText(ev, strikerId, bowlerId, inn, teamRuns, cfg) {
   const S = strikerId, B = bowlerId;
   if (ev.type === 'run') {
     if (ev.runs === 0) return `${B} ki ball, ${S} ne roka — dot ball.`;
@@ -37,11 +37,15 @@ function commentaryText(ev, strikerId, bowlerId, inn, teamRuns) {
   }
   if (ev.type === 'wide') return ev.runs > 0
     ? `Wide ball! Bhaag kar ${ev.runs} run aur bane, kul ${teamRuns} run.`
-    : `Wide ball, ${teamRuns} run mila.`;
-  if (ev.type === 'noball') return ev.runs === 4 ? `No Ball aur CHAUKA! ${S} ne chauka maara, kul ${teamRuns} run.`
-    : ev.runs === 6 ? `No Ball aur CHHAKKA! ${S} ne chhakka maara, kul ${teamRuns} run.`
-    : ev.runs > 0 ? `No Ball! ${S} ne ${ev.runs} run liya, kul ${teamRuns} run.`
-    : `No Ball! Agli ball Free Hit hogi.`;
+    : teamRuns > 0 ? `Wide ball, ${teamRuns} run mila.`
+    : `Wide ball! Is match ke niyam se wide ka run nahi mila.`;
+  if (ev.type === 'noball') {
+    const fh = cfg && cfg.rules && cfg.rules.freeHit ? ' Agli ball Free Hit hogi.' : '';
+    return ev.runs === 4 ? `No Ball aur CHAUKA! ${S} ne chauka maara, kul ${teamRuns} run.${fh}`
+      : ev.runs === 6 ? `No Ball aur CHHAKKA! ${S} ne chhakka maara, kul ${teamRuns} run.${fh}`
+      : ev.runs > 0 ? `No Ball! ${S} ne bat se ${ev.runs} run liya, kul ${teamRuns} run.${fh}`
+      : `No Ball!${fh || ' Bowler ko line sudharni hogi.'}`;
+  }
   if (ev.type === 'bye') return `Bye ke ${ev.runs} run, ball keeper ke paas se nikli.`;
   if (ev.type === 'legbye') return `Leg Bye ke ${ev.runs} run.`;
   if (ev.type === 'wicket') {
@@ -173,16 +177,25 @@ export function applyEvent(state, cfg, ev) {
   const overEnd = legal && inn.legalBalls % 6 === 0;
   state.commentary.push({ innings: state.current,
     ball: `${Math.floor(legalBefore / 6)}.${legalBefore % 6 + 1}`,
-    text: commentaryText(ev, ballStrikerId, ballBowlerId, inn, teamRuns),
+    text: commentaryText(ev, ballStrikerId, ballBowlerId, inn, teamRuns, cfg),
     score: `${inn.runs}/${inn.wickets}`,
     type: ev.type, runs: ev.runs || 0, teamRuns, kind: ev.kind || '',
     strikerId: ballStrikerId, bowlerId: ballBowlerId,
     outId: ev.type === 'wicket' ? (ev.kind === 'runout' && ev.outPlayerId ? ev.outPlayerId : ballStrikerId) : null,
+    // Out hue khiladi ke apne run/ball (run-out mein non-striker bhi ho sakta hai,
+    // isliye striker ke number se alag rakho taaki commentary galat number na bole)
+    outRuns: ev.type === 'wicket' ? (inn.batting[ev.kind === 'runout' && ev.outPlayerId ? ev.outPlayerId : ballStrikerId] || {}).runs ?? null : null,
+    outBalls: ev.type === 'wicket' ? (inn.batting[ev.kind === 'runout' && ev.outPlayerId ? ev.outPlayerId : ballStrikerId] || {}).balls ?? null : null,
     fielderId: ev.fielderId || null, freeHit: wasFreeHit,
     overEnd, overRuns: overEnd ? inn.currentOverRuns : null,
     legalBalls: inn.legalBalls, teamScore: inn.runs, wicketsDown: inn.wickets,
     strikerRuns: striker.runs, strikerBalls: striker.balls,
-    bowlerRuns: bowler.runs, bowlerWickets: bowler.wickets,
+    bowlerRuns: bowler.runs, bowlerWickets: bowler.wickets, bowlerBalls: bowler.balls,
+    // Dusre chhor wala batsman bhi record mein rakho — radio commentary har ball
+    // ke baad dono batsman ke run bolti hai, sunne wale ko score dekhna na pade
+    partnerId: ballStrikerId === inn.strikerId ? inn.nonStrikerId : inn.strikerId,
+    partnerRuns: (inn.batting[ballStrikerId === inn.strikerId ? inn.nonStrikerId : inn.strikerId] || {}).runs ?? null,
+    partnerBalls: (inn.batting[ballStrikerId === inn.strikerId ? inn.nonStrikerId : inn.strikerId] || {}).balls ?? null,
     partnershipRuns: inn.partnership.runs });
   if (legal && inn.legalBalls % 6 === 0) {
     inn.overRunsList.push(inn.currentOverRuns);
