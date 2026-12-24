@@ -30,14 +30,14 @@ let spokenLog = [];
 
 // Jo bola gaya woh screen par bhi dikhe, taaki bina awaaz ke bhi check ho sake
 const _speakSegments = speakSegments;
-speakSegments = function (segments, kind) {
+speakSegments = function (segments, kind, opts) {
   const clean = (segments || []).filter(x => x && x.text && String(x.text).trim());
   if (speechComm.on && clean.length) {
     for (const s of clean) spokenLog.unshift({ who: s.who === 1 ? 1 : 0, text: s.text });
     spokenLog = spokenLog.slice(0, 30);
     drawSpokenLog();
   }
-  return _speakSegments(segments, kind);
+  return _speakSegments(segments, kind, opts);
 };
 function drawSpokenLog() {
   const box = document.getElementById('spokenlog');

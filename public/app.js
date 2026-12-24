@@ -1066,9 +1066,9 @@ async function startSecond(id) {
   }
 }
 async function sendBall(id, event) {
-  // Score dalte hi turant khabar bolo — server ke jawab ka intezaar nahi.
-  // Chalti baat mod par khatam hogi aur nayi ball ki khabar usi pal shuru
-  // hogi; prediction aur charcha jawab aate hi uske peeche jud jayegi.
+  // Score dalte hi khabar taiyaar karo — server ke jawab ka intezaar nahi.
+  // Chalti baat thodi poori hogi, 1-2 second ke gap ke baad nayi ball ki
+  // khabar bolegi; prediction aur charcha jawab aate hi peeche jud jayegi.
   if (speechComm.on && speechComm.matchId === id && speechComm.match
       && ['run', 'wicket', 'wide', 'noball', 'bye', 'legbye'].includes(event.type)) {
     const inn = speechComm.match.state.innings[speechComm.match.state.current];

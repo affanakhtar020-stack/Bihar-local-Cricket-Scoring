@@ -598,6 +598,14 @@ function speakFallback(segment, done) {
 }
 function pumpSpeechQueue() {
   if (speechComm.playing || !speechComm.queue.length) return;
+  // Nayi ball ki khabar 1-2 second ke natural gap ke baad shuru ho —
+  // chalti baat thodi poori ho jaye, phir prediction aaye
+  const waitMs = (speechComm.queue[0].notBefore || 0) - Date.now();
+  if (waitMs > 0) {
+    clearTimeout(speechComm.pumpTimer);
+    speechComm.pumpTimer = setTimeout(pumpSpeechQueue, waitMs);
+    return;
+  }
   const item = speechComm.queue.shift();
   speechComm.playing = item;
   speechComm.speakingKind = item.kind;
@@ -620,6 +628,7 @@ function pumpSpeechQueue() {
       return finish();
     }
     speechComm.audioEl = audio;
+    if (item.energy === 'high') crowdSwell();
     if (item.cached) { try { audio.currentTime = 0; } catch { /* shuru se chalegi */ } }
     audio.onended = () => { if (!item.cached) URL.revokeObjectURL(url); finish(); };
     audio.onerror = () => { if (!item.cached) URL.revokeObjectURL(url); speakFallback(item, finish); };
@@ -684,10 +693,13 @@ function cancelSpeechKind(kind) {
     void item;
   }
 }
-// Nayi ball scoreboard par lagte hi chalti hui baat wahi mod par khatam —
-// purani charcha ki line mein lagi awaazein phenk do, bolti hui line rok do,
-// aur nayi ball ki khabar turant shuru karo. Der bilkul nahi honi chahiye.
-function interruptSpeechForBall() {
+// Nayi ball aane par itni jaldi bhi nahi ki chalti baat beech mein kat
+// jaye — commentator apni baat thodi poori kar le, 1-2 second ka natural
+// gap aaye, phir nayi ball ki khabar aur prediction shuru ho. Line mein
+// lagi purani (abhi na boli gayi) charcha phenk di jati hai taaki purani
+// baat nayi ball ke baad na bole; bolti hui line ko zyada se zyada 1.4
+// second aur bolne do, phir use mod par rok kar nayi khabar chalao.
+function gracefulTransitionForBall() {
   discardFillerPrefetch();
   for (const item of speechComm.queue) {
     item.cancelled = true;
@@ -695,26 +707,104 @@ function interruptSpeechForBall() {
       item.audioPromise.then(({ url }) => URL.revokeObjectURL(url)).catch(() => {});
   }
   speechComm.queue = [];
+  speechComm.pending = speechComm.playing ? 1 : 0;
+  clearTimeout(speechComm.transitionTimer);
   if (speechComm.playing) {
-    speechComm.playing.cancelled = true;
-    speechComm.playing = null;
-    if (speechComm.audioEl) { try { speechComm.audioEl.pause(); } catch { /* ruk chuki */ } }
-    if ('speechSynthesis' in window) speechSynthesis.cancel();
+    const current = speechComm.playing;
+    speechComm.transitionTimer = setTimeout(() => {
+      if (speechComm.playing !== current) return; // baat khud poori ho gayi
+      current.cancelled = true;
+      speechComm.playing = null;
+      speechComm.pending = Math.max(0, speechComm.pending - 1);
+      speechComm.lastAt = Date.now();
+      if (speechComm.audioEl) { try { speechComm.audioEl.pause(); } catch { /* ruk chuki */ } }
+      if ('speechSynthesis' in window) speechSynthesis.cancel();
+      pumpSpeechQueue();
+    }, 1400);
+    return Date.now() + 1300; // khabar kam se kam 1.3 second baad
   }
-  speechComm.pending = 0;
+  // Abhi chuppi hai — haal hi mein baat hui ho to 1.2 second ka gap,
+  // lambi chuppi ke baad zyada intezaar nahi
+  return Date.now() + (Date.now() - speechComm.lastAt < 4000 ? 1200 : 400);
+}
+// Background mein maidan ka halka shor-gul — jaise asal match mein darshakon
+// ki awaaz peeche rehti hai, taaki sunne mein bore na lage. Ye awaaz phone
+// ke andar hi banti hai (koi file ya paid service nahi), bahut halki rakhi
+// hai taaki commentator ki baat saaf sunai de aur shor us par haavi na ho.
+// Chauka/chhakka/wicket par shor halka sa badh jata hai, phir wapas normal.
+// Commentary band karne par ye shor bhi band ho jata hai.
+speechComm.crowd = null;
+function startCrowdNoise() {
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    if (!speechComm.crowd) {
+      const ctx = new AC();
+      const len = ctx.sampleRate * 4;
+      const buffer = ctx.createBuffer(1, len, ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      let last = 0;
+      for (let i = 0; i < len; i++) { // bhari, naram shor (brown noise)
+        const white = Math.random() * 2 - 1;
+        last = (last + 0.02 * white) / 1.02;
+        data[i] = last * 3.2;
+      }
+      const source = ctx.createBufferSource();
+      source.buffer = buffer; source.loop = true;
+      const lowpass = ctx.createBiquadFilter();
+      lowpass.type = 'lowpass'; lowpass.frequency.value = 420;
+      const murmur = ctx.createBiquadFilter();
+      murmur.type = 'bandpass'; murmur.frequency.value = 900; murmur.Q.value = 0.6;
+      const murmurGain = ctx.createGain(); murmurGain.gain.value = 0.35;
+      const master = ctx.createGain(); master.gain.value = 0;
+      source.connect(lowpass); lowpass.connect(master);
+      source.connect(murmur); murmur.connect(murmurGain); murmurGain.connect(master);
+      master.connect(ctx.destination);
+      // Shor dheere-dheere ghatta-badhta rahe, jaise bheed ki lehar
+      const lfo = ctx.createOscillator(); lfo.frequency.value = 0.07;
+      const lfoGain = ctx.createGain(); lfoGain.gain.value = 0.006;
+      lfo.connect(lfoGain); lfoGain.connect(master.gain);
+      source.start(); lfo.start();
+      speechComm.crowd = { ctx, master, base: 0.022 };
+    }
+    const { ctx, master, base } = speechComm.crowd;
+    if (ctx.state === 'suspended') ctx.resume();
+    master.gain.cancelScheduledValues(ctx.currentTime);
+    master.gain.setTargetAtTime(base, ctx.currentTime, 0.8);
+  } catch { /* shor na bane to commentary waise hi chalegi */ }
+}
+function crowdSwell() {
+  try {
+    if (!speechComm.crowd || !speechComm.on) return;
+    const { ctx, master, base } = speechComm.crowd;
+    const t = ctx.currentTime;
+    master.gain.cancelScheduledValues(t);
+    master.gain.setTargetAtTime(0.055, t, 0.25);
+    master.gain.setTargetAtTime(base, t + 1.6, 0.9);
+  } catch { /* ignore */ }
+}
+function stopCrowdNoise() {
+  try {
+    if (!speechComm.crowd) return;
+    const { ctx, master } = speechComm.crowd;
+    master.gain.cancelScheduledValues(ctx.currentTime);
+    master.gain.setTargetAtTime(0, ctx.currentTime, 0.25);
+    setTimeout(() => { try { ctx.suspend(); } catch { /* band hai */ } }, 900);
+  } catch { /* ignore */ }
 }
 function speakSegments(segments, kind = 'ball', opts = {}) {
   const clean = (segments || []).filter(x => x && x.text && String(x.text).trim());
   if (!speechComm.on || !clean.length) return;
   const joined = clean.map(x => `${x.who}:${x.text}`).join('|');
   if (kind !== 'ball' && joined === speechComm.lastLine) return;
-  // Nayi ball aate hi chalti baat mod par khatam karke turant nayi ball ki
-  // khabar shuru karo — purani charcha ke peeche line mein mat lagao.
-  // Sirf tab mat kaato jab ye usi ball ki baaki charcha ho jiski turant
-  // khabar pehle hi bol di gayi hai (opts.keepPlaying).
-  if (kind === 'ball' && !opts.keepPlaying) interruptSpeechForBall();
+  // Nayi ball aane par chalti baat thodi poori hone do, 1-2 second ke gap
+  // ke baad nayi khabar aur prediction shuru ho. Sirf tab ye gap mat lagao
+  // jab ye usi ball ki baaki charcha ho jiski khabar pehle hi bol di gayi
+  // hai (opts.keepPlaying) — woh khabar ke peeche flow mein aayegi.
+  let notBefore = 0;
+  if (kind === 'ball' && !opts.keepPlaying) notBefore = gracefulTransitionForBall();
   speechComm.lastAt = Date.now(); speechComm.lastLine = joined;
-  for (const segment of clean) {
+  clean.forEach((segment, segIdx) => {
     const item = {
       who: segment.who === 1 ? 1 : 0,
       text: String(segment.text),
@@ -722,6 +812,7 @@ function speakSegments(segments, kind = 'ball', opts = {}) {
       kind,
       cached: !!segment.headline,
       generation: speechComm.generation,
+      notBefore: segIdx === 0 ? notBefore : 0,
     };
     // Turant khabar wali line ki awaaz pehle se taiyaar hai — bina intezaar
     // bolegi. Baaki line ki awaaz abhi se banne bhej do taaki baari aane
@@ -736,7 +827,7 @@ function speakSegments(segments, kind = 'ball', opts = {}) {
     item.audioPromise.catch(() => { /* fallback pump mein hoga */ });
     speechComm.queue.push(item);
     speechComm.pending++;
-  }
+  });
   pumpSpeechQueue();
 }
 function speakLine(text, kind = 'ball', who = 0) {
@@ -746,6 +837,8 @@ function stopSpeechCommentary(silent) {
   speechComm.on = false; speechComm.pending = 0; speechComm.speakingKind = '';
   speechComm.generation++; speechComm.speaker = -1; speechComm.speakerName = '';
   speechComm.queue = []; speechComm.playing = null; discardFillerPrefetch();
+  clearTimeout(speechComm.transitionTimer); clearTimeout(speechComm.pumpTimer);
+  stopCrowdNoise();
   clearInterval(speechComm.timer); speechComm.timer = null;
   if (speechComm.audioEl) { try { speechComm.audioEl.pause(); } catch { /* ruk chuki */ } speechComm.audioEl = null; }
   if ('speechSynthesis' in window) speechSynthesis.cancel();
@@ -765,11 +858,12 @@ function toggleSpeechCommentary(matchId) {
   const btn = document.getElementById('speechbtn');
   if (btn) { btn.textContent = '🔇 Commentary Band Karo'; btn.classList.add('on'); }
   // Shuruaat ki professional line — match ki haalat ke saath
-  if (m && m.id === matchId) speakSegments(welcomeSpeechSegments(m), 'ball');
+  if (m && m.id === matchId) speakSegments(welcomeSpeechSegments(m), 'ball', { keepPlaying: true });
   else speakSegments([
     { who: 0, text: 'Doston, bolti commentary mein aapka swagat hai. Main hoon Affan Ansari, aur mere saath hain Mohammad Nafees. Nafees, swagat hai aapka, ab is charcha par hum dono milkar discuss karte hain.' },
     { who: 1, text: 'Dhanyavaad Affan. Har ball ki taaza khabar, khiladiyon par charcha aur pitch ka analysis hum dono milkar aap tak pahunchayenge.' },
-  ], 'ball');
+  ], 'ball', { keepPlaying: true });
+  startCrowdNoise();
   prewarmHeadlines();
   clearInterval(speechComm.timer);
   speechComm.timer = setInterval(speechFillerTick, 2000);
@@ -1739,14 +1833,14 @@ let spokenLog = [];
 
 // Jo bola gaya woh screen par bhi dikhe, taaki bina awaaz ke bhi check ho sake
 const _speakSegments = speakSegments;
-speakSegments = function (segments, kind) {
+speakSegments = function (segments, kind, opts) {
   const clean = (segments || []).filter(x => x && x.text && String(x.text).trim());
   if (speechComm.on && clean.length) {
     for (const s of clean) spokenLog.unshift({ who: s.who === 1 ? 1 : 0, text: s.text });
     spokenLog = spokenLog.slice(0, 30);
     drawSpokenLog();
   }
-  return _speakSegments(segments, kind);
+  return _speakSegments(segments, kind, opts);
 };
 function drawSpokenLog() {
   const box = document.getElementById('spokenlog');
