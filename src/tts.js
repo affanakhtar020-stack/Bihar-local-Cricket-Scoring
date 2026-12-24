@@ -466,9 +466,9 @@ async function edgeSynthesize(devText, voice, pitchHz, ratePct, volumePct, versi
   if (rich) {
     spoken = spoken
       .replace(/(चौका|छक्का|विकेट|हैट ट्रिक|शतक|अर्धशतक)/g, '<emphasis level="strong">$1</emphasis>')
-      .replace(/!\s+/g, '! <break time="240ms"/> ')
-      .replace(/\.\s+/g, '. <break time="170ms"/> ')
-      .replace(/—\s*/g, '<break time="140ms"/> ');
+      .replace(/!\s+/g, '! <break time="90ms"/> ')
+      .replace(/\.\s+/g, '. <break time="70ms"/> ')
+      .replace(/—\s*/g, '<break time="60ms"/> ');
   }
   if (!/[.!?।]$/.test(spoken.trim())) spoken = spoken.trim() + '.';
   const ssml = `<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='hi-IN'>`
@@ -485,18 +485,21 @@ async function edgeSynthesize(devText, voice, pitchHz, ratePct, volumePct, versi
 
 // Dono commentator ki tay awaaz:
 // Affan Ansari = Madhur, bhaari aur saaf, raftaar sambhali hui.
-// Mohammad Nafees = Rehaan ko gehri (deep) pitch par — bold, dumdaar,
-// bade commentator wala andaaz, Affan se saaf alag. Dono mardana, natural
+// Mohammad Nafees = Affan jaisi hi natural awaaz, bas halka sa farq
+// (pitch thoda neeche, raftaar thodi tez) taaki dono alag sunen. Dono mardana, natural
 // Hindi. Josh wale pal par pitch/raftaar/volume teeno badhte hain, lekin
 // itna nahi ki shabd katne lagein — clarity sabse pehle.
 const VOICES = [
   // Jaanch mein Madhur 96kbitrate par saaf chali, Rehaan sirf 48kbitrate
   // par — isliye har awaaz ka wahi format pehle rakha hai jo chalta hai,
   // taaki nakam koshish mein samay barbaad na ho aur awaaz jaldi aaye.
-  { voice: 'hi-IN-MadhurNeural', pitch: -4, rate: 2, volume: 8,
+  { voice: 'hi-IN-MadhurNeural', pitch: -4, rate: 6, volume: 8,
     formats: ['audio-24khz-96kbitrate-mono-mp3', 'audio-24khz-48kbitrate-mono-mp3'] },
-  { voice: 'hi-IN-RehaanNeural', pitch: -16, rate: 2, volume: 16,
-    formats: ['audio-24khz-48kbitrate-mono-mp3'] },
+  // Nafees bhi Affan jaisi hi natural insaani awaaz (Madhur) — bas pitch
+  // halka sa neeche aur raftaar halki si tez, taaki dono alag sunen.
+  // Zyada gehra karne se awaaz kharab/robot jaisi ho jati thi, woh nahi.
+  { voice: 'hi-IN-MadhurNeural', pitch: -10, rate: 7, volume: 10,
+    formats: ['audio-24khz-96kbitrate-mono-mp3', 'audio-24khz-48kbitrate-mono-mp3'] },
 ];
 // Awaaz ki quality: sabse saaf bitrate pehle, na chale to kam bitrate
 const AUDIO_FORMATS = ['audio-24khz-96kbitrate-mono-mp3', 'audio-24khz-48kbitrate-mono-mp3'];
@@ -509,7 +512,7 @@ export async function commentaryAudio(text, who, energy) {
     : energy === 'medium' ? { pitch: 3, rate: 2, volume: 3 }
     : { pitch: 0, rate: 0, volume: 0 };
   const pitch = base.pitch + boost.pitch;
-  const rate = Math.min(10, base.rate + boost.rate);
+  const rate = Math.min(14, base.rate + boost.rate);
   const volume = Math.min(24, base.volume + boost.volume);
   let lastErr = null;
   // Pehle sabse achhi quality + rich SSML, phir saada SSML, phir kam

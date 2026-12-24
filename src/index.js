@@ -285,7 +285,7 @@ export default {
         const who = Number(req.method === 'GET' ? url.searchParams.get('who') : body.who) === 1 ? 1 : 0;
         const energy = String((req.method === 'GET' ? url.searchParams.get('energy') : body.energy) || '');
         if (!text.trim()) return err('Bolne ke liye kuch nahi hai');
-        const cacheKey = new Request('https://tts-cache.local/' + await sha256('awaaz-v3|' + who + '|' + energy + '|' + text));
+        const cacheKey = new Request('https://tts-cache.local/' + await sha256('awaaz-v5-flow|' + who + '|' + energy + '|' + text));
         const cached = await caches.default.match(cacheKey);
         if (cached) return cached;
         await ensureSchema(env);

@@ -398,8 +398,8 @@ const speechComm = { on: false, matchId: null, match: null, lastCount: 0,
 // dete hain, Nafees usi haalat par expert analysis/discussion karte hain.
 // Over badalne par mukhya awaaz bhi badalti hai, jaise asal broadcast mein hota hai.
 const COMMENTATORS = [
-  { name: 'Affan Ansari', short: 'Affan', pitch: 0.92, rate: 0.96 },
-  { name: 'Mohammad Nafees', short: 'Nafees', pitch: 0.82, rate: 0.97 },
+  { name: 'Affan Ansari', short: 'Affan', pitch: 0.92, rate: 1.02 },
+  { name: 'Mohammad Nafees', short: 'Nafees', pitch: 0.82, rate: 1.03 },
 ];
 const plainName = id => (playerInfo[id] || {}).name || id;
 // Shuffle-bag picker: har category ke jumle bina dohraaye aate hain; bag
@@ -554,7 +554,7 @@ function speakFallback(segment, done) {
   const energy = segment.energy === 'high' ? 1 : segment.energy === 'medium' ? 0.5 : 0;
   u.volume = 1;
   u.pitch = Math.min(1.08, person.pitch + energy * 0.13);
-  u.rate = Math.min(0.99, person.rate + energy * 0.05);
+  u.rate = Math.min(1.08, person.rate + energy * 0.04);
   u.onend = u.onerror = done;
   speechSynthesis.speak(u);
 }
@@ -569,19 +569,17 @@ function pumpSpeechQueue() {
     speechComm.playing = null;
     speechComm.pending = Math.max(0, speechComm.pending - 1);
     speechComm.lastAt = Date.now();
-    if (!speechComm.queue.length) updateSpeechWho(-1);
+    if (!speechComm.queue.length) { updateSpeechWho(-1); prepareFillerPrefetch(); }
     // Bolne wala badle to halki si saans ka gap — asal baat-cheet jaisa lage,
     // awaazein ek dusre par chadhein nahi aur shabd saaf sunai dein
     const next = speechComm.queue[0];
-    const gap = next && next.who !== item.who ? 220 : 70;
+    const gap = next && next.who !== item.who ? 90 : 25;
     setTimeout(pumpSpeechQueue, gap);
   };
-  item.audioPromise.then(url => {
+  item.audioPromise.then(({ url, audio }) => {
     if (!speechComm.on || item.generation !== speechComm.generation) {
       URL.revokeObjectURL(url); return finish();
     }
-    const audio = new Audio(url);
-    audio.volume = 1;
     speechComm.audioEl = audio;
     audio.onended = () => { URL.revokeObjectURL(url); finish(); };
     audio.onerror = () => { URL.revokeObjectURL(url); speakFallback(item, finish); };
@@ -591,7 +589,46 @@ function pumpSpeechQueue() {
     speakFallback(item, finish);
   });
 }
+// Khaali samay wali agli charcha ki awaaz pehle se bana kar rakho — chuppi
+// ka samay poora hote hi commentary turant shuru hogi, awaaz banne ka
+// intezaar nahi karna padega. Score badal jaye to purani taiyaari phenk do.
+speechComm.prefetch = null;
+function fillerFingerprint(m) {
+  const inn = m.state.innings[m.state.current];
+  return [m.id, (m.state.commentary || []).length, inn.runs, inn.wickets,
+    inn.legalBalls, inn.strikerId, inn.bowlerId].join('|');
+}
+function discardFillerPrefetch() {
+  const pf = speechComm.prefetch;
+  speechComm.prefetch = null;
+  if (pf) for (const item of pf.items)
+    item.audioPromise.then(({ url }) => URL.revokeObjectURL(url)).catch(() => {});
+}
+function prepareFillerPrefetch() {
+  const m = speechComm.match;
+  if (!speechComm.on || !m || m.status !== 'live' || speechComm.queue.length) return;
+  const fp = fillerFingerprint(m);
+  if (speechComm.prefetch && speechComm.prefetch.fp === fp) return;
+  discardFillerPrefetch();
+  const segments = situationSpeechSegments(m, speechComm.fillerIdx)
+    .filter(x => x && x.text && String(x.text).trim());
+  if (!segments.length) return;
+  const items = segments.map(segment => {
+    const item = { who: segment.who === 1 ? 1 : 0, text: String(segment.text),
+      energy: segment.energy || '', kind: 'filler', generation: speechComm.generation };
+    item.audioPromise = fetchSegmentAudio(item).then(url => {
+      const audio = new Audio(url);
+      audio.preload = 'auto'; audio.volume = 1;
+      try { audio.load(); } catch { /* play par load ho jayega */ }
+      return { url, audio };
+    });
+    item.audioPromise.catch(() => { /* fallback pump mein hoga */ });
+    return item;
+  });
+  speechComm.prefetch = { fp, items };
+}
 function cancelSpeechKind(kind) {
+  if (kind === 'filler') discardFillerPrefetch();
   // Beech wali discussion (filler) kaato — ball ki charcha kabhi nahi kat-ti
   speechComm.queue = speechComm.queue.filter(item => {
     if (item.kind !== kind) return true;
@@ -624,8 +661,14 @@ function speakSegments(segments, kind = 'ball') {
       kind,
       generation: speechComm.generation,
     };
-    // Awaaz abhi se banne bhej do taaki baari aane par taiyaar mile
-    item.audioPromise = fetchSegmentAudio(item);
+    // Awaaz abhi se banne bhej do taaki baari aane par taiyaar mile;
+    // Audio bhi pehle se load karke rakho taaki play turant shuru ho
+    item.audioPromise = fetchSegmentAudio(item).then(url => {
+      const audio = new Audio(url);
+      audio.preload = 'auto'; audio.volume = 1;
+      try { audio.load(); } catch { /* play par load ho jayega */ }
+      return { url, audio };
+    });
     item.audioPromise.catch(() => { /* fallback pump mein hoga */ });
     speechComm.queue.push(item);
     speechComm.pending++;
@@ -638,7 +681,7 @@ function speakLine(text, kind = 'ball', who = 0) {
 function stopSpeechCommentary(silent) {
   speechComm.on = false; speechComm.pending = 0; speechComm.speakingKind = '';
   speechComm.generation++; speechComm.speaker = -1; speechComm.speakerName = '';
-  speechComm.queue = []; speechComm.playing = null;
+  speechComm.queue = []; speechComm.playing = null; discardFillerPrefetch();
   clearInterval(speechComm.timer); speechComm.timer = null;
   if (speechComm.audioEl) { try { speechComm.audioEl.pause(); } catch { /* ruk chuki */ } speechComm.audioEl = null; }
   if ('speechSynthesis' in window) speechSynthesis.cancel();
@@ -664,7 +707,7 @@ function toggleSpeechCommentary(matchId) {
     { who: 1, text: 'Dhanyavaad Affan. Har ball ki taaza khabar, khiladiyon par charcha aur pitch ka analysis hum dono milkar aap tak pahunchayenge.' },
   ], 'ball');
   clearInterval(speechComm.timer);
-  speechComm.timer = setInterval(speechFillerTick, 5000);
+  speechComm.timer = setInterval(speechFillerTick, 2000);
   toast('Affan aur Nafees ki commentary chalu hai — har ball par bolegi');
 }
 function welcomeSpeechSegments(m) {
@@ -747,7 +790,22 @@ function speechFillerTick() {
   if ('speechSynthesis' in window && speechSynthesis.paused) speechSynthesis.resume();
   const m = speechComm.match;
   if (m.status !== 'live' || speechComm.pending > 0) return;
-  if (Date.now() - speechComm.lastAt < 22000) return;
+  if (Date.now() - speechComm.lastAt < 9000) { prepareFillerPrefetch(); return; }
+  const pf = speechComm.prefetch;
+  if (pf && pf.fp === fillerFingerprint(m)) {
+    speechComm.prefetch = null;
+    speechComm.fillerIdx++;
+    speechComm.lastAt = Date.now();
+    speechComm.lastLine = pf.items.map(x => `${x.who}:${x.text}`).join('|');
+    for (const item of pf.items) {
+      item.generation = speechComm.generation;
+      speechComm.queue.push(item);
+      speechComm.pending++;
+    }
+    pumpSpeechQueue();
+    return;
+  }
+  discardFillerPrefetch();
   speakSegments(situationSpeechSegments(m, speechComm.fillerIdx++), 'filler');
 }
 function pitchReading(m, inn) {
