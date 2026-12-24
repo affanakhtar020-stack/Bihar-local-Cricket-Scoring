@@ -905,8 +905,8 @@ async function viewMatch(id) {
            <button class="btn" onclick="approvePlayer('${m.id}','${pid}')">Approve</button></span>
            ${isCreator || (me && me.id === pid) ? `<button class="btn ghost" style="margin-top:6px" onclick="resendMatchOtp('${m.id}','${pid}')">OTP Dobara Bhejo</button>` : ''}
            </span>`}</div>`).join('')}
-    ${youtubeBlockHtml(m)}
-    ${youtubePanel(m, canScore)}
+    ${typeof youtubeBlockHtml === 'function' ? youtubeBlockHtml(m) : ''}
+    ${typeof youtubePanel === 'function' ? youtubePanel(m, canScore) : ''}
     ${isCreator ? captainsPanel(m) : ''}
     ${scorerPanel(m, isCreator)}
     ${canScore ? `<hr><h3>Match Shuru Karo</h3>
@@ -1025,12 +1025,12 @@ function renderMatch(m, canScore, isCreator = false) {
         <span id="speechwhotext" class="muted">${speechComm.speakerName ? esc(speechComm.speakerName) + ' bol rahe hain' : 'Commentary taiyaar hai'}</span>
       </span></div>` : ''}
   </div>
-  ${youtubeBlockHtml(m)}
+  ${typeof youtubeBlockHtml === 'function' ? youtubeBlockHtml(m) : ''}
   <div id="queuebadge" class="queuebadge" hidden></div>
   <div class="batsmen">${batRow(inn.strikerId)}${batRow(inn.nonStrikerId)}</div>
   <div class="bowlerline"><span>${pavatar(inn.bowlerId)} ⚾ ${pnameCap(m, inn.bowlerId)}</span><strong>${overs(bw.balls)}-${bw.maidens}-${bw.runs}-${bw.wickets}</strong></div>
   <div class="center">${(inn.overBalls.length ? inn.overBalls : inn.lastOverBalls).map(ballChip).join('') || '<span class="muted">Over shuru hone wala hai</span>'}</div>
-  ${youtubePanel(m, canScore)}
+  ${typeof youtubePanel === 'function' ? youtubePanel(m, canScore) : ''}
   ${scorerPanel(m, isCreator)}
   ${canScore && st.status === 'live' ? scoringPad(m, inn) : ''}
   ${canScore && st.status === 'innings_break' ? secondInningsForm(m) : ''}
@@ -1324,4 +1324,4 @@ if ('serviceWorker' in navigator) {
 }
 (async () => { me = (await api('/api/me').catch(() => ({}))).user || null; route(); flushQueue(); })();
 
-// version: 20261225-32-captain
+// version: 20261225-33-youtube-fix

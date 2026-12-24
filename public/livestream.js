@@ -3,7 +3,7 @@
 // Card bilkul demo jaisa: left batting team + dono batsman, beech score-over-target,
 // right bowling team + bowler + is over ki balls gole mein, neeche peeli patti
 // par BLC logo ke saath Bihar Local Cricket Scoring naam.
-const plainName = id => esc((playerInfo[id] || {}).name || id);
+const streamPlainName = id => esc((playerInfo[id] || {}).name || id);
 function streamBall(b) {
   const cls = b === 'W' ? 'w' : b === '4' ? 'four' : b === '6' ? 'six'
     : /[A-Za-z]/.test(b) ? 'extra' : b === '0' ? 'dot' : 'run';
@@ -17,7 +17,7 @@ function streamCardHtml(m) {
   const batLine = pid => {
     const b = inn.batting[pid] || { runs: 0, balls: 0 };
     const star = pid === inn.strikerId;
-    return `<div class="sc-bat"><span class="sc-name">${plainName(pid)}${star ? ' *' : ''}</span>
+    return `<div class="sc-bat"><span class="sc-name">${streamPlainName(pid)}${star ? ' *' : ''}</span>
       <span class="sc-runs">${b.runs}${star ? '*' : ''}</span><span class="sc-balls">(${b.balls})</span></div>`;
   };
   const bw = inn.bowling[inn.bowlerId] || { runs: 0, wickets: 0 };
@@ -38,7 +38,7 @@ function streamCardHtml(m) {
     </div>
     <div class="sc-right">
       <div class="sc-team sc-team-bowl">${esc(bowlTeam)}</div>
-      <div class="sc-bowler"><span class="sc-name">${plainName(inn.bowlerId)}</span>
+      <div class="sc-bowler"><span class="sc-name">${streamPlainName(inn.bowlerId)}</span>
         <span class="sc-fig">${bw.wickets}-${bw.runs}</span></div>
       <div class="sc-overballs"><span class="sc-ballsrow">${balls.map(streamBall).join('')}${'<span class="sc-ball empty"></span>'.repeat(empties)}</span>
         <span class="sc-overlabel">Is over ki balls</span></div>
