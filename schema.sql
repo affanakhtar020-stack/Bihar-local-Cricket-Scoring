@@ -117,6 +117,18 @@ CREATE INDEX IF NOT EXISTS idx_fixtures_tournament ON tournament_fixtures(tourna
 CREATE TABLE IF NOT EXISTS rate_limits (
   key TEXT PRIMARY KEY, count INTEGER DEFAULT 0, window_start INTEGER NOT NULL
 );
+-- users.pin_hash TEXT (4-ank PIN ka PBKDF2 hash, asal PIN kabhi nahi),
+-- users.pin_failed INTEGER, users.pin_locked_until INTEGER (migration se judte hain)
+CREATE TABLE IF NOT EXISTS approval_records (
+  id TEXT PRIMARY KEY, ref_type TEXT NOT NULL, ref_id TEXT NOT NULL,
+  player_id TEXT NOT NULL, method TEXT NOT NULL, -- email_otp | pin | self
+  photo TEXT, approved_by TEXT, disputed INTEGER DEFAULT 0,
+  created_at INTEGER NOT NULL, UNIQUE(ref_type, ref_id, player_id)
+);
+CREATE TABLE IF NOT EXISTS match_exclusions (
+  match_id TEXT NOT NULL, player_id TEXT NOT NULL, created_at INTEGER NOT NULL,
+  PRIMARY KEY (match_id, player_id)
+);
 CREATE TABLE IF NOT EXISTS follows (
   follower_id TEXT NOT NULL, target_type TEXT NOT NULL, target_id TEXT NOT NULL,
   created_at INTEGER NOT NULL, PRIMARY KEY (follower_id, target_type, target_id)

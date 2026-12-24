@@ -90,6 +90,29 @@ async function ensureSchema(env) {
   // Spam rok — rate limit ginati
   await env.DB.prepare(`CREATE TABLE IF NOT EXISTS rate_limits (
     key TEXT PRIMARY KEY, count INTEGER DEFAULT 0, window_start INTEGER NOT NULL)`).run();
+  // PIN approval — khiladi ka apna 4-ank ka PIN (sirf hash, asal PIN kabhi save nahi).
+  // Ground par phone na ho to khiladi captain ke phone par PIN daal kar approve karega.
+  const pinCols = await env.DB.prepare('PRAGMA table_info(users)').all();
+  const pinNames = pinCols.results.map(c => c.name);
+  if (!pinNames.includes('pin_hash'))
+    await env.DB.prepare('ALTER TABLE users ADD COLUMN pin_hash TEXT').run();
+  if (!pinNames.includes('pin_failed'))
+    await env.DB.prepare('ALTER TABLE users ADD COLUMN pin_failed INTEGER DEFAULT 0').run();
+  if (!pinNames.includes('pin_locked_until'))
+    await env.DB.prepare('ALTER TABLE users ADD COLUMN pin_locked_until INTEGER DEFAULT 0').run();
+  // Approval ka record — kisne, kaise (email OTP / PIN / ek-tap) approve kiya,
+  // PIN approval par ground ki photo bhi yahin save hoti hai.
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS approval_records (
+    id TEXT PRIMARY KEY, ref_type TEXT NOT NULL, ref_id TEXT NOT NULL,
+    player_id TEXT NOT NULL, method TEXT NOT NULL, photo TEXT,
+    approved_by TEXT, disputed INTEGER DEFAULT 0, created_at INTEGER NOT NULL,
+    UNIQUE(ref_type, ref_id, player_id))`).run();
+  await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_approval_ref ON approval_records(ref_type, ref_id)').run();
+  // "Ye main nahi tha" — khiladi match ko apne career record se hataye to
+  // ye nishaan rehta hai, taaki record dobara na jude.
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS match_exclusions (
+    match_id TEXT NOT NULL, player_id TEXT NOT NULL, created_at INTEGER NOT NULL,
+    PRIMARY KEY (match_id, player_id))`).run();
   schemaReady = true;
 }
 function cleanJersey(v) {
@@ -115,6 +138,67 @@ function cleanPhoto(v) {
     throw new Error('DP sirf photo (JPG/PNG/WebP) honi chahiye');
   if (v.length > 280000) throw new Error('DP bahut badi hai, chhoti photo chuno (lagbhag 200KB tak)');
   return v;
+}
+// PIN — sirf 4 ank. Asal PIN kabhi save/log nahi hota, sirf PBKDF2 hash rakha jata hai.
+function cleanPin(v, required = true) {
+  if (v === null || v === undefined || String(v).trim() === '') {
+    if (required) throw new Error('PIN sirf 4 ank ka rakho (jaise: 4 number)');
+    return null;
+  }
+  const pin = String(v).trim();
+  if (!/^\d{4}$/.test(pin)) throw new Error('PIN sirf 4 ank ka rakho (jaise: 4 number)');
+  return pin;
+}
+const PIN_MAX_WRONG = 5;          // itni baar galat PIN = PIN wala raasta kuch der band
+const PIN_LOCK_MS = 15 * 60e3;    // 15 minute band
+// PIN check karo — galat ho to ginati badhao, hadd par kuch der band karo.
+// Sahi ho to ginati saaf. PIN ki value kahin likhi nahi jati.
+async function verifyPlayerPin(env, player, pin) {
+  if (!player.pin_hash)
+    throw new Error('Is khiladi ka PIN set nahi hai. Pehle apne account se PIN set karo, tab tak Email OTP se approve karo.');
+  if ((player.pin_locked_until || 0) > now()) {
+    const mins = Math.max(1, Math.ceil((player.pin_locked_until - now()) / 60e3));
+    throw new Error(`Bahut baar galat PIN dala gaya, PIN wala raasta ${mins} minute ke liye band hai. Email OTP se approve karo ya thodi der baad try karo.`);
+  }
+  if (!(await checkPassword(pin, player.pin_hash))) {
+    const failed = (player.pin_failed || 0) + 1;
+    if (failed >= PIN_MAX_WRONG) {
+      await env.DB.prepare('UPDATE users SET pin_failed=0, pin_locked_until=? WHERE id=?')
+        .bind(now() + PIN_LOCK_MS, player.id).run();
+      throw new Error('Bahut baar galat PIN dala gaya, PIN wala raasta 15 minute ke liye band ho gaya. Email OTP se approve karo.');
+    }
+    await env.DB.prepare('UPDATE users SET pin_failed=? WHERE id=?').bind(failed, player.id).run();
+    throw new Error(`Galat PIN hai. ${PIN_MAX_WRONG - failed} koshish aur bachi hai, phir PIN wala raasta kuch der band ho jayega.`);
+  }
+  await env.DB.prepare('UPDATE users SET pin_failed=0, pin_locked_until=0 WHERE id=?').bind(player.id).run();
+}
+// Approval ka record rakho — tareeka (email_otp/pin/self), ground photo, kis ke phone se hua
+async function recordApproval(env, refType, refId, playerId, method, approvedBy, photo = null) {
+  await env.DB.prepare(`INSERT INTO approval_records (id,ref_type,ref_id,player_id,method,photo,approved_by,disputed,created_at)
+    VALUES (?,?,?,?,?,?,?,0,?)
+    ON CONFLICT(ref_type,ref_id,player_id) DO UPDATE SET method=excluded.method,
+      photo=COALESCE(excluded.photo, approval_records.photo),
+      approved_by=excluded.approved_by, created_at=excluded.created_at`)
+    .bind(uid('ap_'), refType, refId, playerId, method, photo, approvedBy || null, now()).run();
+}
+async function approvalInfoFor(env, refType, refId) {
+  const rows = await env.DB.prepare(
+    'SELECT player_id,method,approved_by,disputed,created_at,(photo IS NOT NULL) AS has_photo FROM approval_records WHERE ref_type=? AND ref_id=?')
+    .bind(refType, refId).all();
+  const out = {};
+  for (const r of rows.results) out[r.player_id] = { method: r.method, approvedBy: r.approved_by,
+    hasPhoto: !!r.has_photo, disputed: !!r.disputed, at: r.created_at };
+  return out;
+}
+async function pinSetFor(env, ids) {
+  const out = {};
+  const clean = [...new Set((ids || []).filter(Boolean))];
+  if (!clean.length) return out;
+  const ph = clean.map(() => '?').join(',');
+  const rows = await env.DB.prepare(`SELECT id,(pin_hash IS NOT NULL) AS has_pin FROM users WHERE id IN (${ph})`)
+    .bind(...clean).all();
+  for (const r of rows.results) out[r.id] = !!r.has_pin;
+  return out;
 }
 
 // Team logo ke do raaste: website ke bane hue sticker design (ek sticker kitni bhi team use kar sakti hai, koi rok nahi)
@@ -443,7 +527,7 @@ async function currentUser(env, req) {
   if (!m) return null;
   const row = await env.DB.prepare('SELECT user_id, expires_at FROM sessions WHERE token_hash=?').bind(await sha256(m[1])).first();
   if (!row || row.expires_at < now()) return null;
-  return env.DB.prepare('SELECT id,name,email,mobile,city,batting_hand,bowling_hand,bowling_style,role,batting_position,jersey_number,is_admin,(photo IS NOT NULL) AS has_photo FROM users WHERE id=?').bind(row.user_id).first();
+  return env.DB.prepare('SELECT id,name,email,mobile,city,batting_hand,bowling_hand,bowling_style,role,batting_position,jersey_number,is_admin,(photo IS NOT NULL) AS has_photo,(pin_hash IS NOT NULL) AS has_pin FROM users WHERE id=?').bind(row.user_id).first();
 }
 async function makeSession(env, userId) {
   const token = uid() + uid();
@@ -663,6 +747,14 @@ async function scorecardPdf(env, row) {
   if (toss) lines.push({ text: toss, size: 10 });
   if (cfg.teamACaptain || cfg.teamBCaptain)
     lines.push({ text: `Captain: ${cfg.teamA} - ${nameOf(cfg.teamACaptain)}, ${cfg.teamB} - ${nameOf(cfg.teamBCaptain)}`, size: 10 });
+  // Approval ka tareeka scorecard par saaf — PIN wala ground par hua tha
+  try {
+    const info = await approvalInfoFor(env, 'match', row.id);
+    const methodText = { pin: 'PIN se (ground par)', email_otp: 'Email OTP se', self: 'Ek-tap (apne account se)' };
+    const parts = Object.entries(info).filter(([, v]) => methodText[v.method])
+      .map(([pid, v]) => `${nameOf(pid)}: ${methodText[v.method]}${v.hasPhoto ? ' + ground photo' : ''}${v.disputed ? ' (khiladi ne mana kiya)' : ''}`);
+    if (parts.length) lines.push({ text: `Approval: ${parts.join('  |  ')}`, size: 9, color: '0.66 0.71 0.82' });
+  } catch { /* approval jaankari na mile to scorecard phir bhi bane */ }
   if (row.result) lines.push({ text: `Result: ${row.result}`, size: 12, bold: true, color: '0.49 0.94 0.72' });
   if (state?.motm) lines.push({ text: `Man of the Match: ${nameOf(state.motm.playerId)} - ${state.motm.reason}`, size: 10, bold: true });
   lines.push({ text: '', size: 10 });
@@ -743,7 +835,7 @@ export default {
       const me = await currentUser(env, req);
       // ---------- Auth ----------
       if (path === '/api/register' && req.method === 'POST') {
-        const { name, email, password, mobile, city, battingHand, bowlingHand, bowlingStyle, role, battingPosition, jerseyNumber, photo } = body;
+        const { name, email, password, mobile, city, battingHand, bowlingHand, bowlingStyle, role, battingPosition, jerseyNumber, photo, pin } = body;
         if (!name || !validEmail(email) || !password || password.length < 6) return err('Naam, sahi email aur kam se kam 6 akshar ka password chahiye');
         // Spam rok: ek phone/net se 1 ghante mein 5 se zyada naya account nahi,
         // ek email par 1 minute se pehle dobara code nahi
@@ -754,10 +846,12 @@ export default {
         const exists = await env.DB.prepare('SELECT id FROM users WHERE email=?').bind(email.toLowerCase()).first();
         if (exists) return err('Is email se account pehle se hai, login karo');
         const code = otpCode();
+        const cleanPinValue = cleanPin(pin, false); // chaaho to abhi PIN set karo, warna baad mein profile se
         const data = { name, email: email.toLowerCase(), passwordHash: await hashPassword(password), mobile: cleanMobile(mobile), city: city || '',
           battingHand: battingHand || 'Right', bowlingHand: bowlingHand || 'Right', bowlingStyle: bowlingStyle || 'None',
           role: role || 'Batsman', battingPosition: battingPosition || 'Middle Order',
-          jerseyNumber: cleanJersey(jerseyNumber), photo: cleanPhoto(photo) };
+          jerseyNumber: cleanJersey(jerseyNumber), photo: cleanPhoto(photo),
+          pinHash: cleanPinValue ? await hashPassword(cleanPinValue) : null };
         await env.DB.prepare('INSERT OR REPLACE INTO pending_registrations (email,data,otp_hash,expires_at,attempts,created_at) VALUES (?,?,?,?,0,?)')
           .bind(data.email, JSON.stringify(data), await sha256(code), now() + 10 * 60e3, now()).run();
         await sendEmail(env, data.email, 'Bihar Local Cricket Scoring — Email Verification Code',
@@ -778,11 +872,11 @@ export default {
         while (await env.DB.prepare('SELECT id FROM users WHERE id=?').bind(id).first()) id = playerCode();
         // Sabse pehla account website owner (admin) hai
         const userCount = await env.DB.prepare('SELECT COUNT(*) c FROM users').first();
-        await env.DB.prepare(`INSERT INTO users (id,name,email,password_hash,mobile,city,batting_hand,bowling_hand,bowling_style,role,batting_position,jersey_number,photo,created_at,is_admin)
-          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(id, d.name, d.email, d.passwordHash, d.mobile || '', d.city, d.battingHand, d.bowlingHand, d.bowlingStyle, d.role, d.battingPosition, d.jerseyNumber ?? null, d.photo ?? null, now(), userCount.c === 0 ? 1 : 0).run();
+        await env.DB.prepare(`INSERT INTO users (id,name,email,password_hash,mobile,city,batting_hand,bowling_hand,bowling_style,role,batting_position,jersey_number,photo,created_at,is_admin,pin_hash)
+          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(id, d.name, d.email, d.passwordHash, d.mobile || '', d.city, d.battingHand, d.bowlingHand, d.bowlingStyle, d.role, d.battingPosition, d.jerseyNumber ?? null, d.photo ?? null, now(), userCount.c === 0 ? 1 : 0, d.pinHash ?? null).run();
         await env.DB.prepare('DELETE FROM pending_registrations WHERE email=?').bind(row.email).run();
         const user = await env.DB.prepare('SELECT * FROM users WHERE id=?').bind(id).first();
-        const created = { ...publicUser(user), email: user.email, mobile: user.mobile || '' };
+        const created = { ...publicUser(user), email: user.email, mobile: user.mobile || '', hasPin: !!user.pin_hash };
         // Team/match banane wala login khiladi dost ka naya player banaye to uska
         // apna login waisa hi rahega — naya khiladi Player ID se jud jayega.
         // Account phir bhi email code se hi khula hai, niyam barkarar hai.
@@ -795,7 +889,7 @@ export default {
           return err('Bahut baar koshish ho gayi. 15 minute baad login karo.', 429);
         const user = await env.DB.prepare('SELECT * FROM users WHERE email=?').bind((body.email || '').toLowerCase()).first();
         if (!user || !(await checkPassword(body.password || '', user.password_hash))) return err('Email ya password galat hai', 401);
-        return json({ ok: true, user: { ...publicUser(user), email: user.email, mobile: user.mobile || '' } }, 200, { 'set-cookie': await makeSession(env, user.id) });
+        return json({ ok: true, user: { ...publicUser(user), email: user.email, mobile: user.mobile || '', hasPin: !!user.pin_hash } }, 200, { 'set-cookie': await makeSession(env, user.id) });
       }
       // ---------- Password bhool gaye (email code se naya password) ----------
       // Suraksha: email account hai ya nahi, bahar wale ko pata nahi chalega —
@@ -839,7 +933,73 @@ export default {
         return json({ ok: true, message: 'Naya password ban gaya hai. Ab naye password se Sign In karo.' });
       }
       if (path === '/api/logout') return json({ ok: true }, 200, { 'set-cookie': 'blcs_session=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0' });
-      if (path === '/api/me') return json({ user: me ? { ...publicUser(me), email: me.email, mobile: me.mobile || '', isAdmin: !!me.is_admin } : null });
+      if (path === '/api/me') return json({ user: me ? { ...publicUser(me), email: me.email, mobile: me.mobile || '', isAdmin: !!me.is_admin, hasPin: !!me.has_pin } : null });
+      // ---------- Apna PIN set / badlo (sirf apne account se, login karke) ----------
+      // PIN pehli baar login se set hoga. Badalna ho to purana PIN ya email code lagega,
+      // taaki koi aur phone pakad kar PIN na badal de. PIN kabhi dikhta nahi.
+      if (path === '/api/me/pin/code' && req.method === 'POST') {
+        if (!me) return err('Pehle login karo', 401);
+        const recent = await env.DB.prepare("SELECT created_at FROM otps WHERE purpose='pin_change' AND player_id=? ORDER BY created_at DESC").bind(me.id).first();
+        if (recent && now() - recent.created_at < 60e3) return err('Code abhi bheja gaya hai, ek minute baad mangao');
+        await env.DB.prepare("UPDATE otps SET used=1 WHERE purpose='pin_change' AND player_id=? AND used=0").bind(me.id).run();
+        const code = otpCode();
+        await env.DB.prepare('INSERT INTO otps (id,purpose,ref_id,player_id,otp_hash,expires_at,created_at) VALUES (?,?,?,?,?,?,?)')
+          .bind(uid('otp_'), 'pin_change', me.id, me.id, await sha256(code), now() + 10 * 60e3, now()).run();
+        await sendEmail(env, me.email, 'Bihar Local Cricket Scoring — PIN Badalne Ka Code',
+          `Namaste ${me.name},\n\nAapka PIN badalne ka code hai: ${code}\nYe code 10 minute mein khatam ho jayega.\n\nAgar aapne code nahi manga to is email ko chhod do, aapka PIN waisa hi rahega. Code aur PIN kisi ko mat batao.\n\n— Bihar Local Cricket Scoring (Founder & Owner: Affan Ansari)`);
+        return json({ ok: true, message: 'Code aapke email par bhej diya gaya hai' });
+      }
+      if (path === '/api/me/pin' && req.method === 'POST') {
+        if (!me) return err('Pehle login karo', 401);
+        const newPin = cleanPin(body.newPin);
+        const mine = await env.DB.prepare('SELECT pin_hash,pin_failed,pin_locked_until FROM users WHERE id=?').bind(me.id).first();
+        if (mine.pin_hash) {
+          let proved = false;
+          if (body.currentPin) {
+            // Purana PIN sahi hai ya nahi — galat par wahi band wala niyam lagega
+            await verifyPlayerPin(env, { id: me.id, ...mine }, cleanPin(body.currentPin));
+            proved = true;
+          } else if (body.emailCode) {
+            const row = await env.DB.prepare("SELECT * FROM otps WHERE purpose='pin_change' AND player_id=? AND used=0 ORDER BY created_at DESC").bind(me.id).first();
+            if (!row || row.expires_at < now()) return err('Email code ka samay khatam ho gaya, naya code mangao');
+            if (row.attempts >= 5) return err('Bahut baar galat code dala, naya code mangao');
+            if (await sha256(String(body.emailCode)) !== row.otp_hash) {
+              await env.DB.prepare('UPDATE otps SET attempts=attempts+1 WHERE id=?').bind(row.id).run();
+              return err('Galat email code hai');
+            }
+            await env.DB.prepare('UPDATE otps SET used=1 WHERE id=?').bind(row.id).run();
+            proved = true;
+          }
+          if (!proved) return err('PIN badalne ke liye purana PIN ya email code dalo');
+        }
+        await env.DB.prepare('UPDATE users SET pin_hash=?, pin_failed=0, pin_locked_until=0 WHERE id=?')
+          .bind(await hashPassword(newPin), me.id).run();
+        return json({ ok: true, hasPin: true,
+          message: mine.pin_hash ? 'PIN badal gaya hai. Naya PIN kisi ko mat batao.' : 'PIN set ho gaya hai. Ground par phone na ho to PIN se approve kar sakoge. PIN kisi ko mat batao.' });
+      }
+      // ---------- Mere match (main kin matchon mein joda gaya) ----------
+      if (path === '/api/my/joined-matches' && req.method === 'GET') {
+        if (!me) return err('Pehle login karo', 401);
+        const rows = await env.DB.prepare("SELECT * FROM matches WHERE status!='cancelled' ORDER BY created_at DESC LIMIT 200").all();
+        const out = [];
+        for (const row of rows.results) {
+          let cfg; try { cfg = JSON.parse(row.config); } catch { continue; }
+          const all = [...(cfg.teamAPlayers || []), ...(cfg.teamBPlayers || []), cfg.teamA12thMan, cfg.teamB12thMan].filter(Boolean);
+          if (!all.includes(me.id)) continue;
+          const approvals = JSON.parse(row.approvals || '{}');
+          const info = await approvalInfoFor(env, 'match', row.id);
+          const excluded = await env.DB.prepare('SELECT 1 x FROM match_exclusions WHERE match_id=? AND player_id=?')
+            .bind(row.id, me.id).first();
+          const creator = await env.DB.prepare('SELECT name FROM users WHERE id=?').bind(row.creator_id).first();
+          out.push({ matchId: row.id, teamA: cfg.teamA, teamB: cfg.teamB, status: row.status,
+            result: row.result || '', createdAt: row.created_at, creatorId: row.creator_id,
+            creatorName: creator?.name || row.creator_id, approved: !!approvals[me.id],
+            method: info[me.id]?.method || (row.creator_id === me.id ? 'creator' : null),
+            hasPhoto: !!info[me.id]?.hasPhoto, disputed: !!excluded });
+          if (out.length >= 30) break;
+        }
+        return json({ matches: out });
+      }
       // ---------- Admin Panel (sirf website owner Affan Ansari) ----------
       if (path.startsWith('/api/admin/')) {
         if (!me || !me.is_admin) return err('Ye sirf website owner ke liye hai', 403);
@@ -867,6 +1027,8 @@ export default {
             env.DB.prepare('DELETE FROM player_match_stats WHERE player_id=?').bind(target.id),
             env.DB.prepare('DELETE FROM teams WHERE owner_id=?').bind(target.id),
             env.DB.prepare('DELETE FROM otps WHERE player_id=?').bind(target.id),
+            env.DB.prepare('DELETE FROM approval_records WHERE player_id=?').bind(target.id),
+            env.DB.prepare('DELETE FROM match_exclusions WHERE player_id=?').bind(target.id),
             env.DB.prepare('DELETE FROM users WHERE id=?').bind(target.id),
           ]);
           return json({ ok: true, message: 'Galat account hata diya' });
@@ -937,8 +1099,8 @@ export default {
           await env.DB.prepare(`UPDATE users SET name=?,mobile=?,city=?,batting_hand=?,bowling_hand=?,bowling_style=?,role=?,batting_position=?,jersey_number=? WHERE id=?`)
             .bind(name, mobile, city, battingHand, bowlingHand, bowlingStyle, role, battingPosition, jersey, me.id).run();
         }
-        const user = await env.DB.prepare('SELECT id,name,email,mobile,city,batting_hand,bowling_hand,bowling_style,role,batting_position,jersey_number,(photo IS NOT NULL) AS has_photo FROM users WHERE id=?').bind(me.id).first();
-        return json({ ok: true, user: { ...publicUser(user), email: user.email, mobile: user.mobile || '' } });
+        const user = await env.DB.prepare('SELECT id,name,email,mobile,city,batting_hand,bowling_hand,bowling_style,role,batting_position,jersey_number,(photo IS NOT NULL) AS has_photo,(pin_hash IS NOT NULL) AS has_pin FROM users WHERE id=?').bind(me.id).first();
+        return json({ ok: true, user: { ...publicUser(user), email: user.email, mobile: user.mobile || '', hasPin: !!user.has_pin } });
       }
       const photoMatch = path.match(/^\/api\/players\/([\w-]+)\/photo$/);
       if (photoMatch && req.method === 'GET') {
@@ -1114,18 +1276,111 @@ export default {
           'cache-control': 'no-cache, must-revalidate',
         } });
       }
-      const mRoute = path.match(/^\/api\/matches\/([\w-]+)(\/(approve|approve-self|start|ball|undo|second-innings|super-over|scorer|youtube|captains|resend-otp|band|cancel))?$/);
+      // PIN approval ki ground photo — sirf match banane wala, scorer, captain ya khiladi khud dekhe
+      const apPhotoRoute = path.match(/^\/api\/matches\/([\w-]+)\/approval-photo\/([\w-]+)$/);
+      if (apPhotoRoute && req.method === 'GET') {
+        if (!me) return err('Pehle login karo', 401);
+        const mrow = await env.DB.prepare('SELECT creator_id,scorer_id,config FROM matches WHERE id=?').bind(apPhotoRoute[1]).first();
+        if (!mrow) return err('Match nahi mila', 404);
+        let mcfg = {}; try { mcfg = JSON.parse(mrow.config); } catch {}
+        const allowed = [mrow.creator_id, mrow.scorer_id, mcfg.teamACaptain, mcfg.teamBCaptain, apPhotoRoute[2]];
+        if (!allowed.includes(me.id)) return err('Ye photo sirf match banane wala, captain ya khiladi khud dekh sakta hai', 403);
+        const rec = await env.DB.prepare('SELECT photo FROM approval_records WHERE ref_type=? AND ref_id=? AND player_id=?')
+          .bind('match', apPhotoRoute[1], apPhotoRoute[2]).first();
+        if (!rec || !rec.photo) return err('Ground photo nahi hai', 404);
+        const mm = rec.photo.match(/^data:(image\/(?:jpeg|png|webp));base64,(.+)$/);
+        if (!mm) return err('Ground photo nahi hai', 404);
+        const bytes = Uint8Array.from(atob(mm[2]), c => c.charCodeAt(0));
+        return new Response(bytes, { headers: { 'content-type': mm[1], 'cache-control': 'private, max-age=300' } });
+      }
+      const mRoute = path.match(/^\/api\/matches\/([\w-]+)(\/(approve|approve-self|approve-pin|not-me|start|ball|undo|second-innings|super-over|scorer|youtube|captains|resend-otp|band|cancel))?$/);
       if (mRoute) {
         const row = await env.DB.prepare('SELECT * FROM matches WHERE id=?').bind(mRoute[1]).first();
         if (!row) return err('Match nahi mila', 404);
         const action = mRoute[3];
-        if (!action) return json({ match: matchView(row) }); // live dekhna bina account ke
+        if (!action) {
+          // Approval ki jaankari: kaise approve hua (email OTP / PIN / ek-tap),
+          // aur kiska PIN set hai — taaki screen par dono raaste saaf dikhein.
+          const view = matchView(row);
+          const allIds = [...view.config.teamAPlayers, ...view.config.teamBPlayers,
+            view.config.teamA12thMan, view.config.teamB12thMan].filter(Boolean);
+          view.approvalInfo = await approvalInfoFor(env, 'match', row.id);
+          view.pinSet = await pinSetFor(env, allIds);
+          return json({ match: view }); // live dekhna bina account ke
+        }
         const cfg = JSON.parse(row.config), approvals = JSON.parse(row.approvals);
         if (action === 'approve') {
           await verifyApprovalOtp(env, row.id, body.playerId, body.code);
           approvals[body.playerId] = 1;
+          await recordApproval(env, 'match', row.id, body.playerId, 'email_otp', me?.id || null);
           await env.DB.prepare('UPDATE matches SET approvals=?,updated_at=? WHERE id=?').bind(JSON.stringify(approvals), now(), row.id).run();
           return json({ ok: true, approvals });
+        }
+        // PIN se approve — ground par khiladi ke paas phone na ho to woh captain /
+        // match banane wale ke phone par khud apna 4-ank ka PIN dalega.
+        // PIN sahi ho tabhi approval hoga. Saath mein ground ki photo bhi save ho sakti hai.
+        if (action === 'approve-pin') {
+          if (!me) return err('Pehle login karo', 401);
+          const captains = [cfg.teamACaptain, cfg.teamBCaptain].filter(Boolean);
+          if (me.id !== row.creator_id && me.id !== row.scorer_id && !captains.includes(me.id))
+            return err('PIN approval sirf match banane wala, dusra scorer ya team captain ke phone se hoga', 403);
+          if (row.status !== 'pending_approval') return err('Match pehle se shuru ho chuka hai');
+          const pid = cleanText(body.playerId, 30);
+          const all = [...cfg.teamAPlayers, ...cfg.teamBPlayers, cfg.teamA12thMan, cfg.teamB12thMan].filter(Boolean);
+          if (!all.includes(pid)) return err('Ye khiladi is match mein nahi hai');
+          if (approvals[pid]) return err('Ye khiladi pehle se approve kar chuka hai');
+          if (!(await rateLimit(env, 'pin-approve:' + pid + ':' + clientIp(req), 10, 15 * 60e3)))
+            return err('PIN ki bahut koshish ho gayi, thodi der baad try karo ya Email OTP use karo', 429);
+          const player = await env.DB.prepare('SELECT id,name,email,pin_hash,pin_failed,pin_locked_until FROM users WHERE id=?').bind(pid).first();
+          if (!player) return err(`Player ID ${pid} nahi mili. Bina Player ID koi add nahi hoga.`);
+          await verifyPlayerPin(env, player, cleanPin(body.pin));
+          const groundPhoto = cleanPhoto(body.photo);
+          approvals[pid] = 1;
+          await recordApproval(env, 'match', row.id, pid, 'pin', me.id, groundPhoto);
+          await env.DB.prepare('UPDATE otps SET used=1 WHERE ref_id=? AND player_id=? AND used=0').bind(row.id, pid).run();
+          await env.DB.prepare('UPDATE matches SET approvals=?,updated_at=? WHERE id=?').bind(JSON.stringify(approvals), now(), row.id).run();
+          // Khiladi ko email par khabar — PIN approval ki pushti uske paas bhi rahe
+          let emailSent = true;
+          try {
+            await sendEmail(env, player.email, 'Bihar Local Cricket Scoring — PIN Se Approval Ho Gaya',
+              `Namaste ${player.name},\n\nAapko "${cfg.teamA} vs ${cfg.teamB}" match mein aapke PIN se ground par approve kiya gaya hai.\n\nAgar ye aap nahi the, to apne account mein profile khol kar "Ye Main Nahi Tha" wala button dabao — ye match aapke career record se hat jayega.\n\nApna PIN kisi ko mat batao.\n\n— Bihar Local Cricket Scoring (Founder & Owner: Affan Ansari)`);
+          } catch { emailSent = false; }
+          return json({ ok: true, approvals, emailSent,
+            message: emailSent ? 'PIN se approve ho gaya, khiladi ko email par khabar bhi gayi hai'
+              : 'PIN se approve ho gaya (email khabar nahi ja payi)' });
+        }
+        // "Ye main nahi tha" — khiladi apne account se bole to match uske
+        // career record se hat jayega aur match banane wale ko khabar jayegi.
+        if (action === 'not-me') {
+          if (!me) return err('Pehle login karo', 401);
+          const all = [...cfg.teamAPlayers, ...cfg.teamBPlayers, cfg.teamA12thMan, cfg.teamB12thMan].filter(Boolean);
+          if (!all.includes(me.id)) return err('Aap is match ke khiladi nahi ho', 403);
+          if (row.creator_id === me.id) return err('Ye match aapne khud banaya hai, is par ye option nahi chalega');
+          const already = await env.DB.prepare('SELECT 1 x FROM match_exclusions WHERE match_id=? AND player_id=?')
+            .bind(row.id, me.id).first();
+          if (already) return err('Ye match pehle se aapke record se hata hua hai');
+          await env.DB.prepare('INSERT OR IGNORE INTO match_exclusions (match_id,player_id,created_at) VALUES (?,?,?)')
+            .bind(row.id, me.id, now()).run();
+          await env.DB.prepare('DELETE FROM player_match_stats WHERE match_id=? AND player_id=?')
+            .bind(row.id, me.id).run();
+          if (row.motm_player_id === me.id)
+            await env.DB.prepare('UPDATE matches SET motm_player_id=NULL WHERE id=?').bind(row.id).run();
+          await env.DB.prepare('UPDATE approval_records SET disputed=1 WHERE ref_type=? AND ref_id=? AND player_id=?')
+            .bind('match', row.id, me.id).run();
+          // Match abhi approval par atka hai to approval bhi hatao — match aage nahi badhega
+          if (row.status === 'pending_approval' && approvals[me.id]) {
+            delete approvals[me.id];
+            await env.DB.prepare('UPDATE matches SET approvals=?,updated_at=? WHERE id=?')
+              .bind(JSON.stringify(approvals), now(), row.id).run();
+          }
+          const creator = await env.DB.prepare('SELECT name,email FROM users WHERE id=?').bind(row.creator_id).first();
+          if (creator) {
+            try {
+              await sendEmail(env, creator.email, 'Bihar Local Cricket Scoring — Khiladi Ne Match Se Mana Kiya',
+                `Namaste ${creator.name},\n\n${me.name} (${me.id}) ne kaha hai ki woh "${cfg.teamA} vs ${cfg.teamB}" match mein nahi the. Ye match unke career record se hata diya gaya hai.\n\nAgar galti hui hai to khiladi se baat karke sahi khiladi ko uski Player ID aur approval ke saath jodo.\n\n— Bihar Local Cricket Scoring (Founder & Owner: Affan Ansari)`);
+            } catch { /* email na jaye to bhi record hatna pakka hai */ }
+          }
+          return json({ ok: true, message: 'Ye match aapke career record se hat gaya hai. Match banane wale ko khabar bhej di gayi hai.' });
         }
         // Ek tap approve — login khiladi apne account se approve kare, ye uski pehchan hai.
         // Email OTP wala raasta bhi waise hi chalta rahega (Affu ka niyam).
@@ -1135,6 +1390,7 @@ export default {
           const all = [...cfg.teamAPlayers, ...cfg.teamBPlayers, cfg.teamA12thMan, cfg.teamB12thMan].filter(Boolean);
           if (!all.includes(me.id)) return err('Aap is match ke khiladi nahi ho', 403);
           approvals[me.id] = 1;
+          await recordApproval(env, 'match', row.id, me.id, 'self', me.id);
           await env.DB.prepare('UPDATE otps SET used=1 WHERE ref_id=? AND player_id=? AND used=0').bind(row.id, me.id).run();
           await env.DB.prepare('UPDATE matches SET approvals=?,updated_at=? WHERE id=?').bind(JSON.stringify(approvals), now(), row.id).run();
           return json({ ok: true, approvals, message: 'Approve ho gaya' });
@@ -1283,8 +1539,12 @@ export default {
           events.push({ type: 'start_super_over', openers: body.openers, firstBowler: body.firstBowler });
         }
         const state = replay(cfg, events); // galat event yahi ruk jayega
+        // "Ye main nahi tha" wala khiladi Man of the Match bhi nahi banega
+        let motmId = state.motm?.playerId || null;
+        if (motmId && await env.DB.prepare('SELECT 1 x FROM match_exclusions WHERE match_id=? AND player_id=?')
+          .bind(row.id, motmId).first()) motmId = null;
         await env.DB.prepare('UPDATE matches SET events=?,status=?,result=?,winner=?,motm_player_id=?,updated_at=? WHERE id=?')
-          .bind(JSON.stringify(events), state.status, state.result || '', state.winner || null, state.motm?.playerId || null, now(), row.id).run();
+          .bind(JSON.stringify(events), state.status, state.result || '', state.winner || null, motmId, now(), row.id).run();
         if (state.status === 'complete') await saveStats(env, row.id, cfg, state);
         else if (row.status === 'complete')
           await env.DB.prepare('DELETE FROM player_match_stats WHERE match_id=?').bind(row.id).run();
@@ -1305,7 +1565,7 @@ export default {
           .bind(id, me.id, body.name, body.city || '', body.overs || 10, now()).run();
         return json({ ok: true, tournamentId: id });
       }
-      const tRoute = path.match(/^\/api\/tournaments\/([\w-]+)(\/(teams|approve-team|approve-team-self|resend-team-otp|captain|fixtures|bracket|finish))?$/);
+      const tRoute = path.match(/^\/api\/tournaments\/([\w-]+)(\/(teams|approve-team|approve-team-self|approve-team-pin|resend-team-otp|captain|fixtures|bracket|finish))?$/);
       if (tRoute) {
         const t = await env.DB.prepare('SELECT * FROM tournaments WHERE id=?').bind(tRoute[1]).first();
         if (!t) return err('Tournament nahi mila', 404);
@@ -1345,7 +1605,13 @@ export default {
             .map(([pid, pts]) => ({ playerId: pid, points: Math.round(pts),
               name: nameMap[pid]?.name || pid, jerseyNumber: nameMap[pid]?.jerseyNumber ?? null,
               hasPhoto: !!nameMap[pid]?.hasPhoto }));
-          return json({ tournament: t, teams: teams.results, matches: ms.results.map(matchView), pointsTable: pointsTable(teams.results, ms.results), leaderboard, fixtures, mvp });
+          const teamsOut = [];
+          for (const tm of teams.results) {
+            let pids = []; try { pids = JSON.parse(tm.player_ids); } catch {}
+            teamsOut.push({ ...tm, approvalInfo: await approvalInfoFor(env, 'team', tm.id),
+              pinSet: await pinSetFor(env, pids) });
+          }
+          return json({ tournament: t, teams: teamsOut, matches: ms.results.map(matchView), pointsTable: pointsTable(teams.results, ms.results), leaderboard, fixtures, mvp });
         }
         if (action === 'teams') {
           if (!me) return err('Pehle login karo', 401);
@@ -1366,10 +1632,42 @@ export default {
           if (!team) return err('Team nahi mili', 404);
           await verifyApprovalOtp(env, team.id, body.playerId, body.code);
           const approvals = JSON.parse(team.approvals); approvals[body.playerId] = 1;
+          await recordApproval(env, 'team', team.id, body.playerId, 'email_otp', me?.id || null);
           const all = JSON.parse(team.player_ids);
           const status = all.every(pid => approvals[pid]) ? 'approved' : 'pending_approval';
           await env.DB.prepare('UPDATE tournament_teams SET approvals=?,status=? WHERE id=?').bind(JSON.stringify(approvals), status, team.id).run();
           return json({ ok: true, status });
+        }
+        // PIN se tournament team approve — ground par phone na ho to captain ke phone par PIN
+        if (action === 'approve-team-pin') {
+          if (!me) return err('Pehle login karo', 401);
+          const team = await env.DB.prepare('SELECT * FROM tournament_teams WHERE id=? AND tournament_id=?').bind(body.teamId, t.id).first();
+          if (!team) return err('Team nahi mili', 404);
+          if (me.id !== team.captain_id && me.id !== (team.created_by || team.captain_id) && me.id !== t.creator_id)
+            return err('PIN approval sirf team captain, team jodne wala ya tournament banane wala ke phone se hoga', 403);
+          const pid = cleanText(body.playerId, 30);
+          const all = JSON.parse(team.player_ids);
+          if (!all.includes(pid)) return err('Ye khiladi is team mein nahi hai');
+          const approvals = JSON.parse(team.approvals);
+          if (approvals[pid]) return err('Ye khiladi pehle se approve kar chuka hai');
+          if (!(await rateLimit(env, 'pin-approve:' + pid + ':' + clientIp(req), 10, 15 * 60e3)))
+            return err('PIN ki bahut koshish ho gayi, thodi der baad try karo ya Email OTP use karo', 429);
+          const player = await env.DB.prepare('SELECT id,name,email,pin_hash,pin_failed,pin_locked_until FROM users WHERE id=?').bind(pid).first();
+          if (!player) return err(`Player ID ${pid} nahi mili. Bina Player ID koi add nahi hoga.`);
+          await verifyPlayerPin(env, player, cleanPin(body.pin));
+          approvals[pid] = 1;
+          await recordApproval(env, 'team', team.id, pid, 'pin', me.id, cleanPhoto(body.photo));
+          await env.DB.prepare('UPDATE otps SET used=1 WHERE ref_id=? AND player_id=? AND used=0').bind(team.id, pid).run();
+          const status = all.every(x => approvals[x]) ? 'approved' : 'pending_approval';
+          await env.DB.prepare('UPDATE tournament_teams SET approvals=?,status=? WHERE id=?').bind(JSON.stringify(approvals), status, team.id).run();
+          let emailSent = true;
+          try {
+            await sendEmail(env, player.email, 'Bihar Local Cricket Scoring — PIN Se Approval Ho Gaya',
+              `Namaste ${player.name},\n\nAapko tournament "${t.name}" ki team "${team.team_name}" mein aapke PIN se ground par approve kiya gaya hai.\n\nAgar ye aap nahi the, to website owner se sampark karo aur apna PIN badal lo.\n\nApna PIN kisi ko mat batao.\n\n— Bihar Local Cricket Scoring (Founder & Owner: Affan Ansari)`);
+          } catch { emailSent = false; }
+          return json({ ok: true, status, emailSent,
+            message: emailSent ? 'PIN se approve ho gaya, khiladi ko email par khabar bhi gayi hai'
+              : 'PIN se approve ho gaya (email khabar nahi ja payi)' });
         }
         // Ek tap approve — login khiladi apne account se tournament team approve kare
         if (action === 'approve-team-self') {
@@ -1379,6 +1677,7 @@ export default {
           const all = JSON.parse(team.player_ids);
           if (!all.includes(me.id)) return err('Aap is team ke khiladi nahi ho', 403);
           const approvals = JSON.parse(team.approvals); approvals[me.id] = 1;
+          await recordApproval(env, 'team', team.id, me.id, 'self', me.id);
           const status = all.every(pid => approvals[pid]) ? 'approved' : 'pending_approval';
           await env.DB.prepare('UPDATE otps SET used=1 WHERE ref_id=? AND player_id=? AND used=0').bind(team.id, me.id).run();
           await env.DB.prepare('UPDATE tournament_teams SET approvals=?,status=? WHERE id=?').bind(JSON.stringify(approvals), status, team.id).run();
@@ -1692,6 +1991,9 @@ export default {
 
 async function saveStats(env, matchId, cfg, state) {
   await env.DB.prepare('DELETE FROM player_match_stats WHERE match_id=?').bind(matchId).run();
+  // "Ye main nahi tha" wala khiladi career record mein dobara kabhi nahi judega
+  const exclRows = await env.DB.prepare('SELECT player_id FROM match_exclusions WHERE match_id=?').bind(matchId).all();
+  const excluded = new Set(exclRows.results.map(r => r.player_id));
   const agg = {};
   const get = id => agg[id] ??= { runs: 0, balls: 0, fours: 0, sixes: 0, out: 0, wickets: 0, conceded: 0, bowled: 0 };
   for (const pid of [...cfg.teamAPlayers, ...cfg.teamBPlayers]) get(pid);
@@ -1701,7 +2003,9 @@ async function saveStats(env, matchId, cfg, state) {
   });
   const stmt = env.DB.prepare(`INSERT INTO player_match_stats (match_id,player_id,runs,balls,fours,sixes,out,wickets,runs_conceded,balls_bowled)
     VALUES (?,?,?,?,?,?,?,?,?,?)`);
-  await env.DB.batch(Object.entries(agg).map(([id, a]) => stmt.bind(matchId, id, a.runs, a.balls, a.fours, a.sixes, a.out, a.wickets, a.conceded, a.bowled)));
+  const inserts = Object.entries(agg).filter(([id]) => !excluded.has(id))
+    .map(([id, a]) => stmt.bind(matchId, id, a.runs, a.balls, a.fours, a.sixes, a.out, a.wickets, a.conceded, a.bowled));
+  if (inserts.length) await env.DB.batch(inserts);
 }
 
 function pointsTable(teams, matchRows) {

@@ -58,14 +58,15 @@ function viewPrivacyHelp() {
     <ul>
       <li>Khiladi ka naam, Player ID, DP, jersey number, team aur match performance public dikh sakta hai, taaki log live score aur record dekh sakein.</li>
       <li><strong>Email address public nahi dikhta.</strong> Password bhi kabhi public nahi dikhta.</li>
-      <li>Password aur OTP asal roop mein save nahi hote — surakshit hash mein rakhe jate hain.</li>
+      <li>Password, OTP aur 4-ank ka PIN asal roop mein save nahi hote — surakshit hash mein rakhe jate hain. PIN kabhi kisi ko dikhta nahi.</li>
     </ul>
     <h3>Email aur OTP kyun aata hai?</h3>
-    <p>Account pakka karne, match/team mein judne ki ijazat lene aur password badalne ke liye email par OTP bheja jata hai. Email bhejne ke liye Brevo service ka istemal hota hai. <strong>OTP ya password kisi ko mat batao</strong> — website wala bhi kabhi nahi mangega.</p>
+    <p>Account pakka karne, match/team mein judne ki ijazat lene aur password badalne ke liye email par OTP bheja jata hai. Email bhejne ke liye Brevo service ka istemal hota hai. <strong>OTP, password ya PIN kisi ko mat batao</strong> — website wala bhi kabhi nahi mangega. Ground par phone na ho to khiladi captain ke phone par khud apna PIN daal kar match approve kar sakta hai; PIN approval par khiladi ko email par khabar jati hai.</p>
     <h3>Tumhari ijazat sabse pehle</h3>
     <ul>
       <li>Bina Player ID koi khiladi match mein add nahi hota.</li>
-      <li>Match ya team mein judne se pehle khiladi ko email OTP ya ek-tap approve karna padta hai.</li>
+      <li>Match ya team mein judne se pehle khiladi ko email OTP, ek-tap ya apne 4-ank ke PIN se approve karna padta hai. Galat PIN baar-baar dalne par PIN wala raasta kuch der band ho jata hai.</li>
+      <li>Koi match khiladi ka na ho to woh apni profile se "Ye Main Nahi Tha" bol sakta hai — woh match uske career record se hat jayega.</li>
       <li>Scoring sirf match banane wala ya uska tay dusra scorer kar sakta hai.</li>
       <li>Galat ya nakli profile/match website owner hata sakta hai, taaki sabka record saaf rahe.</li>
     </ul>
@@ -79,7 +80,7 @@ function viewPrivacyHelp() {
       <li><strong>Team banao:</strong> Meri Team mein khiladiyon ko naam ya Player ID se dhundh kar jodo. Ek sticker logo kitni bhi team laga sakti hai.</li>
       <li><strong>Captain chuno:</strong> team banate waqt aur har match mein dono team ka captain khiladiyon mein se chuno — captain ke naam ke paas sunehra gol C badge dikhega. Team malik baad mein captain badal bhi sakta hai.</li>
       <li><strong>Match banao:</strong> dono team, overs, ground, tareekh-samay aur rules chuno. Toss teen tareeke se ho sakta hai — website mein coin toss, bahar hue toss ka result dalna, ya toss skip karke batting team chunna.</li>
-      <li><strong>Approval:</strong> har khiladi email OTP ya login karke ek tap mein approve karega, tab match shuru hoga.</li>
+      <li><strong>Approval:</strong> har khiladi email OTP, login karke ek tap mein, ya ground par apne 4-ank ke PIN se approve karega, tab match shuru hoga. PIN profile se set hota hai — phone ground par na ho tab bhi match nahi rukega.</li>
       <li><strong>Scoring:</strong> bade button dabao ya bol kar score karo. Wide, no-ball, bye, wicket, catch/run-out sab hai. Net chala jaye to ball phone mein save ho jati hai aur net aate hi jud jati hai.</li>
       <li><strong>Dusra scorer:</strong> match banane wala kisi aur khiladi ko scoring de sakta hai, taaki phone band ho jaye to match na atke.</li>
       <li><strong>Super Over:</strong> match tie ho jaye to 1 over ka Super Over hoga — zyada se zyada 2 wicket. Phir bhi tie ho to ek aur Super Over.</li>
@@ -618,14 +619,27 @@ async function viewTournament(id) {
       <div class="muted">👑 Captain: <strong>${pname(team.captain_id)}</strong>${captainBadge}</div>
       ${canChangeCap ? `<div class="row" style="margin:6px 0"><select id="tcap-${team.id}" style="margin:0">${JSON.parse(team.player_ids).map(pid => `<option value="${pid}"${pid === team.captain_id ? ' selected' : ''}>${esc((playerInfo[pid] || {}).name || pid)}</option>`).join('')}</select>
       <button class="btn ghost" style="flex:0" onclick="changeTournamentCaptain('${t.id}','${team.id}')">Captain Badlo</button></div>` : ''}
-      ${JSON.parse(team.player_ids).map(pid => `<div class="switch"><span class="playerline">${pavatar(pid)}<span>${pname(pid)}${captainMark(team.captain_id, pid)}</span></span>
-        ${approvals[pid] ? '<span style="color:var(--ok);font-weight:800">✓ Approved</span>'
-          : `<span style="flex:0;text-align:right">
-             ${me && me.id === pid ? `<button class="btn ok" onclick="approveTeamSelf('${t.id}','${team.id}')">✓ Ek Tap Approve</button><br>` : ''}
-             <span class="row" style="flex:0;margin-top:6px"><input id="totp-${team.id}-${pid}" placeholder="OTP" maxlength="6" style="width:90px;margin:0">
+      ${JSON.parse(team.player_ids).map(pid => {
+        const info = (team.approvalInfo || {})[pid];
+        const canPinHere = !!(me && (me.id === team.captain_id || me.id === (team.created_by || team.captain_id) || me.id === t.creator_id));
+        return `<div class="switch approverow"><span class="playerline">${pavatar(pid)}<span>${pname(pid)}${captainMark(team.captain_id, pid)}</span></span>
+        ${approvals[pid] ? `<span class="approvedbox"><span style="color:var(--ok);font-weight:800">✓ Approved</span>${info ? `<br><span class="muted">${approvalMethodText(info.method)}</span>` : ''}</span>`
+          : `<span class="approvebox">
+             ${me && me.id === pid ? `<button class="btn ok" onclick="approveTeamSelf('${t.id}','${team.id}')">✓ Ek Tap Approve</button>` : ''}
+             <span class="approveway"><span class="approvewaylabel">📧 Email OTP se</span>
+             <span class="row" style="flex:0"><input id="totp-${team.id}-${pid}" placeholder="OTP" inputmode="numeric" maxlength="6" style="width:90px;margin:0">
              <button class="btn" onclick="approveTeamOtp('${t.id}','${team.id}','${pid}')">Approve</button></span>
-             ${me && (me.id === team.captain_id || me.id === (team.created_by || team.captain_id) || me.id === pid) ? `<button class="btn ghost" style="margin-top:6px" onclick="resendTeamOtp('${t.id}','${team.id}','${pid}')">OTP Dobara Bhejo</button>` : ''}
-             </span>`}</div>`).join('')}</div>`; }).join('') || '<p class="muted">Abhi koi team nahi judi.</p>'}
+             ${me && (me.id === team.captain_id || me.id === (team.created_by || team.captain_id) || me.id === pid) ? `<button class="btn ghost" style="margin-top:6px" onclick="resendTeamOtp('${t.id}','${team.id}','${pid}')">OTP Dobara Bhejo</button>` : ''}</span>
+             <span class="approveway"><span class="approvewaylabel">🔐 PIN se (ground par, phone na ho to)</span>
+             ${(team.pinSet || {})[pid]
+               ? (canPinHere ? `<span class="row" style="flex:0"><input id="tpin-${team.id}-${pid}" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="PIN" style="width:90px;margin:0" autocomplete="off">
+                  <button class="btn ok" onclick="approveTeamPin('${t.id}','${team.id}','${pid}')">PIN Se Approve</button></span>
+                  <label class="groundphotolabel">📷 Ground photo (chaaho to)<input id="tpinphoto-${team.id}-${pid}" type="file" accept="image/*" capture="environment"></label>
+                  <span class="muted">Khiladi khud apna PIN dale, kisi ko bataye nahi.</span>`
+                 : '<span class="muted">PIN approval captain ke phone se hoga.</span>')
+               : '<span class="muted">Is khiladi ka PIN set nahi hai — pehle apne account ki profile se PIN set karo, tab tak Email OTP use karo.</span>'}
+             </span>
+             </span>`}</div>`; }).join('')}</div>`; }).join('') || '<p class="muted">Abhi koi team nahi judi.</p>'}
     ${me ? `<hr><h3>Apni Team Jodo</h3>${savedTeamSelect('savedTourney', 'useSavedTeamTourney()')}
       <div class="center" id="logoTprev"></div>
       <label>Team ka Naam</label><input id="teamname" placeholder="Jaise: Gaya Strikers">
@@ -652,6 +666,22 @@ async function approveTeamOtp(tournamentId, teamId, pid) {
     { teamId, playerId: pid, code: document.getElementById(`totp-${teamId}-${pid}`).value });
     toast('Approve ho gaya'); updateBellBadge(); viewTournament(tournamentId); }
   catch (e) { toast(e.message); }
+}
+async function approveTeamPin(tournamentId, teamId, pid) {
+  const pinInput = document.getElementById(`tpin-${teamId}-${pid}`);
+  const pin = pinInput.value.trim();
+  if (!/^\d{4}$/.test(pin)) { toast('PIN sirf 4 ank ka dalo'); pinInput.focus(); return; }
+  try {
+    const body = { teamId, playerId: pid, pin };
+    const fileInput = document.getElementById(`tpinphoto-${teamId}-${pid}`);
+    if (fileInput && fileInput.files[0]) {
+      const data = await openCropper(fileInput.files[0]);
+      if (data) body.photo = data;
+    }
+    const d = await post(`/api/tournaments/${tournamentId}/approve-team-pin`, body);
+    pinInput.value = '';
+    toast(d.message || 'PIN se approve ho gaya'); updateBellBadge(); viewTournament(tournamentId);
+  } catch (e) { pinInput.value = ''; toast(e.message); }
 }
 async function joinTeam(tid) {
   try {

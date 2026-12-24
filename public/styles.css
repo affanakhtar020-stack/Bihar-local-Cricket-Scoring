@@ -894,3 +894,20 @@ body{padding-bottom:calc(76px + var(--sab))}
 .pf-blcaward{display:flex;align-items:center;gap:10px;margin:12px auto 0;max-width:420px;padding:8px 14px;border-radius:14px;color:#FFE45C;background:linear-gradient(165deg,rgba(255,204,37,.20),rgba(255,184,0,.08));border:1.5px solid rgba(255,204,37,.65);font-size:14px;text-align:left}
 .pf-blcaward img{height:40px;width:auto;flex:0 0 auto}
 .pf-blcaward span{flex:1;min-width:0}
+
+/* PIN approval — Email OTP ke neeche dusra raasta, dono saaf alag dabbe mein */
+.approverow{align-items:flex-start;gap:10px}
+.approvebox{display:flex;flex-direction:column;gap:8px;flex:0 1 300px;min-width:230px}
+.approveway{display:flex;flex-direction:column;gap:5px;padding:8px 10px;border:1px solid var(--border);border-radius:12px;background:rgba(255,255,255,.03)}
+.approvewaylabel{font-size:12.5px;font-weight:800;color:var(--yellow)}
+.approvedbox{text-align:right;font-size:13px}
+.groundphotolabel{font-size:12.5px;color:var(--muted);display:flex;flex-direction:column;gap:4px}
+.groundphoto{width:64px;height:64px;object-fit:cover;border-radius:10px;border:1.5px solid rgba(255,204,37,.65);margin-top:5px}
+.okchip{color:#7CF2B8;border-color:rgba(32,201,135,.6)}
+.warnchip{color:#FFB35C;border-color:rgba(255,138,30,.6)}
+.pincard h3{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.mymatchrow{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid rgba(38,58,91,.55);font-size:13.5px}
+.mymatchrow:last-child{border-bottom:0}
+.mymatchrow .grow{flex:1;min-width:0}
+.dangerbtn{color:#FF8A9A;border-color:rgba(255,83,100,.55);flex:0 0 auto}
+@media(max-width:560px){.approverow{flex-direction:column}.approvebox{width:100%;min-width:0}.approvedbox{text-align:left}}

@@ -469,6 +469,9 @@ function viewPlayerBanao() {
     <label>Email (Gmail) *</label><input name="email" type="email" required placeholder="Email ID likho" autocomplete="email">
     <label>Password * (kam se kam 6 akshar)</label>
     <input name="password" type="password" required minlength="6" placeholder="Password likho" autocomplete="new-password">
+    <label>Apna 4-Ank Ka PIN (chaaho to abhi set karo)</label>
+    <input name="pin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="4 ank ka PIN" autocomplete="new-password">
+    <p class="pb-hint">🔐 PIN ground ke liye hai — phone na ho to captain ke phone par apna PIN daal kar match approve kar sakoge, Email OTP ki zaroorat nahi padegi. PIN sirf khiladi ko pata ho, kisi ko mat batao. Abhi na set karo to baad mein profile se set ho jayega.</p>
     <p class="pb-hint">Code email par jayega. Code dalne par hi account khulega aur Player ID milegi — bina Player ID koi match mein add nahi hoga.</p>
     <button class="btn authbtn" id="pb-submit">Email par Code Bhejo</button>
   </form>
@@ -530,7 +533,7 @@ function playerBanaoSuccess(user, ctx) {
     <p class="muted" style="margin-bottom:4px">Player ID — yehi ID se khiladi team/match mein judega</p>
     <div class="pb-id">${esc(user.id)}</div>
     <button type="button" class="btn ghost" onclick="copyPlayerId('${esc(user.id)}')">📋 Player ID Copy Karo</button>
-    <p class="pb-note" style="text-align:left">Match ya tournament mein add karne par khiladi ke email par OTP approval jayega — woh approve karega tabhi add hoga. Password khiladi ko bata do, woh baad mein badal sakta hai.</p>
+    <p class="pb-note" style="text-align:left">Match ya tournament mein add karne par khiladi ko approve karna hoga — Email OTP se, ya ground par apne 4-ank ke PIN se. ${user.hasPin ? 'PIN set ho gaya hai.' : 'PIN abhi set nahi hai — khiladi apni profile se set kar le, tab tak Email OTP chalega.'} Password khiladi ko bata do, woh baad mein badal sakta hai. PIN kisi ko mat batao.</p>
     <div class="row">
       ${back ? `<a class="btn" href="${esc(back)}">↩ Wapas Jao, Khiladi Jodo</a>` : ''}
       <a class="btn ${back ? 'ghost' : ''}" href="#/player/${esc(user.id)}">Player ki Profile Dekho</a>
@@ -772,7 +775,11 @@ async function viewPlayer(id) {
       <button type="button" class="btn ghost" onclick="toggleEditProfile()">✏️ Profile Sudharo</button>
       <button type="button" class="btn ghost" onclick="downloadBackup()">⬇️ Mera Data Backup</button>
       ${me.isAdmin ? '<a class="btn" href="#/admin">👑 Admin Panel</a>' : ''}</div>
-      <div id="editprofilebox" hidden>${editProfileForm({ ...player, mobile: me.mobile || '' })}</div>` : ''}
+      <div id="editprofilebox" hidden>${editProfileForm({ ...player, mobile: me.mobile || '' })}</div>
+      ${pinCardHtml()}
+      <div class="card" id="mymatchesbox"><h3>🏏 Mere Match</h3>
+      <p class="muted">Jin matchon mein aap jode gaye ho, woh yahan dikhenge. Koi match aapka nahi hai to "Ye Main Nahi Tha" dabao — woh aapke career record se hat jayega.</p>
+      <div id="mymatcheslist"><p class="muted">Load ho raha hai…</p></div></div>` : ''}
     ${(recentMatches || []).length ? `<div class="card"><h3>Purane Match</h3>
       ${recentMatches.map(m => `<a class="searchresult" href="#/match/${m.matchId}">
         <span class="grow"><strong>${esc(m.teamA)} vs ${esc(m.teamB)}</strong><br>
@@ -792,6 +799,66 @@ async function viewPlayer(id) {
       playerInfo[me.id] = me; nav(); toast('DP badal gayi'); viewPlayer(me.id);
     } catch (err) { toast(err.message); }
   };
+  if (isMe) loadMyMatches();
+}
+// ---------- PIN card (profile par) — set / badlo, PIN kabhi dikhta nahi ----------
+function pinCardHtml() {
+  const has = !!(me && me.hasPin);
+  return `<div class="card pincard"><h3>🔐 Mera PIN ${has ? '<span class="chip okchip">✓ PIN Set Hai</span>' : '<span class="chip warnchip">PIN Set Nahi Hai</span>'}</h3>
+  <p class="muted">Ground par phone na ho to captain ke phone par apna 4-ank ka PIN daal kar match approve kar sakte ho — Email OTP ki zaroorat nahi. PIN sirf aapko pata ho, <strong>kisi ko mat batao</strong>. Galat PIN baar-baar dalne par PIN wala raasta kuch der band ho jata hai.</p>
+  ${has ? `<label>Purana PIN (badalne ke liye)</label>
+    <input id="pin-current" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="Purana 4-ank PIN" autocomplete="current-password">
+    <p class="muted">Purana PIN yaad nahi? <a href="javascript:void(0)" onclick="sendPinCode()">Email par code mangao</a></p>
+    <div id="pin-codebox" hidden><label>Email par aaya code</label>
+    <input id="pin-emailcode" inputmode="numeric" maxlength="6" placeholder="6-ank ka code" autocomplete="one-time-code"></div>` : ''}
+  <label>${has ? 'Naya PIN (4 ank)' : 'Apna PIN Chuno (4 ank)'}</label>
+  <input id="pin-new" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="4 ank ka PIN" autocomplete="new-password">
+  <button type="button" class="btn" style="width:100%;margin-top:8px" onclick="savePin()">${has ? 'PIN Badlo' : 'PIN Set Karo'}</button></div>`;
+}
+async function sendPinCode() {
+  try {
+    const d = await post('/api/me/pin/code', {});
+    toast(d.message);
+    const box = document.getElementById('pin-codebox');
+    if (box) { box.hidden = false; document.getElementById('pin-emailcode').focus(); }
+  } catch (e) { toast(e.message); }
+}
+async function savePin() {
+  const newPin = document.getElementById('pin-new').value.trim();
+  if (!/^\d{4}$/.test(newPin)) { toast('PIN sirf 4 ank ka rakho'); return; }
+  const body = { newPin };
+  const cur = document.getElementById('pin-current');
+  const code = document.getElementById('pin-emailcode');
+  if (cur && cur.value.trim()) body.currentPin = cur.value.trim();
+  else if (code && code.value.trim()) body.emailCode = code.value.trim();
+  try {
+    const d = await post('/api/me/pin', body);
+    me.hasPin = true; toast(d.message); viewPlayer(me.id);
+  } catch (e) { toast(e.message); }
+}
+// ---------- Mere match + "Ye Main Nahi Tha" ----------
+const approvalMethodText = m => ({ pin: '🔐 PIN se (ground par)', email_otp: '📧 Email OTP se',
+  self: '✓ Ek-tap (apne account se)', creator: 'Match banane wala' })[m] || '';
+async function loadMyMatches() {
+  const box = document.getElementById('mymatcheslist');
+  if (!box) return;
+  try {
+    const { matches } = await api('/api/my/joined-matches');
+    if (!matches.length) { box.innerHTML = '<p class="muted">Abhi aap kisi match mein nahi jode gaye ho.</p>'; return; }
+    box.innerHTML = matches.map(m => `<div class="mymatchrow">
+      <span class="grow"><a href="#/match/${m.matchId}"><strong>${esc(m.teamA)} vs ${esc(m.teamB)}</strong></a><br>
+      <span class="muted">${esc(m.result || m.status)} • Banaya: ${esc(m.creatorName)}${m.method ? ' • Approval: ' + approvalMethodText(m.method) : ''}${m.hasPhoto ? ' • 📷 ground photo' : ''}</span>
+      ${m.disputed ? '<br><span class="chip warnchip">Record se hata hua hai</span>' : ''}</span>
+      ${!m.disputed && m.creatorId !== me.id ? `<button type="button" class="btn ghost dangerbtn" onclick="notMeMatch('${m.matchId}')">Ye Main Nahi Tha</button>` : ''}
+      </div>`).join('');
+  } catch (e) { box.innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
+}
+async function notMeMatch(matchId) {
+  if (!confirm('Pakka? Ye match aapke career record se hat jayega aur match banane wale ko khabar jayegi.')) return;
+  try {
+    const d = await post(`/api/matches/${matchId}/not-me`, {});
+    toast(d.message); viewPlayer(me.id);
+  } catch (e) { toast(e.message); }
 }
 function changeDp() {
   const editDp = document.getElementById('editdp');
@@ -1025,15 +1092,31 @@ async function viewMatch(id) {
     app.innerHTML = `<div class="card"><h2>${teamLogo(m.config.teamALogo)} ${esc(m.config.teamA)} vs ${teamLogo(m.config.teamBLogo)} ${esc(m.config.teamB)}</h2>
     ${matchMetaHtml(m.config)}
     ${captainsLineHtml(m)}
-    <p>Har khiladi ko approve karna hai — login karke <strong>ek tap mein</strong>, ya email par aaya OTP dal kar. Sab approve karein tab match shuru hoga.</p>
-    ${all.map(pid => `<div class="switch"><span class="playerline">${pavatar(pid)}<span>${pnameCap(m, pid)} <span class="chip">${esc(pid)}</span>${pid === m.config.teamA12thMan || pid === m.config.teamB12thMan ? ' <span class="chip">12th Man</span>' : ''}</span></span>
-      ${m.approvals[pid] ? '<span style="color:var(--ok);font-weight:800">✓ Approved</span>'
-        : `<span style="flex:0;text-align:right">
-           ${me && me.id === pid ? `<button class="btn ok" onclick="approveMatchSelf('${m.id}')">✓ Ek Tap Approve</button><br>` : ''}
-           <span class="row" style="flex:0;margin-top:6px"><input id="otp-${pid}" placeholder="OTP" maxlength="6" style="width:90px;margin:0">
+    <p>Har khiladi ko approve karna hai — <strong>Email OTP</strong> se, ya ground par phone na ho to <strong>apne 4-ank ke PIN</strong> se. Sab approve karein tab match shuru hoga.</p>
+    ${all.map(pid => {
+      const info = (m.approvalInfo || {})[pid];
+      const canPinHere = !!(me && (isCreator || isScorer || me.id === m.config.teamACaptain || me.id === m.config.teamBCaptain));
+      return `<div class="switch approverow"><span class="playerline">${pavatar(pid)}<span>${pnameCap(m, pid)} <span class="chip">${esc(pid)}</span>${pid === m.config.teamA12thMan || pid === m.config.teamB12thMan ? ' <span class="chip">12th Man</span>' : ''}</span></span>
+      ${m.approvals[pid] ? `<span class="approvedbox"><span style="color:var(--ok);font-weight:800">✓ Approved</span>
+          ${info ? `<br><span class="muted">${approvalMethodText(info.method)}</span>` : ''}
+          ${info && info.hasPhoto && canPinHere ? `<br><img class="groundphoto" src="/api/matches/${m.id}/approval-photo/${pid}" alt="Ground photo">` : ''}
+          ${info && info.disputed ? '<br><span class="chip warnchip">Khiladi ne mana kiya</span>' : ''}</span>`
+        : `<span class="approvebox">
+           ${me && me.id === pid ? `<button class="btn ok" onclick="approveMatchSelf('${m.id}')">✓ Ek Tap Approve</button>` : ''}
+           <span class="approveway"><span class="approvewaylabel">📧 Email OTP se</span>
+           <span class="row" style="flex:0"><input id="otp-${pid}" placeholder="OTP" inputmode="numeric" maxlength="6" style="width:90px;margin:0">
            <button class="btn" onclick="approvePlayer('${m.id}','${pid}')">Approve</button></span>
-           ${isCreator || (me && me.id === pid) ? `<button class="btn ghost" style="margin-top:6px" onclick="resendMatchOtp('${m.id}','${pid}')">OTP Dobara Bhejo</button>` : ''}
-           </span>`}</div>`).join('')}
+           ${isCreator || (me && me.id === pid) ? `<button class="btn ghost" style="margin-top:6px" onclick="resendMatchOtp('${m.id}','${pid}')">OTP Dobara Bhejo</button>` : ''}</span>
+           <span class="approveway"><span class="approvewaylabel">🔐 PIN se (ground par, phone na ho to)</span>
+           ${(m.pinSet || {})[pid]
+             ? (canPinHere ? `<span class="row" style="flex:0"><input id="pin-${pid}" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="PIN" style="width:90px;margin:0" autocomplete="off">
+                <button class="btn ok" onclick="approvePlayerPin('${m.id}','${pid}')">PIN Se Approve</button></span>
+                <label class="groundphotolabel">📷 Ground photo (chaaho to)<input id="pinphoto-${pid}" type="file" accept="image/*" capture="environment"></label>
+                <span class="muted">Khiladi khud apna PIN dale, kisi ko bataye nahi.</span>`
+               : '<span class="muted">PIN approval captain / match banane wale ke phone se hoga.</span>')
+             : '<span class="muted">Is khiladi ka PIN set nahi hai — pehle apne account ki profile se PIN set karo, tab tak Email OTP use karo.</span>'}
+           </span>
+           </span>`}</div>`; }).join('')}
     ${typeof youtubeBlockHtml === 'function' ? youtubeBlockHtml(m) : ''}
     ${typeof youtubePanel === 'function' ? youtubePanel(m, canScore) : ''}
     ${isCreator ? captainsPanel(m) : ''}
@@ -1105,6 +1188,24 @@ function startInningsHtml(m, fixedFirst) {
 async function approvePlayer(matchId, pid) {
   try { await post(`/api/matches/${matchId}/approve`, { playerId: pid, code: document.getElementById('otp-' + pid).value });
     toast('Approve ho gaya'); viewMatch(matchId); } catch (e) { toast(e.message); }
+}
+// PIN se approve — khiladi captain ke phone par khud PIN dalta hai.
+// Ground photo chaaho to saath jayegi (crop/chhoti karke).
+async function approvePlayerPin(matchId, pid) {
+  const pinInput = document.getElementById('pin-' + pid);
+  const pin = pinInput.value.trim();
+  if (!/^\d{4}$/.test(pin)) { toast('PIN sirf 4 ank ka dalo'); pinInput.focus(); return; }
+  try {
+    const body = { playerId: pid, pin };
+    const fileInput = document.getElementById('pinphoto-' + pid);
+    if (fileInput && fileInput.files[0]) {
+      const data = await openCropper(fileInput.files[0]);
+      if (data) body.photo = data;
+    }
+    const d = await post(`/api/matches/${matchId}/approve-pin`, body);
+    pinInput.value = '';
+    toast(d.message || 'PIN se approve ho gaya'); viewMatch(matchId);
+  } catch (e) { pinInput.value = ''; toast(e.message); }
 }
 async function startMatch(id) {
   try {
