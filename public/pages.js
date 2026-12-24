@@ -86,11 +86,17 @@ function viewPrivacyHelp(section) {
       <li><strong>Super Over:</strong> match tie ho jaye to 1 over ka Super Over hoga — zyada se zyada 2 wicket. Phir bhi tie ho to ek aur Super Over.</li>
       <li><strong>YouTube Live:</strong> match banane wala ya dusra scorer match page par YouTube live ka link lagaye, to score ke saath live video aur video ke neeche patla scorecard dikhega. Wahi card overlay link se stream app (OBS aadi) mein laga kar YouTube video par bhi dikhaya ja sakta hai.</li>
       <li><strong>Share aur PDF:</strong> live link WhatsApp par bhejo, result poster banao, ya scorecard PDF download karo.</li>
-      <li><strong>Top Ranking Player:</strong> homepage ya Khiladi page par "Top Ranking Player" dabao — poori website ke saare khiladi ek list mein Rank 1, 2, 3… dikhenge (points: run + wicket × 20 + Man of the Match × 30). Login kiya ho to "Aapka Rank" bhi saaf dikhega.</li>
+      <li><strong>Top Ranking Player:</strong> Khiladi page par ya upar kone wale 3 dot (⋮) menu mein "Top Ranking Player" dabao — poori website ke saare khiladi ek list mein Rank 1, 2, 3… dikhenge (points: run + wicket × 20 + Man of the Match × 30). Login kiya ho to "Aapka Rank" bhi saaf dikhega.</li>
       <li><strong>BLC Award:</strong> poori website mein sabse best performance wala khiladi Number 1 hota hai (points: run + wicket × 20 + Man of the Match × 30) aur BLC Award ki trophy wala badge uske profile, ranking, search aur scorecard mein naam ke saath lagta hai. Jaise hi koi aur aage nikalta hai, badge apne aap uske paas chala jata hai. Homepage par "BLC Award" card dabakar abhi ka Number 1 aur mahine ke award dekho.</li>
       <li><strong>Naye feature:</strong> Retired Hurt/Out, substitute fielder ka naam, Wagon Wheel (chauka kahan gaya), Worm graph, MVP points, profile badges, baarish par overs kam karke naya target, khiladi/team ko Follow, aane wale match ki ghoshna, tournament poster aur apna data backup — sab free hai.</li>
       <li><strong>Phone par app:</strong> Home screen par icon lagao — Android par Install/Add to Home screen, iPhone par Safari Share → Add to Home Screen.</li>
     </ol>
+    <a class="toprankbtn ytchannelcard" href="https://www.youtube.com/@BiharLocalCricketScoring" target="_blank" rel="noopener"
+      aria-label="Samajh Na Aaye To Video Dekho — Bihar Local Cricket Scoring YouTube channel kholo">
+      <span class="ytplay" aria-hidden="true"><span class="ytplay-tri"></span></span>
+      <span class="grow"><b>Samajh Na Aaye To Video Dekho</b><br>
+      <small>Bihar Local Cricket Scoring — @BiharLocalCricketScoring<br>Episode 1 se 9 tak har feature video mein samjhaya hai</small></span>
+      <span style="flex:0 0 auto;background:linear-gradient(180deg,#FF2A2A,#D90000);color:#fff;font-size:12px;font-weight:800;border-radius:999px;padding:7px 11px;white-space:nowrap">▶ Channel Kholo</span></a>
     <div class="row">
       <a class="btn" href="#/player-banao">👤 Player Banao — Free</a>
       <a class="btn ghost" href="#/new-match">Match Banao</a>

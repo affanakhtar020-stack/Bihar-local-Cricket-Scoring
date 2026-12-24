@@ -168,6 +168,30 @@ td strong{color:var(--yellow)}
 .toprankbtn b{font-size:16px}
 .toprankbtn small{color:var(--muted);font-size:12.5px}
 .toprankbtn-ic{font-size:26px;flex:0 0 auto}
+/* YouTube channel card — homepage par Top Ranking button jitna hi space, animated play logo */
+.ytchannelcard{position:relative;overflow:hidden;border-color:rgba(255,42,42,.55);
+  background:linear-gradient(165deg,rgba(255,0,51,.15),var(--surface))}
+.ytchannelcard::after{content:'';position:absolute;top:0;bottom:0;left:-45%;width:38%;pointer-events:none;
+  background:linear-gradient(100deg,transparent,rgba(255,255,255,.10),transparent);
+  transform:skewX(-18deg);animation:ytshine 3.6s ease-in-out infinite}
+.ytchannelcard b{font-size:15px;line-height:1.25}
+.ytchannelcard small{font-size:12px;line-height:1.3}
+.ytplay{position:relative;flex:0 0 auto;width:42px;height:30px;border-radius:8px;
+  background:linear-gradient(180deg,#FF2A2A,#D90000);display:inline-flex;align-items:center;justify-content:center;
+  box-shadow:0 6px 16px rgba(255,0,0,.35),inset 0 1px 0 rgba(255,255,255,.35);
+  animation:ytpulse 1.8s ease-in-out infinite}
+.ytplay::after{content:'';position:absolute;inset:-5px;border-radius:12px;
+  border:2px solid rgba(255,42,42,.55);animation:ytring 1.8s ease-out infinite}
+.ytplay-tri{width:0;height:0;border-left:11px solid #fff;border-top:7px solid transparent;
+  border-bottom:7px solid transparent;margin-left:2px}
+.dotmenu-item .dotmenu-ic.ytplay-ic{width:30px;height:21px;border-radius:6px;color:#fff;font-size:10px;
+  display:inline-flex;align-items:center;justify-content:center;
+  background:linear-gradient(180deg,#FF2A2A,#D90000);box-shadow:0 4px 10px rgba(255,0,0,.35);
+  animation:ytpulse 1.8s ease-in-out infinite}
+@keyframes ytpulse{0%,100%{transform:scale(1)}50%{transform:scale(1.07)}}
+@keyframes ytring{0%{opacity:.7;transform:scale(.92)}70%,100%{opacity:0;transform:scale(1.18)}}
+@keyframes ytshine{0%,55%{left:-45%}85%,100%{left:115%}}
+@media(prefers-reduced-motion:reduce){.ytplay,.ytplay::after,.ytchannelcard::after,.dotmenu-item .dotmenu-ic.ytplay-ic{animation:none}}
 .myrankcard{border-color:rgba(255,204,37,.55);font-size:15px}
 .rankrow.merow{background:rgba(255,204,37,.10);border-radius:12px;padding-left:8px;padding-right:8px}
 .meyou{background:var(--yellow);color:#141414;font-size:10.5px;font-weight:800;border-radius:999px;padding:1px 7px;vertical-align:middle}

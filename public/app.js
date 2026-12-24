@@ -318,7 +318,7 @@ async function viewHome() {
     <a class="hp-action green" href="#/tournament"><span class="hp-action-ic">🏆</span><b>Tournament</b><small>Points table</small><span class="hp-arrow">→</span></a>
     <a class="hp-action purple" href="#/teams"><span class="hp-action-ic">👥</span><b>Saari Team</b><small>Sab team dekho</small><span class="hp-arrow">→</span></a>
   </div>
-  ${topRankingBtn}
+  ${youtubeChannelCard}
   ${blcAwardCardHtml()}
   <section class="hp-livecard">
     <div class="hp-livehead"><span class="hp-livepill"><i></i>Live</span><h2>Live aur haal ke match</h2>
@@ -627,6 +627,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') { closePlaye
 const DOT_MENU_ITEMS = [
   { icon: '🏆', label: 'BLC Award', small: 'Website ka Number 1 khiladi', href: '#/blc-award', highlight: true },
   { icon: '⭐', label: 'Top Ranking Player', small: 'Rank 1 par kaun, aap kitne rank par', href: '#/top-ranking' },
+  { icon: '▶', label: 'YouTube Channel — Video Dekh Kar Seekho', small: 'Episode 1 se 9 tak sab samjhaya hai', href: 'https://www.youtube.com/@BiharLocalCricketScoring', external: true },
   { icon: '🟠', label: 'Orange Cap Race', small: 'Sabse zyada run wale khiladi', href: '#/players?cap=orange' },
   { icon: '🟣', label: 'Purple Cap Race', small: 'Sabse zyada wicket wale khiladi', href: '#/players?cap=purple' },
   { icon: '👑', label: 'Captain Wale Khiladi', small: 'Teamon ke captain, asal record se', href: '#/captains' },
@@ -642,7 +643,7 @@ function renderDotMenu() {
   if (!list) return;
   list.innerHTML = DOT_MENU_ITEMS.map((item, i) =>
     `<button type="button" class="dotmenu-item${item.highlight ? ' highlight' : ''}" onclick="dotMenuGo(${i})">
-      <span class="dotmenu-ic" aria-hidden="true">${item.icon}</span>
+      <span class="dotmenu-ic${item.external ? ' ytplay-ic' : ''}" aria-hidden="true">${item.icon}</span>
       <span class="dotmenu-label">${esc(item.label)}${item.small ? `<small>${esc(item.small)}</small>` : ''}</span>
       <span class="dotmenu-go" aria-hidden="true">›</span></button>`).join('');
 }
@@ -668,12 +669,22 @@ function dotMenuGo(i) {
   if (!item) return;
   if (item.action === 'search') { openPlayerSearch(); return; }
   if (!item.href) return;
+  if (item.external) { window.open(item.href, '_blank', 'noopener'); return; }
   if (location.hash === item.href) route();
   else location.hash = item.href;
 }
 renderDotMenu();
 
-// Top Ranking Player ka saaf option — homepage aur Khiladi page dono par
+// YouTube channel card — homepage par Top Ranking button wali jagah, utna hi space.
+// Jisko website samajh na aaye, woh video dekh kar sab samajh jaye.
+const YOUTUBE_CHANNEL_URL = 'https://www.youtube.com/@BiharLocalCricketScoring';
+const youtubeChannelCard = `<a class="toprankbtn ytchannelcard" href="${YOUTUBE_CHANNEL_URL}" target="_blank" rel="noopener"
+  aria-label="YouTube Par Seekho — Bihar Local Cricket Scoring channel kholo">
+  <span class="ytplay" aria-hidden="true"><span class="ytplay-tri"></span></span>
+  <span class="grow"><b>YouTube Par Seekho — Video Dekh Kar Sab Samajh Jao</b><br><small>Bihar Local Cricket Scoring channel par har feature ka video hai</small></span>
+  <span class="hp-arrow">→</span></a>`;
+// Top Ranking Player ka saaf option — Khiladi page par (homepage par ab YouTube card hai,
+// Top Ranking page aur 3 dot menu wala link waise hi hain)
 const topRankingBtn = `<a class="toprankbtn" href="#/top-ranking"><span class="toprankbtn-ic">🏆</span>
   <span class="grow"><b>Top Ranking Player</b><br><small>Dekho Rank 1 par kaun hai — aur aap kitne rank par hain</small></span>
   <span class="hp-arrow">→</span></a>`;
@@ -1699,4 +1710,4 @@ if ('serviceWorker' in navigator) {
 }
 (async () => { me = (await api('/api/me').catch(() => ({}))).user || null; route(); flushQueue(); })();
 
-// version: 20261225-39-3dot-menu
+// version: 20261225-40-youtube-channel

@@ -4,8 +4,8 @@
 // PAKKA NIYAM (25 Dec 2026): code file (JS/CSS/HTML) hamesha pehle network se
 // aayegi, cache sirf offline ke liye hai. Purana cache-first + ignoreSearch
 // phone par kharab purani JS chipka deta tha, isliye woh hata diya gaya hai.
-const VERSION = '20261225-39-3dot-menu';
-const CACHE = 'blcs-shell-v34';
+const VERSION = '20261225-40-youtube-channel';
+const CACHE = 'blcs-shell-v35';
 const SHELL = ['/', '/index.html',
   '/styles.css?v=' + VERSION, '/app.js?v=' + VERSION, '/livestream.js?v=' + VERSION,
   '/pages.js?v=' + VERSION, '/commentary.js?v=' + VERSION, '/features.js?v=' + VERSION, '/matchflow.js?v=' + VERSION,
