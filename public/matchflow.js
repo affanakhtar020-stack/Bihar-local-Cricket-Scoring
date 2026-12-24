@@ -73,7 +73,7 @@ function mfTeamCard(t) {
     ${teamLogo(t, 'big')}
     <div class="grow"><strong>${esc(t.name)}</strong>
       <div class="muted">${esc(t.city || 'Sheher nahi likha')} • ${mine ? 'Meri Team' : 'Dusri Team'}</div>
-      <div class="muted">Captain: ${cap ? esc(cap.name) : '—'}${captainBadge} • ${(t.players || []).length} khiladi</div>
+      <div class="muted">Captain: ${cap ? esc(cap.name) : '—'}${cap ? blcBadge(cap.id) : ''}${captainBadge} • ${(t.players || []).length} khiladi</div>
       ${open ? `<div class="mf-members">${(t.players || []).map(p =>
         `<span>${avatar(p, 'small')} ${nameJersey(p)}${captainMark(t.captainId, p.id)}</span>`).join('') || '<span class="muted">Khiladi nahi hain</span>'}</div>` : ''}
     </div>

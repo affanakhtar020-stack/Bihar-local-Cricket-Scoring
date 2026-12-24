@@ -14,7 +14,7 @@ function scorerPanel(m, isCreator) {
     <label for="scorer-select">Match ke khiladiyon mein se chuno</label>
     <div class="row"><select id="scorer-select">
       <option value="">— Dusra scorer chuno —</option>
-      ${players.map(pid => `<option value="${pid}"${pid === m.scorerId ? ' selected' : ''}>${pname(pid)} (${esc(pid)})</option>`).join('')}
+      ${players.map(pid => `<option value="${pid}"${pid === m.scorerId ? ' selected' : ''}>${esc((playerInfo[pid] || {}).name || pid)} (${esc(pid)})</option>`).join('')}
     </select><button type="button" class="btn" style="flex:0" onclick="assignScorer('${m.id}',document.getElementById('scorer-select').value)">Tay Karo</button></div>
     <label for="scorer-search">Ya kisi aur khiladi ko naam / Player ID se dhundho</label>
     <div class="row"><input id="scorer-search" placeholder="Naam ya Player ID"><button type="button" class="btn ghost" style="flex:0" onclick="searchScorer('${m.id}')">Dhundho</button></div>
@@ -86,6 +86,7 @@ function viewPrivacyHelp() {
       <li><strong>YouTube Live:</strong> match banane wala ya dusra scorer match page par YouTube live ka link lagaye, to score ke saath live video aur video ke neeche patla scorecard dikhega. Wahi card overlay link se stream app (OBS aadi) mein laga kar YouTube video par bhi dikhaya ja sakta hai.</li>
       <li><strong>Share aur PDF:</strong> live link WhatsApp par bhejo, result poster banao, ya scorecard PDF download karo.</li>
       <li><strong>Top Ranking Player:</strong> homepage ya Khiladi page par "Top Ranking Player" dabao — poori website ke saare khiladi ek list mein Rank 1, 2, 3… dikhenge (points: run + wicket × 20 + Man of the Match × 30). Login kiya ho to "Aapka Rank" bhi saaf dikhega.</li>
+      <li><strong>BLC Award:</strong> poori website mein sabse best performance wala khiladi Number 1 hota hai (points: run + wicket × 20 + Man of the Match × 30) aur BLC Award ki trophy wala badge uske profile, ranking, search aur scorecard mein naam ke saath lagta hai. Jaise hi koi aur aage nikalta hai, badge apne aap uske paas chala jata hai. Homepage par "BLC Award" card dabakar abhi ka Number 1 aur mahine ke award dekho.</li>
       <li><strong>Naye feature:</strong> Retired Hurt/Out, substitute fielder ka naam, Wagon Wheel (chauka kahan gaya), Worm graph, MVP points, profile badges, baarish par overs kam karke naya target, khiladi/team ko Follow, aane wale match ki ghoshna, tournament poster aur apna data backup — sab free hai.</li>
       <li><strong>Phone par app:</strong> Home screen par icon lagao — Android par Install/Add to Home screen, iPhone par Safari Share → Add to Home Screen.</li>
     </ol>
@@ -263,7 +264,7 @@ const HP_TROPHY = `<svg viewBox="0 0 120 150" aria-hidden="true"><defs>
   <rect x="46" y="113" width="28" height="12" rx="2" fill="url(#hpgold)"/>
   <g fill="#3A2403"><circle cx="60" cy="34" r="5"/><path d="M60 39l-3 14 7 10 3-2-5-9 4-8 9-6-2-4-10 5z"/><path d="M66 34l14-12 3 3-13 13z"/></g>
   <path d="M34 24q-4 22 8 36" stroke="rgba(255,255,255,.75)" stroke-width="5" fill="none" stroke-linecap="round"/></svg>`;
-const HP_BATBALL = `<img src="/logo.png?v=20261225-36-match-flow" alt="Bihar Local Cricket logo" width="92" height="92">`;
+const HP_BATBALL = `<img src="/logo.png?v=20261225-37-blc-award" alt="Bihar Local Cricket logo" width="92" height="92">`;
 function homeMatchRow(m) {
   const inn = m.state ? m.state.innings[m.state.current] : null;
   const score = inn ? `${inn.runs}/${inn.wickets} <small>(${overs(inn.legalBalls)} Ov)</small>` : '<small>Approval baaki</small>';
@@ -449,8 +450,8 @@ async function viewMyTeams() {
   app.innerHTML = `<h2>🛡️ Meri Team</h2>
   ${myTeams.length ? myTeams.map(t => `<div class="card"><div class="playerline">${teamLogo(t, 'big')}
     <span class="grow"><strong style="font-size:18px">${esc(t.name)}</strong><br>
-    <span class="muted">${t.city ? esc(t.city) + ' • ' : ''}${t.players.length} khiladi: ${t.players.map(pl => esc(pl.name) + captainMark(t.captainId, pl.id)).join(', ')}</span>
-    ${t.captain ? `<br><span class="muted">👑 Captain: <strong>${esc(t.captain.name)}</strong>${captainBadge}</span>` : ''}</span></div>
+    <span class="muted">${t.city ? esc(t.city) + ' • ' : ''}${t.players.length} khiladi: ${t.players.map(pl => esc(pl.name) + blcBadge(pl.id) + captainMark(t.captainId, pl.id)).join(', ')}</span>
+    ${t.captain ? `<br><span class="muted">👑 Captain: <strong>${esc(t.captain.name)}</strong>${blcBadge(t.captain.id)}${captainBadge}</span>` : ''}</span></div>
     ${bestPlayersHtml(t.players, t.captainId)}
     <div class="row" style="margin-top:10px">
       <button class="btn ghost" onclick="editTeamId='${t.id}';viewMyTeams()">✏️ Badlo</button>
@@ -519,7 +520,7 @@ function teamCard(t) {
     <span class="grow"><strong class="teamname">${esc(t.name)}</strong><br>
     <span class="muted">${t.city ? esc(t.city) + ' • ' : ''}${t.players.length} Khiladi${t.captain ? ` • 👑 ${esc(t.captain.name)}${captainBadge}` : ''}</span><br>
     ${teamRecordPill(t)}</span>
-    <span class="teambest">${bp ? `<span class="muted">Best Player</span><br><strong>${esc(bp.name)}</strong>${(bp.caps || []).map(capBadge).join('')}`
+    <span class="teambest">${bp ? `<span class="muted">Best Player</span><br><strong>${esc(bp.name)}</strong>${blcBadge(bp.id)}${(bp.caps || []).map(capBadge).join('')}`
       : '<span class="muted">Best Player<br>match ke baad</span>'}
     <span class="go">›</span></span></a>`;
 }

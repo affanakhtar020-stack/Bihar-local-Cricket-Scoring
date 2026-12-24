@@ -343,6 +343,72 @@ function bestPlayerOf(players) {
     hasPhoto: !!best.hasPhoto, caps, career: best.career };
 }
 
+// ---------- BLC Award — website ka Number 1 performance wala khiladi ----------
+// Points = Run + (Wicket x 20) + (Man of the Match x 30) — Top Ranking wala hi hisaab.
+// Badge automatic hai: har baar asal record se hisaab hota hai, jaise hi koi aur
+// aage nikle, award apne aap uske paas chala jata hai. Points zero hon to koi award nahi.
+async function rankedPlayers(env) {
+  const rows = await env.DB.prepare(`SELECT u.id,u.name,u.city,u.batting_hand,u.bowling_hand,u.bowling_style,u.role,u.batting_position,
+      u.jersey_number,(u.photo IS NOT NULL) AS has_photo,
+      COUNT(s.match_id) AS c_matches, COALESCE(SUM(s.runs),0) AS c_runs, COALESCE(SUM(s.wickets),0) AS c_wickets,
+      COALESCE(SUM(s.fours),0) AS c_fours, COALESCE(SUM(s.sixes),0) AS c_sixes,
+      (SELECT COUNT(*) FROM matches m WHERE m.motm_player_id=u.id) AS c_motm
+    FROM users u LEFT JOIN player_match_stats s ON s.player_id=u.id
+    GROUP BY u.id`).all();
+  const all = rows.results.map(u => ({ ...publicUser(u),
+    career: { matches: u.c_matches, runs: u.c_runs, wickets: u.c_wickets, fours: u.c_fours, sixes: u.c_sixes, motm: u.c_motm },
+    points: u.c_runs + u.c_wickets * 20 + u.c_motm * 30 }));
+  // Barabari par: zyada run, phir zyada wicket, phir zyada Man of the Match,
+  // phir zyada match khele hue, phir naam A-Z — Top Ranking wala hi niyam.
+  const ranked = [...all].sort((a, b) => b.points - a.points
+    || b.career.runs - a.career.runs || b.career.wickets - a.career.wickets
+    || b.career.motm - a.career.motm || b.career.matches - a.career.matches
+    || String(a.name).localeCompare(String(b.name)))
+    .map((pl, i) => ({ ...pl, rank: i + 1 }));
+  return { all, ranked };
+}
+async function blcAwardHolder(env) {
+  const { ranked } = await rankedPlayers(env);
+  const top = ranked[0] || null;
+  return top && top.points > 0 ? top : null;
+}
+// Mahine ke award — is mahine (IST) ke asal match record se, nakli naam kabhi nahi.
+async function monthlyAwards(env) {
+  const IST = 5.5 * 3600e3;
+  const istNow = new Date(now() + IST);
+  const y = istNow.getUTCFullYear(), mo = istNow.getUTCMonth();
+  const start = Date.UTC(y, mo, 1) - IST;
+  const end = Date.UTC(y, mo + 1, 1) - IST;
+  const monthNames = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+  const rows = await env.DB.prepare(`SELECT u.id,u.name,u.city,u.batting_hand,u.bowling_hand,u.bowling_style,u.role,u.batting_position,
+      u.jersey_number,(u.photo IS NOT NULL) AS has_photo,
+      COUNT(s.match_id) AS c_matches, COALESCE(SUM(s.runs),0) AS c_runs, COALESCE(SUM(s.wickets),0) AS c_wickets,
+      COALESCE(SUM(s.fours),0) AS c_fours, COALESCE(SUM(s.sixes),0) AS c_sixes,
+      (SELECT COUNT(*) FROM matches m WHERE m.motm_player_id=u.id AND m.created_at>=? AND m.created_at<?) AS c_motm
+    FROM users u JOIN player_match_stats s ON s.player_id=u.id
+    JOIN matches mm ON mm.id=s.match_id AND mm.created_at>=? AND mm.created_at<?
+    GROUP BY u.id`).bind(start, end, start, end).all();
+  const list = rows.results.map(u => ({ ...publicUser(u),
+    career: { matches: u.c_matches, runs: u.c_runs, wickets: u.c_wickets, fours: u.c_fours, sixes: u.c_sixes, motm: u.c_motm },
+    points: u.c_runs + u.c_wickets * 20 + u.c_motm * 30 }));
+  const pick = (key, tie) => {
+    const cand = list.filter(pl => pl.career[key] > 0)
+      .sort((a, b) => b.career[key] - a.career[key] || tie(b) - tie(a)
+        || b.career.matches - a.career.matches || String(a.name).localeCompare(String(b.name)));
+    return cand[0] || null;
+  };
+  const power = list.filter(pl => pl.career.fours + pl.career.sixes > 0)
+    .sort((a, b) => (b.career.fours + b.career.sixes) - (a.career.fours + a.career.sixes)
+      || b.career.sixes - a.career.sixes || String(a.name).localeCompare(String(b.name)))[0] || null;
+  const allRounder = list.filter(pl => pl.points > 0)
+    .sort((a, b) => b.points - a.points || b.career.runs - a.career.runs
+      || b.career.wickets - a.career.wickets || String(a.name).localeCompare(String(b.name)))[0] || null;
+  return { monthLabel: `${monthNames[mo]} ${y}`,
+    batsman: pick('runs', pl => pl.career.sixes),
+    bowler: pick('wickets', pl => pl.career.runs),
+    allRounder, powerHitter: power };
+}
+
 async function sendEmail(env, to, subject, text) {
   if (!env.BREVO_API_KEY || !env.EMAIL_FROM) {
     throw new Error('Email service abhi set nahi hai. Website owner ko BREVO_API_KEY aur EMAIL_FROM secret lagana hoga, tabhi OTP jayega.');
@@ -572,7 +638,9 @@ async function scorecardPdf(env, row) {
     const rows = await env.DB.prepare(`SELECT id,name,jersey_number FROM users WHERE id IN (${ph})`).bind(...ids).all();
     for (const u of rows.results) names[u.id] = u.name + (u.jersey_number ? ` #${u.jersey_number}` : '');
   }
+  const holder = await blcAwardHolder(env).catch(() => null);
   const nameOf = id => (names[id] || id)
+    + (id && holder && id === holder.id ? ' (BLC Award)' : '')
     + (id && (id === cfg.teamACaptain || id === cfg.teamBCaptain) ? ' (C)' : '')
     + (id && (id === cfg.teamAWicketKeeper || id === cfg.teamBWicketKeeper) ? ' (WK)' : '');
   const named = text => String(text || '').replace(/BLCS-[A-Z0-9]+/g, id => nameOf(id));
@@ -934,35 +1002,40 @@ export default {
           GROUP BY u.id
           ORDER BY (u.id = ? COLLATE NOCASE) DESC, (u.name LIKE ? ESCAPE '\\') DESC, u.name COLLATE NOCASE
           LIMIT 20`).bind(like, like, raw, `${raw.replace(/[\\%_]/g, c => '\\' + c)}%`).all();
+        const holder = await blcAwardHolder(env);
         return json({ players: rows.results.map(u => ({ ...publicUser(u), lastPlayedAt: u.last_played_at || null,
+          blcAward: !!holder && holder.id === u.id,
           careerSummary: { matches: u.c_matches, runs: u.c_runs, wickets: u.c_wickets, motm: u.c_motm, mots: u.c_mots } })) });
       }
       // Poori website ka leaderboard — sabse zyada run / wicket (asal record se)
       // + Top Ranking Player: saare khiladiyon ki ek badi overall ranking.
       // Points = run + (wicket x 20) + (Man of the Match x 30) — team Best Player wala hi hisaab.
       if (path === '/api/leaderboard' && req.method === 'GET') {
-        const rows = await env.DB.prepare(`SELECT u.id,u.name,u.city,u.batting_hand,u.bowling_hand,u.bowling_style,u.role,u.batting_position,
-            u.jersey_number,(u.photo IS NOT NULL) AS has_photo,
-            COUNT(s.match_id) AS c_matches, COALESCE(SUM(s.runs),0) AS c_runs, COALESCE(SUM(s.wickets),0) AS c_wickets,
-            (SELECT COUNT(*) FROM matches m WHERE m.motm_player_id=u.id) AS c_motm
-          FROM users u LEFT JOIN player_match_stats s ON s.player_id=u.id
-          GROUP BY u.id`).all();
-        const all = rows.results.map(u => ({ ...publicUser(u),
-          career: { matches: u.c_matches, runs: u.c_runs, wickets: u.c_wickets, motm: u.c_motm },
-          points: u.c_runs + u.c_wickets * 20 + u.c_motm * 30 }));
-        const ranked = [...all].sort((a, b) => b.points - a.points
-          || b.career.runs - a.career.runs || b.career.wickets - a.career.wickets
-          || b.career.motm - a.career.motm || b.career.matches - a.career.matches
-          || String(a.name).localeCompare(String(b.name)))
-          .map((p, i) => ({ ...p, rank: i + 1 }));
-        const mine = me ? ranked.find(p => p.id === me.id) : null;
+        const { all, ranked } = await rankedPlayers(env);
+        const mine = me ? ranked.find(pl => pl.id === me.id) : null;
+        const holder = ranked[0] && ranked[0].points > 0 ? ranked[0] : null;
         return json({
-          topRuns: [...all].filter(p => p.career.runs > 0).sort((a, b) => b.career.runs - a.career.runs).slice(0, 10),
-          topWickets: [...all].filter(p => p.career.wickets > 0).sort((a, b) => b.career.wickets - a.career.wickets).slice(0, 10),
+          topRuns: [...all].filter(pl => pl.career.runs > 0).sort((a, b) => b.career.runs - a.career.runs).slice(0, 10),
+          topWickets: [...all].filter(pl => pl.career.wickets > 0).sort((a, b) => b.career.wickets - a.career.wickets).slice(0, 10),
           topRanking: ranked.slice(0, 100),
+          blcAwardId: holder ? holder.id : null,
           totalPlayers: ranked.length,
-          matchesPlayed: ranked.reduce((n, p) => n + p.career.matches, 0),
+          matchesPlayed: ranked.reduce((n, pl) => n + pl.career.matches, 0),
           myRank: mine ? { rank: mine.rank, points: mine.points, totalPlayers: ranked.length } : null,
+        });
+      }
+      // BLC Award — Number 1 performance wala khiladi + mahine ke award (asal record se)
+      if (path === '/api/blc-award' && req.method === 'GET') {
+        const { ranked } = await rankedPlayers(env);
+        const holder = ranked[0] && ranked[0].points > 0 ? ranked[0] : null;
+        const runnerUp = holder && ranked[1] ? ranked[1] : null;
+        return json({
+          holder,
+          blcAwardId: holder ? holder.id : null,
+          runnerUp: runnerUp ? { id: runnerUp.id, name: runnerUp.name, points: runnerUp.points } : null,
+          totalPlayers: ranked.length,
+          matchesPlayed: ranked.reduce((n, pl) => n + pl.career.matches, 0),
+          monthly: await monthlyAwards(env),
         });
       }
       const playerMatch = path.match(/^\/api\/players\/([\w-]+)$/);
@@ -982,7 +1055,14 @@ export default {
         });
         const followers = await env.DB.prepare("SELECT COUNT(*) c FROM follows WHERE target_type='player' AND target_id=?").bind(u.id).first();
         const following = me ? !!(await env.DB.prepare("SELECT 1 x FROM follows WHERE follower_id=? AND target_type='player' AND target_id=?").bind(me.id, u.id).first()) : false;
+        const { ranked } = await rankedPlayers(env);
+        const myRankRow = ranked.find(pl => pl.id === u.id) || null;
+        const holder = ranked[0] && ranked[0].points > 0 ? ranked[0] : null;
         return json({ player: publicUser(u), career: await career(env, u.id), recentMatches,
+          blcAward: !!holder && holder.id === u.id,
+          rank: myRankRow ? myRankRow.rank : null,
+          points: myRankRow ? myRankRow.points : 0,
+          totalPlayers: ranked.length,
           followers: followers.c, following });
       }
 

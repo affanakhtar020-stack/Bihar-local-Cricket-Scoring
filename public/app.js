@@ -113,7 +113,20 @@ function teamLogo(logo, cls = '') {
 // Match/tournament ke liye team ka logo reference (photo wali team photo:<id> se)
 const teamLogoRef = team => team.hasLogoPhoto ? 'photo:' + team.id : team.logoId;
 
-const nameJersey = player => esc(player.name) + (player.jerseyNumber ? ` <span class="jersey">#${player.jerseyNumber}</span>` : '');
+// BLC Award — website ka Number 1 performance wala khiladi. Badge automatic hai:
+// server har baar asal record se hisaab karta hai, jaise hi koi aur aage nikle
+// badge apne aap uske naam ke saath lag jata hai.
+let blcAwardId = null, blcAwardData = null;
+const blcBadge = pid => pid && blcAwardId && pid === blcAwardId
+  ? '<span class="blcbadge" title="BLC Award — Website ka Number 1 Player"><img src="/blc-award-badge.png" alt="">BLC Award</span>' : '';
+async function loadBlcAward() {
+  try {
+    blcAwardData = await api('/api/blc-award');
+    blcAwardId = blcAwardData.blcAwardId || null;
+  } catch { /* award na aaye to badge nahi dikhega, page phir bhi khulega */ }
+  return blcAwardData;
+}
+const nameJersey = player => esc(player.name) + (player.jerseyNumber ? ` <span class="jersey">#${player.jerseyNumber}</span>` : '') + blcBadge(player.id);
 // Captain ka sunehra gol C badge — naam ke saath chipka hua, har jagah wahi
 const captainBadge = '<span class="captainbadge" title="Captain" aria-label="Captain">C</span>';
 const captainMark = (captainId, pid) => captainId && pid === captainId ? captainBadge : '';
@@ -306,6 +319,7 @@ async function viewHome() {
     <a class="hp-action purple" href="#/teams"><span class="hp-action-ic">👥</span><b>Saari Team</b><small>Sab team dekho</small><span class="hp-arrow">→</span></a>
   </div>
   ${topRankingBtn}
+  ${blcAwardCardHtml()}
   <section class="hp-livecard">
     <div class="hp-livehead"><span class="hp-livepill"><i></i>Live</span><h2>Live aur haal ke match</h2>
       <a class="hp-viewall" href="#/live">View All →</a></div>
@@ -607,6 +621,65 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') closePlayerS
 const topRankingBtn = `<a class="toprankbtn" href="#/top-ranking"><span class="toprankbtn-ic">🏆</span>
   <span class="grow"><b>Top Ranking Player</b><br><small>Dekho Rank 1 par kaun hai — aur aap kitne rank par hain</small></span>
   <span class="hp-arrow">→</span></a>`;
+// Homepage ka BLC Award card — trophy ke saath abhi ka Number 1 khiladi
+function blcAwardCardHtml() {
+  const h = blcAwardData && blcAwardData.holder;
+  return `<a class="blcawardcard" href="#/blc-award">
+    <img class="blcawardcard-trophy" src="/blc-award-badge.png" alt="BLC Award trophy">
+    <span class="grow"><b>BLC Award</b><br>
+    <small>${h ? `Abhi Number 1: <strong>${esc(h.name)}</strong>${h.jerseyNumber ? ' #' + h.jerseyNumber : ''} — ${h.points} pts`
+      : 'Website ka Number 1 khiladi kaun hoga? Pehla match khelte hi award banna shuru hoga'}</small></span>
+    <span class="hp-arrow">→</span></a>`;
+}
+async function viewBlcAward() {
+  app.innerHTML = `<div class="card muted">BLC Award load ho raha hai…</div>`;
+  const d = await loadBlcAward();
+  if (!d) { app.innerHTML = '<div class="card muted">BLC Award abhi load nahi ho paya. Thodi der mein phir try karo.</div>'; return; }
+  const h = d.holder, mo = d.monthly || {};
+  const monthCard = (title, pl, line) => `<div class="blcmonth">
+      <div class="blcmonth-title">${title}</div>
+      ${pl ? `<a class="blcmonth-player" href="#/player/${pl.id}">${avatar(pl, 'small')}
+        <span class="grow"><strong>${nameJersey(pl)}</strong><br><span class="muted">${line(pl)}</span></span></a>`
+        : '<p class="muted" style="margin:4px 0 0">Is mahine abhi koi record nahi — match khelte hi naam yahan aayega.</p>'}
+    </div>`;
+  app.innerHTML = `<div class="card blcawardpage">
+    <img class="blcaward-trophy" src="/blc-award-trophy.png" alt="BLC Award trophy — Owner: Affan Ansari">
+    <h2>BLC Award</h2>
+    <p class="muted" style="margin:4px 0 0">Poori website mein sabse best performance wala khiladi — Number 1.<br>
+    <small>Founder &amp; Owner: Affan Ansari, Gaya (Bihar)</small></p>
+    ${h ? `<div class="blcholder">
+      <a class="blcholder-player" href="#/player/${h.id}">${avatar(h, 'big')}
+        <span class="grow"><strong>${nameJersey(h)}</strong><br>
+        <span class="muted">${esc(h.style || '')}${h.city ? ' • ' + esc(h.city) : ''}</span></span></a>
+      <div class="blcholder-stats">
+        <div><b>${h.points}</b><span>Points</span></div>
+        <div><b>${h.career.matches}</b><span>Match</span></div>
+        <div><b>${h.career.runs}</b><span>Run</span></div>
+        <div><b>${h.career.wickets}</b><span>Wicket</span></div>
+        <div><b>${h.career.motm}</b><span>Man of the Match</span></div>
+      </div>
+      ${d.runnerUp ? `<p class="muted" style="margin:8px 0 0">Uske peeche Rank 2 par <strong>${esc(d.runnerUp.name)}</strong> — ${d.runnerUp.points} pts. Aage nikalte hi award apne aap uske paas chala jayega.</p>` : ''}
+    </div>`
+    : `<div class="blcholder"><p style="margin:0">Abhi kisi khiladi ke points nahi bane hain, isliye BLC Award abhi kisi ke paas nahi hai.</p>
+      <p class="muted" style="margin:6px 0 0">Pehla match khelte hi award banna shuru hoga — jo sabse aage hoga, trophy usi ke profile par lagegi.</p></div>`}
+    <div class="blcrules">
+      <h3>Award ka Niyam</h3>
+      <p>Points ka hisaab: <strong>Run + (Wicket × 20) + (Man of the Match × 30)</strong> — Top Ranking Player wala hi hisaab hai.</p>
+      <p>Website par jitne bhi account bane hain, un sab mein se sabse zyada points wala khiladi Number 1 hota hai aur BLC Award ka badge uske profile, ranking, search aur scorecard mein naam ke saath lagta hai.</p>
+      <p>Ye bilkul automatic hai — jaise hi koi naya khiladi usse behtar performance karke aage nikalta hai, badge apne aap uske profile par chala jata hai. Haath se kuch badalna nahi padta.</p>
+      <p>Points barabar ho jayein to pehle zyada run, phir zyada wicket, phir zyada Man of the Match, phir zyada match khele hue khiladi aage rahega.</p>
+      <p><a href="#/top-ranking"><strong>Top Ranking Player ki poori list dekho →</strong></a></p>
+    </div>
+  </div>
+  <div class="card">
+    <h3>🏆 ${esc(mo.monthLabel || 'Is Mahine')} ke Award</h3>
+    <p class="muted" style="margin:4px 0 10px">Is mahine ke asal match record se — mahina badalte hi naye award banna shuru ho jate hain.</p>
+    ${monthCard('Mahine Ka Best Batsman', mo.batsman, pl => `${pl.career.runs} run • ${pl.career.matches} match`)}
+    ${monthCard('Mahine Ka Best Bowler', mo.bowler, pl => `${pl.career.wickets} wicket • ${pl.career.matches} match`)}
+    ${monthCard('Mahine Ka Best All-Rounder', mo.allRounder, pl => `${pl.career.runs} run + ${pl.career.wickets} wicket • ${pl.points} pts`)}
+    ${monthCard('Sabse Zyada Chauke-Chhakke — Power Hitter', mo.powerHitter, pl => `${pl.career.fours} chauke • ${pl.career.sixes} chhakke`)}
+  </div>`;
+}
 async function viewTopRanking() {
   app.innerHTML = `<div class="card"><h2>🏆 Top Ranking Player</h2>
     <p class="muted" style="margin:4px 0 0">Poori website ke saare khiladi ek hi list mein — sabse best player Rank 1 par, phir 2, 3, 4…</p>
@@ -637,7 +710,7 @@ async function viewTopRanking() {
   }
 }
 async function viewPlayers() {
-  app.innerHTML = topRankingBtn + `<button type="button" class="btn newplayerbtn big" onclick="openPlayerBanao(null)">➕ Naya Player Banao — Photo, Mobile, Role sab ek page par</button>` + `<div class="card"><h2>Khiladi Dhundho</h2>
+  app.innerHTML = topRankingBtn + blcAwardCardHtml() + `<button type="button" class="btn newplayerbtn big" onclick="openPlayerBanao(null)">➕ Naya Player Banao — Photo, Mobile, Role sab ek page par</button>` + `<div class="card"><h2>Khiladi Dhundho</h2>
     <input id="q" type="search" autocomplete="off" placeholder="Naam ya Player ID likho (jaise BLCS-XXXX)">
     <div id="results"><p class="muted">Player ka naam ya Player ID likho, profile yahin aa jayegi.</p></div></div>
     <div id="leaderboard"></div>`;
@@ -677,6 +750,8 @@ async function viewPlayer(id) {
     <h2 class="pf-name">${nameJersey(player)}</h2><span class="pf-id">${esc(player.id)}</span>
     <p class="pf-line">${esc(player.style)} • ${esc(player.battingPosition)}${player.city ? ' • ' + esc(player.city) : ''}<br>
     Batting: ${esc(player.battingHand)}-hand • Bowling: ${esc(player.bowlingHand)}-arm ${esc(player.bowlingStyle)}${isMe && me.mobile ? `<br>📱 Mobile: ${esc(me.mobile)} <span class="muted">(sirf aapko dikhta hai)</span>` : ''}</p>
+    ${blcAwardId && player.id === blcAwardId ? `<a class="pf-blcaward" href="#/blc-award">
+      <img src="/blc-award-badge.png" alt=""><span><b>BLC Award</b> — Website ka Number 1 Player</span><span class="hp-arrow">→</span></a>` : ''}
     <div class="pf-caps">
       <span class="pf-cap orange${career.runs > 0 ? '' : ' dim'}">🧢 Orange Cap${career.runs > 0 ? ' • ' + career.runs + ' run' : ''}</span>
       <span class="pf-cap purple${career.wickets > 0 ? '' : ' dim'}">🧢 Purple Cap${career.wickets > 0 ? ' • ' + career.wickets + ' wicket' : ''}</span>
@@ -1358,6 +1433,7 @@ async function route() {
   if (speechComm.on && !(parts[0] === 'match' && parts[1] === speechComm.matchId)) stopSpeechCommentary(true);
   nav();
   closePlayerSearch();
+  await loadBlcAward();
   try {
     if (!parts.length) return await viewHome();
     if (parts[0] === 'live') return await viewLive();
@@ -1370,6 +1446,7 @@ async function route() {
     if (parts[0] === 'register' || parts[0] === 'player-banao') return viewPlayerBanao();
     if (parts[0] === 'players') return await viewPlayers();
     if (parts[0] === 'top-ranking') return await viewTopRanking();
+    if (parts[0] === 'blc-award') return await viewBlcAward();
     if (parts[0] === 'player') return await viewPlayer(parts[1]);
     if (parts[0] === 'profile') return me ? await viewPlayer(me.id) : authForm(false);
     if (parts[0] === 'new-match') { const q = new URLSearchParams(query || ''); return await viewNewMatch(q.get('t'), q.get('fx')); }
@@ -1409,4 +1486,4 @@ if ('serviceWorker' in navigator) {
 }
 (async () => { me = (await api('/api/me').catch(() => ({}))).user || null; route(); flushQueue(); })();
 
-// version: 20261225-36-match-flow
+// version: 20261225-37-blc-award

@@ -861,3 +861,36 @@ body{padding-bottom:calc(76px + var(--sab))}
 .wkbadge{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:17px;border-radius:6px;
   background:linear-gradient(180deg,#4DA3FF,#1769F5);color:#fff;font-size:9.5px;font-weight:900;margin-left:5px;padding:0 4px;vertical-align:-3px}
 .ppwrap{margin:6px 0}
+
+/* BLC Award — Number 1 khiladi ka sunehra trophy badge, naam ke saath chipka */
+.blcbadge{display:inline-flex;align-items:center;gap:4px;vertical-align:-4px;margin-left:6px;background:linear-gradient(180deg,rgba(255,228,92,.22),rgba(255,184,0,.14));border:1px solid rgba(255,204,37,.75);border-radius:999px;padding:1px 8px 1px 4px;color:#FFE45C;font-size:10.5px;font-weight:900;letter-spacing:.2px;white-space:nowrap;box-shadow:0 1px 6px rgba(255,184,0,.30)}
+.blcbadge img{height:18px;width:auto;display:block}
+.blcawardcard{display:flex;align-items:center;gap:12px;padding:10px 14px;margin-bottom:14px;border-radius:18px;color:var(--text);background:linear-gradient(165deg,rgba(255,204,37,.20),var(--surface));border:1.5px solid rgba(255,204,37,.65);box-shadow:0 12px 28px rgba(0,0,0,.35)}
+.blcawardcard:active{transform:scale(.99)}
+.blcawardcard .grow{flex:1;min-width:0}
+.blcawardcard b{font-size:16px;color:#FFE45C}
+.blcawardcard small{color:var(--muted);font-size:12.5px}
+.blcawardcard-trophy{height:52px;width:auto;flex:0 0 auto;filter:drop-shadow(0 4px 8px rgba(255,184,0,.35))}
+.blcawardpage{text-align:center}
+.blcaward-trophy{height:240px;width:auto;max-width:80%;filter:drop-shadow(0 10px 22px rgba(255,184,0,.35))}
+.blcawardpage h2{margin:6px 0 0;color:#FFE45C}
+.blcholder{margin-top:14px;padding:14px;border-radius:16px;background:linear-gradient(165deg,rgba(255,204,37,.14),rgba(255,255,255,.03));border:1.5px solid rgba(255,204,37,.55);text-align:left}
+.blcholder-player{display:flex;align-items:center;gap:12px;color:var(--text)}
+.blcholder-player .grow{flex:1;min-width:0}
+.blcholder-player strong{font-size:17px}
+.blcholder-stats{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.blcholder-stats div{flex:1 1 18%;min-width:64px;text-align:center;background:rgba(255,255,255,.05);border:1px solid var(--border);border-radius:12px;padding:8px 4px}
+.blcholder-stats b{display:block;font-size:17px;color:var(--yellow)}
+.blcholder-stats span{font-size:11px;color:var(--muted)}
+.blcrules{text-align:left;margin-top:14px}
+.blcrules h3{margin:0 0 6px;font-size:15px}
+.blcrules p{margin:6px 0;font-size:13.5px;color:var(--muted)}
+.blcrules strong{color:var(--text)}
+.blcmonth{padding:10px 0;border-bottom:1px solid rgba(38,58,91,.55)}
+.blcmonth:last-of-type{border-bottom:0}
+.blcmonth-title{font-weight:800;font-size:14px;color:#FFE45C}
+.blcmonth-player{display:flex;align-items:center;gap:10px;margin-top:6px;color:var(--text)}
+.blcmonth-player .grow{flex:1;min-width:0}
+.pf-blcaward{display:flex;align-items:center;gap:10px;margin:12px auto 0;max-width:420px;padding:8px 14px;border-radius:14px;color:#FFE45C;background:linear-gradient(165deg,rgba(255,204,37,.20),rgba(255,184,0,.08));border:1.5px solid rgba(255,204,37,.65);font-size:14px;text-align:left}
+.pf-blcaward img{height:40px;width:auto;flex:0 0 auto}
+.pf-blcaward span{flex:1;min-width:0}

@@ -4,14 +4,14 @@
 // PAKKA NIYAM (25 Dec 2026): code file (JS/CSS/HTML) hamesha pehle network se
 // aayegi, cache sirf offline ke liye hai. Purana cache-first + ignoreSearch
 // phone par kharab purani JS chipka deta tha, isliye woh hata diya gaya hai.
-const VERSION = '20261225-36-match-flow';
-const CACHE = 'blcs-shell-v31';
+const VERSION = '20261225-37-blc-award';
+const CACHE = 'blcs-shell-v32';
 const SHELL = ['/', '/index.html',
   '/styles.css?v=' + VERSION, '/app.js?v=' + VERSION, '/livestream.js?v=' + VERSION,
   '/pages.js?v=' + VERSION, '/commentary.js?v=' + VERSION, '/features.js?v=' + VERSION, '/matchflow.js?v=' + VERSION,
   '/commentary.xml', '/favicon.svg',
   '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png', '/apple-touch-icon.png',
-  '/favicon.png', '/logo.png', '/manifest.webmanifest', '/demo-commentary.html', '/overlay.html'];
+  '/favicon.png', '/logo.png', '/blc-award-badge.png', '/blc-award-trophy.png', '/manifest.webmanifest', '/demo-commentary.html', '/overlay.html'];
 
 self.addEventListener('install', e => {
   // cache:'reload' — HTTP cache ko bypass karke bilkul taazi file lo
