@@ -84,6 +84,7 @@ function viewPrivacyHelp() {
       <li><strong>Super Over:</strong> match tie ho jaye to 1 over ka Super Over hoga — zyada se zyada 2 wicket. Phir bhi tie ho to ek aur Super Over.</li>
       <li><strong>YouTube Live:</strong> match banane wala ya dusra scorer match page par YouTube live ka link lagaye, to score ke saath live video aur video ke neeche patla scorecard dikhega. Wahi card overlay link se stream app (OBS aadi) mein laga kar YouTube video par bhi dikhaya ja sakta hai.</li>
       <li><strong>Share aur PDF:</strong> live link WhatsApp par bhejo, result poster banao, ya scorecard PDF download karo.</li>
+      <li><strong>Naye feature:</strong> Retired Hurt/Out, substitute fielder ka naam, Wagon Wheel (chauka kahan gaya), Worm graph, MVP points, profile badges, baarish par overs kam karke naya target, khiladi/team ko Follow, aane wale match ki ghoshna, tournament poster aur apna data backup — sab free hai.</li>
       <li><strong>Phone par app:</strong> Home screen par icon lagao — Android par Install/Add to Home screen, iPhone par Safari Share → Add to Home Screen.</li>
     </ol>
     <div class="row">
@@ -99,6 +100,13 @@ async function viewNotifications() {
   if (!me) { app.innerHTML = '<div class="card">Notification dekhne ke liye pehle <a href="#/login">login</a> karo.</div>'; return; }
   const { notifications } = await api('/api/my/notifications');
   const card = n => {
+    if (n.type === 'follow_match') return `<div class="card notifcard"><span style="font-size:24px">🔴</span>
+      <div class="grow"><h3>Follow wala match LIVE hai</h3>
+      <div class="muted"><strong>${esc(n.title)}</strong> — jise tum follow karte ho uska match chal raha hai.</div>
+      <div class="notif-actions"><a class="btn" href="#/match/${n.matchId}">Live Score Dekho</a></div></div></div>`;
+    if (n.type === 'follow_announcement') return `<div class="card notifcard"><span style="font-size:24px">📣</span>
+      <div class="grow"><h3>Aane wala match</h3>
+      <div class="muted"><strong>${esc(n.title)}</strong>${n.matchDateTime ? ' • ' + esc(formatMatchDateTime(n.matchDateTime)) : ''}${n.venue ? ' • 📍 ' + esc(n.venue) : ''}</div></div></div>`;
     if (n.type === 'scorer_assigned') return `<div class="card notifcard"><span style="font-size:24px">✍️</span>
       <div class="grow"><h3>Tum dusre scorer ho</h3>
       <div class="muted"><strong>${esc(n.title)}</strong> — ${esc(n.byName)} ne tumhe scoring ki zimmedari di hai. Unka phone band ho jaye to tum scoring jaari rakh sakte ho.</div>
@@ -244,7 +252,7 @@ const HP_TROPHY = `<svg viewBox="0 0 120 150" aria-hidden="true"><defs>
   <rect x="46" y="113" width="28" height="12" rx="2" fill="url(#hpgold)"/>
   <g fill="#3A2403"><circle cx="60" cy="34" r="5"/><path d="M60 39l-3 14 7 10 3-2-5-9 4-8 9-6-2-4-10 5z"/><path d="M66 34l14-12 3 3-13 13z"/></g>
   <path d="M34 24q-4 22 8 36" stroke="rgba(255,255,255,.75)" stroke-width="5" fill="none" stroke-linecap="round"/></svg>`;
-const HP_BATBALL = `<img src="/logo.png?v=20261224-27-livestream" alt="Bihar Local Cricket logo" width="92" height="92">`;
+const HP_BATBALL = `<img src="/logo.png?v=20261224-28-sudhaar" alt="Bihar Local Cricket logo" width="92" height="92">`;
 function homeMatchRow(m) {
   const inn = m.state ? m.state.innings[m.state.current] : null;
   const score = inn ? `${inn.runs}/${inn.wickets} <small>(${overs(inn.legalBalls)} Ov)</small>` : '<small>Approval baaki</small>';
@@ -355,6 +363,7 @@ function voiceScore(id) {
 }
 // howOut mein khiladiyon ki ID hoti hai — naam mein badal kar dikhao (c Ram b Shyam)
 function howOutText(b) {
+  if (b.retiredHurt) return 'retired hurt';
   if (!b.out) return 'not out';
   return esc(String(b.howOut || 'out').replace(/BLCS-[A-Z0-9]+/g, id => (playerInfo[id] || {}).name || id));
 }
@@ -531,6 +540,8 @@ async function viewPublicTeam(id) {
     <p class="muted" style="margin:0">${t.city ? esc(t.city) + ' • ' : ''}${t.players.length} Khiladi</p>
     <p style="margin:10px 0 0">${teamRecordPill(t)}</p>
     ${t.owner ? `<p class="muted">Team banane wala: <a href="#/player/${esc(t.owner.id)}">${nameJersey(t.owner)}</a></p>` : ''}
+    <p style="margin:10px 0 0">${followBtn('team', t.id, t.following, t.followers)}</p>
+    <p class="muted" style="font-size:12px">Follow karoge to is team ke match ki khabar ghanti mein milegi</p>
   </div>
   <div class="card">${bestPlayersHtml(t.players)}
     <p class="muted" style="margin:8px 0 0">Orange Cap sabse zyada run wale ko, Purple Cap sabse zyada wicket wale ko — asal record se.</p></div>
@@ -573,11 +584,14 @@ async function viewTournament(id) {
     <p class="muted">${esc(t.city)} • ${t.overs} over • ${esc(t.status)}</p>
     ${t.mots_player_id ? `<p>🌟 <strong>Man of the Series: ${pname(t.mots_player_id)}</strong></p>` : ''}
     <div class="row"><a class="btn" href="#/new-match?t=${t.id}">Tournament Match Khelo</a>
+    <button type="button" class="btn ghost" onclick="shareTournament('${t.id}')">↗ Link Share Karo</button>
+    <button type="button" class="btn ghost" onclick="shareTournamentPoster('${t.id}')">🖼️ Tournament Poster</button>
     ${me && me.id === t.creator_id && t.status !== 'complete' ? `<button class="btn ok" onclick="finishTournament('${t.id}')">Tournament Khatam Karo (Man of the Series)</button>` : ''}</div></div>
   <div class="card"><h3>Points Table</h3><table>
     <tr><th>Team</th><th>P</th><th>W</th><th>L</th><th>T</th><th>Pts</th><th>NRR</th></tr>
     ${d.pointsTable.map(r => `<tr><td>${teamLogo(r.logoId, 'small')} ${esc(r.team)}</td><td>${r.played}</td><td>${r.won}</td><td>${r.lost}</td><td>${r.tied}</td><td><strong>${r.points}</strong></td><td>${r.nrr}</td></tr>`).join('') || '<tr><td colspan="7" class="muted">Team judne par table banegi</td></tr>'}</table>
     <p class="muted">Upar wali 4 team Semi-Final khelegi, jeetne wale Final.</p></div>
+  ${tournamentMvpHtml(d)}
   ${fixturesHtml(d, t)}
   <div class="card">${bestPlayersHtml(d.leaderboard || [])}
     <p class="muted" style="margin:8px 0 0">Orange Cap sabse zyada run wale ko, Purple Cap sabse zyada wicket wale ko — is tournament ke asal record se.</p></div>

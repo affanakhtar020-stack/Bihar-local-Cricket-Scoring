@@ -287,6 +287,7 @@ async function viewHome() {
     ${matches.length ? matches.slice(0, 3).map(homeMatchRow).join('')
       : '<div class="hp-nomatch"><span class="hp-quote">“</span> Abhi koi match nahi hai. Pehla match aap shuru karo!”</div>'}
   </section>
+  <div id="homeannounce"></div>
   <p class="center muted"><a href="#/privacy-help">Privacy aur Help — data suraksha aur website kaise use karein</a></p>
   ${window.matchMedia('(display-mode: standalone)').matches || navigator.standalone ? '' :
   `<section class="card installcard"><span style="font-size:26px">📱</span>
@@ -304,10 +305,15 @@ async function viewHome() {
       <div class="hp-stat purple"><span class="hp-stat-ic">🗓️</span><div><b>${Number(s.tournaments) || 0}</b><span>Tournaments</span></div></div>
     </div>`;
   } catch { /* stats na aaye to kuch mat dikhao */ }
+  announcementsHtml().then(html => {
+    const box = document.getElementById('homeannounce');
+    if (box) box.innerHTML = html;
+  }).catch(() => {});
 }
 async function viewLive() {
   const { matches } = await api('/api/matches');
-  app.innerHTML = `<h2>Live Match</h2>` + (matches.filter(m => m.status === 'live').map(matchCard).join('') ||
+  const ann = await announcementsHtml().catch(() => '');
+  app.innerHTML = ann + `<h2>Live Match</h2>` + (matches.filter(m => m.status === 'live').map(matchCard).join('') ||
     '<div class="card muted">Abhi koi match live nahi hai.</div>') +
     `<h2>Ho chuke match</h2>` + matches.filter(m => m.status !== 'live').map(matchCard).join('');
 }
@@ -458,7 +464,7 @@ async function viewPlayers() {
 }
 const pfCam = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3.5 7.2 6H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-3.2L15 3.5H9zm3 4a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9zm0 2a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z"/></svg>';
 async function viewPlayer(id) {
-  const { player, career, recentMatches } = await api('/api/players/' + id);
+  const { player, career, recentMatches, followers, following } = await api('/api/players/' + id);
   const statColors = ['#FFCC25', '#4DA3FF', '#20C987', '#FF8A1E', '#FF5364', '#B78CFF'];
   const stats = [['Match', career.matches], ['Run', career.runs], ['Chauke (4s)', career.fours], ['Chhakke (6s)', career.sixes],
     ['Shatak', career.hundreds || 0], ['Ardhashatak', career.fifties || 0], ['Sabse Bada Score', career.best],
@@ -490,8 +496,12 @@ async function viewPlayer(id) {
     <div class="pf-career"><div class="pf-careerhead"><h3>Career Record</h3><span>asal number</span></div>
     <div class="pf-stats">
     ${stats.map(([k, v], i) => `<div class="pf-stat"><b style="color:${statColors[i % statColors.length]}">${v}</b><span>${k}</span></div>`).join('')}</div></div>
+    ${!isMe ? `<div class="pf-actions" style="align-items:center">${followBtn('player', player.id, following, followers)}
+      <span class="muted" style="font-size:12px">Follow karoge to iske match ki khabar ghanti mein milegi</span></div>` : ''}
+    ${badgesHtml(career)}
     ${isMe ? `<div class="pf-actions"><a class="btn orange" href="#/my-teams">Meri Team</a>
       <button type="button" class="btn ghost" onclick="toggleEditProfile()">✏️ Profile Sudharo</button>
+      <button type="button" class="btn ghost" onclick="downloadBackup()">⬇️ Mera Data Backup</button>
       ${me.isAdmin ? '<a class="btn" href="#/admin">👑 Admin Panel</a>' : ''}</div>
       <div id="editprofilebox" hidden>${editProfileForm(player)}</div>` : ''}
     ${(recentMatches || []).length ? `<div class="card"><h3>Purane Match</h3>
@@ -942,7 +952,10 @@ function renderMatch(m, canScore, isCreator = false) {
     <button id="livebandbtn" class="bandbtn" onclick="bandMatch('${m.id}')">⛔ Live Band Karo</button>
     <button id="matchcancelbtn" class="cancelbtn" onclick="cancelMatch('${m.id}')">✕ Match Cancel Karo</button></div>
     <p class="matchactions-note"><strong>Live Band</strong> = match ruk jayega, scorecard waisa hi rahega.<br><strong>Cancel</strong> = match hi radd, list/ginati mein nahi dikhega aur record mein nahi judega.</p>` : ''}
+  ${mvpHtml(m)}
+  ${wormHtml(m)}
   ${manhattanHtml(m)}
+  ${wagonHtml(m)}
   ${commentaryHtml(m)}
   ${scorecardHtml(m)}
   </div>`;
@@ -980,8 +993,8 @@ function scoringPad(m, inn) {
     const team = inn.battingTeam === 'A' ? m.config.teamAPlayers : m.config.teamBPlayers;
     const creaseAlive = [inn.strikerId, inn.nonStrikerId].filter(pid => inn.batting[pid] && !inn.batting[pid].out);
     const avail = team.filter(pid => !creaseAlive.includes(pid) && !(inn.batting[pid] && inn.batting[pid].out));
-    return `<div class="card"><h3>Wicket gira! Naya batsman chuno</h3>
-      ${avail.map(pid => `<button class="btn ghost" style="margin:4px" onclick="sendBall('${m.id}',{type:'new_batsman',playerId:'${pid}'})">${pname(pid)}</button>`).join('')}</div>`;
+    return `<div class="card"><h3>Naya batsman chuno</h3>
+      ${avail.map(pid => `<button class="btn ghost" style="margin:4px" onclick="sendBall('${m.id}',{type:'new_batsman',playerId:'${pid}'})">${pname(pid)}${inn.batting[pid]?.retiredHurt ? ' (retired hurt — wapas)' : ''}</button>`).join('')}</div>`;
   }
   if (inn.needBowler) {
     const team = inn.bowlingTeam === 'A' ? m.config.teamAPlayers : m.config.teamBPlayers;
@@ -995,14 +1008,16 @@ function scoringPad(m, inn) {
     <button onclick="sendBall('${m.id}',{type:'run',runs:2})">2</button>
     <button class="undo" onclick="undoBall('${m.id}')">UNDO</button>
     <button onclick="sendBall('${m.id}',{type:'run',runs:3})">3</button>
-    <button onclick="sendBall('${m.id}',{type:'run',runs:4})">4<small>FOUR</small></button>
-    <button onclick="sendBall('${m.id}',{type:'run',runs:6})">6<small>SIX</small></button>
+    <button onclick="wagonMenu('${m.id}',4)">4<small>FOUR</small></button>
+    <button onclick="wagonMenu('${m.id}',6)">6<small>SIX</small></button>
     <button class="out" onclick="wicketMenu('${m.id}')">OUT</button>
     <button class="extra" onclick="extraMenu('${m.id}','wide')">Wide</button>
     <button class="extra" onclick="extraMenu('${m.id}','noball')">No Ball</button>
     ${r.bye ? `<button class="extra" onclick="extraMenu('${m.id}','bye')">Bye</button>` : '<button class="extra" disabled>Bye nahi hai</button>'}
     <button class="extra" onclick="extraMenu('${m.id}','legbye')">Leg Bye</button>
     <button class="mic" style="grid-column:span 4" onclick="voiceScore('${m.id}')">🎤 Bol Ke Score Karo — "chauka", "chhakka", "wicket", "wide"</button>
+    <button class="extra" style="grid-column:span 2" onclick="retiredMenu('${m.id}')">🏥 Retired Hurt/Out</button>
+    <button class="extra" style="grid-column:span 2" onclick="rainMenu('${m.id}')">🌧️ Baarish — Overs Kam</button>
   </div><div id="wicketbox"></div>`;
 }
 // Wide/No Ball/Bye/Leg Bye ke run wala menu
@@ -1036,9 +1051,11 @@ function wicketKind(kind) {
   const fielderBtns = bowlTeam.map(pid =>
     `<button class="btn ghost" style="margin:4px" onclick="wicketFielder('${kind}','${pid}')">${pavatar(pid)} ${pname(pid)}</button>`).join('');
   if (kind === 'caught') document.getElementById('wicketbox').innerHTML =
-    `<div class="card"><h3>Catch kisne liya?</h3>${fielderBtns}</div>`;
+    `<div class="card"><h3>Catch kisne liya?</h3>${fielderBtns}
+     <button class="btn" style="margin:4px" onclick="substituteFielder('caught')">🔄 Substitute Fielder ne liya</button></div>`;
   else if (kind === 'stumped') document.getElementById('wicketbox').innerHTML =
-    `<div class="card"><h3>Stump kisne kiya (wicket-keeper)?</h3>${fielderBtns}</div>`;
+    `<div class="card"><h3>Stump kisne kiya (wicket-keeper)?</h3>${fielderBtns}
+     <button class="btn" style="margin:4px" onclick="substituteFielder('stumped')">🔄 Substitute Keeper ne kiya</button></div>`;
   else document.getElementById('wicketbox').innerHTML =
     `<div class="card"><h3>Run Out — kaun out hua?</h3>
      <button class="btn danger" style="margin:4px" onclick="runoutWho('${inn.strikerId}')">Striker: ${pname(inn.strikerId)}</button>
@@ -1057,6 +1074,7 @@ function runoutRuns(runs) {
   const bowlTeam = inn.bowlingTeam === 'A' ? cfg.teamAPlayers : cfg.teamBPlayers;
   document.getElementById('wicketbox').innerHTML = `<div class="card"><h3>Run out kisne kiya?</h3>
     ${bowlTeam.map(pid => `<button class="btn ghost" style="margin:4px" onclick="sendBall('${id}',{type:'wicket',kind:'runout',runs:${runs},outPlayerId:'${wicketState.outPlayerId}',fielderId:'${pid}'})">${pavatar(pid)} ${pname(pid)}</button>`).join('')}
+    <button class="btn" style="margin:4px" onclick="substituteRunout(${runs})">🔄 Substitute Fielder ne kiya</button>
     <button class="btn ghost" style="margin:4px" onclick="sendBall('${id}',{type:'wicket',kind:'runout',runs:${runs},outPlayerId:'${wicketState.outPlayerId}'})">Pata nahi / seedha throw</button></div>`;
 }
 function secondInningsForm(m) {
@@ -1174,6 +1192,7 @@ async function route() {
     if (parts[0] === 'live') return await viewLive();
     if (parts[0] === 'privacy-help') return viewPrivacyHelp();
     if (parts[0] === 'notifications') return await viewNotifications();
+    if (parts[0] === 'announce') return viewAnnounce();
     if (parts[0] === 'admin') return await viewAdmin();
     if (parts[0] === 'login') return authForm(false);
     if (parts[0] === 'forgot-password') return viewForgot();
@@ -1213,4 +1232,4 @@ if ('serviceWorker' in navigator) {
 }
 (async () => { me = (await api('/api/me').catch(() => ({}))).user || null; route(); flushQueue(); })();
 
-// version: 20261224-27-livestream
+// version: 20261224-28-sudhaar

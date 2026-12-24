@@ -689,3 +689,15 @@ body{padding-bottom:calc(76px + var(--sab))}
 .sc-brand img{height:1.55em;width:auto;border-radius:3px}
 .sc-owner{font-weight:800;white-space:nowrap}
 .ytpanel{text-align:left}
+
+/* Naye sudhaar — chhota, normal akshar */
+.wagonpick{display:grid;grid-template-columns:repeat(2,1fr);gap:6px}
+.wagonrow{display:flex;gap:12px;align-items:center;padding:8px 0;border-bottom:1px solid var(--border)}
+.wagonrow:last-child{border-bottom:0}
+.wagonsvg{width:130px;height:130px;flex:0 0 auto}
+.wormsvg{width:100%;height:auto;display:block}
+.badgerow{display:flex;flex-wrap:wrap;gap:6px}
+.badgechip{display:inline-flex;align-items:center;gap:5px;background:var(--soft);border:1px solid var(--border);border-radius:999px;padding:5px 10px;font-size:12px}
+.badgeic{font-size:15px}
+.anncard{margin-bottom:10px}
+.pf-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
