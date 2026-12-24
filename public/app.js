@@ -261,7 +261,7 @@ function nav() {
   updateBellBadge();
   document.getElementById('topnav').innerHTML = (me
     ? `<span class="topuser">${esc(me.name)} <small>(${esc(me.id)})</small></span><span class="topsep">|</span><button onclick="logout()">Logout</button>`
-    : `<a href="#/login"><span class="toplic">➜</span> Login</a><span class="topsep">|</span><a href="#/register"><span class="toplic">👤+</span> Account Banao</a>`)
+    : `<a href="#/login"><span class="toplic">➜</span> Login</a><span class="topsep">|</span><a href="#/player-banao"><span class="toplic">👤+</span> Player Banao</a>`)
     + `<span class="topsep">|</span><a href="#/privacy-help">Privacy/Help</a>`;
 }
 async function logout() { await post('/api/logout', {}); me = null; nav(); location.hash = '#/'; route(); }
@@ -290,7 +290,7 @@ async function viewHome() {
         <p class="hp-founder">Founder &amp; Owner: Affan Ansari, Gaya (Bihar)<br>• Sab kuch <b>FREE</b> •</p>
         ${me
           ? '<a class="hp-cta" href="#/new-match"><span class="hp-cta-ic">▶</span> Match Banao <span>→</span></a>'
-          : '<a class="hp-cta" href="#/register"><span class="hp-cta-ic">👤</span> Free Account Banao <span>→</span></a>'}
+          : '<a class="hp-cta" href="#/player-banao"><span class="hp-cta-ic">👤</span> Player Banao — Free <span>→</span></a>'}
       </div>
       <div class="hp-trophy" aria-hidden="true">${HP_TROPHY}</div>
     </div>
@@ -342,6 +342,7 @@ async function viewLive() {
 }
 
 function authForm(isRegister) {
+  if (isRegister) return viewPlayerBanao();
   app.innerHTML = `<div class="card authcard">
   <div class="authbrand" aria-label="Bihar Cricket"><span class="authbrand-name">Bihar Cricke<span class="authbrand-accent">t</span></span>
   <span class="authbrand-sub">Bihar Local Cricket Scoring • Owner: Affan Ansari</span></div>
@@ -361,7 +362,7 @@ function authForm(isRegister) {
   <label>Password</label><input name="password" type="password" required minlength="6" placeholder="Password likho" autocomplete="${isRegister ? 'new-password' : 'current-password'}">
   <button class="btn authbtn">${isRegister ? 'Email par Code Bhejo' : 'Sign In'}</button></form>
   <div id="codebox"></div>
-  <p class="muted center">${isRegister ? 'Code aapke email par jayega. Code dalne par hi account khulega.<br>Pehle se account hai? <a href="#/login"><strong>Sign In</strong></a>' : 'Password bhool gaye? <a href="#/forgot-password"><strong>Password Bhool Gaye?</strong></a><br>Account nahi hai? <a href="#/register"><strong>Sign Up</strong></a>'}</p></div>`;
+  <p class="muted center">${isRegister ? 'Code aapke email par jayega. Code dalne par hi account khulega.<br>Pehle se account hai? <a href="#/login"><strong>Sign In</strong></a>' : 'Password bhool gaye? <a href="#/forgot-password"><strong>Password Bhool Gaye?</strong></a><br>Account nahi hai? <a href="#/player-banao"><strong>Player Banao</strong></a>'}</p></div>`;
   let pendingDp = null;
   const dpInput = document.getElementById('dpfile');
   if (dpInput) dpInput.onchange = async () => {
@@ -390,6 +391,141 @@ function authForm(isRegister) {
       };
     } catch (err) { toast(err.message); }
   };
+}
+
+// ---------- Player Banao (ek hi page par poori jaankari — photo, naam, mobile,
+// role, batting/bowling style, jersey; account email code se hi khulega) ----------
+// Team/match/tournament mein khiladi jodte waqt "Naya Player Banao" dabane par
+// yahi page khulta hai; player bante hi wapas usi list mein jud jata hai.
+function openPlayerBanao(pick) {
+  try { sessionStorage.setItem('blcs-player-banao-ctx',
+    JSON.stringify({ pick: pick || null, from: location.hash || '#/' })); } catch {}
+  location.hash = '#/player-banao';
+}
+function playerBanaoCtx() {
+  try { return JSON.parse(sessionStorage.getItem('blcs-player-banao-ctx')) || {}; }
+  catch { return {}; }
+}
+// Naya bana khiladi wapas team/match ki list mein apne aap jud jaye
+function consumePendingPick(pickId) {
+  let pend = null;
+  try { pend = JSON.parse(sessionStorage.getItem('blcs-pending-pick')); } catch {}
+  if (!pend || pend.pick !== pickId || !pend.player) return;
+  try { sessionStorage.removeItem('blcs-pending-pick'); } catch {}
+  if (!chosen[pickId].some(p => p.id === pend.player.id)) {
+    chosen[pickId].push(pend.player);
+    renderChosen(pickId);
+    toast(`${pend.player.name} (${pend.player.id}) list mein jud gaya`);
+  }
+}
+const newPlayerBtn = pick =>
+  `<button type="button" class="btn ghost newplayerbtn" onclick="openPlayerBanao('${pick}')">➕ Naya Player Banao — yahin se Player ID milegi</button>`;
+function viewPlayerBanao() {
+  const ctx = playerBanaoCtx();
+  const sel = (name, options) => `<select name="${name}">${options.map(([v, t]) =>
+    `<option value="${v}">${t}</option>`).join('')}</select>`;
+  app.innerHTML = `<div class="card pb-card">
+  <div class="pb-head"><img class="pb-logo" src="/logo.png" alt="Bihar Local Cricket logo">
+    <div><h2>👤 Player Banao</h2>
+    <p class="muted">Ek hi page par poori jaankari bharo, Player ID mil jayegi — bilkul FREE.<br>
+    <small>Founder &amp; Owner: Affan Ansari, Gaya (Bihar)</small></p></div></div>
+  ${me ? `<p class="pb-note">Aap <strong>${esc(me.name)} (${esc(me.id)})</strong> se login hain. Dost ka naya player bana rahe ho to uska email likho — code usi ke email par jayega, usi se poochh kar dalo. Aapka login waisa hi rahega, naya khiladi Player ID se jud jayega.</p>` : ''}
+  <form id="pbform">
+    <div class="pb-photo">
+      <button type="button" class="pb-dpbtn" id="pb-dpbtn" aria-label="Photo lagao">
+        <span class="pb-dpwrap" id="pb-dpwrap"><span class="avatar big initial">?</span><span class="pf-cam">${pfCam}</span></span>
+      </button>
+      <p class="muted">Photo par tap karo — gallery se DP lagegi, crop bhi hoga (chaaho to)</p>
+      <input id="pb-dpfile" type="file" accept="image/*" hidden>
+    </div>
+    <label>Poora Naam *</label><input name="name" required placeholder="Jaise: Rahul Kumar" autocomplete="name">
+    <div class="row"><div><label>Mobile Number</label>
+      <input name="mobile" type="tel" inputmode="numeric" autocomplete="tel" maxlength="13" placeholder="9876543210"></div>
+    <div><label>Jersey Number (1-999)</label>
+      <input name="jerseyNumber" type="number" min="1" max="999" inputmode="numeric" placeholder="Jaise: 18"></div></div>
+    <p class="pb-hint">Jersey number ek baar choose kiya to wahi pakka, baad mein badlega nahi. Mobile sirf jaankari ke liye hai — phone par code nahi aayega, number sabko dikhega bhi nahi.</p>
+    <div class="row"><div><label>Role</label>${sel('role', [['Batsman', 'Batsman'], ['Bowler', 'Bowler'], ['All-rounder', 'All-Rounder'], ['Wicket-keeper', 'Wicket-Keeper']])}</div>
+    <div><label>Batting Style</label>${sel('battingHand', [['Right', 'Right-Hand'], ['Left', 'Left-Hand']])}</div></div>
+    <div class="row"><div><label>Bowling Hand</label>${sel('bowlingHand', [['Right', 'Right-Arm'], ['Left', 'Left-Arm']])}</div>
+    <div><label>Bowling Style</label>${sel('bowlingStyle', [['None', 'Bowling nahi karta'], ['Fast', 'Fast'], ['Medium', 'Medium'], ['Spin', 'Spin'], ['Off-Spin', 'Off-Spin'], ['Leg-Spin', 'Leg-Spin']])}</div></div>
+    <div class="row"><div><label>Batting Position</label>${sel('battingPosition', [['Opener', 'Opener'], ['Middle Order', 'Middle Order'], ['Finisher', 'Finisher'], ['Tail Ender', 'Tail Ender']])}</div>
+    <div><label>Gaon / Sheher</label><input name="city" placeholder="Jaise: Gaya"></div></div>
+    <label>Email (Gmail) *</label><input name="email" type="email" required placeholder="Email ID likho" autocomplete="email">
+    <label>Password * (kam se kam 6 akshar)</label>
+    <input name="password" type="password" required minlength="6" placeholder="Password likho" autocomplete="new-password">
+    <p class="pb-hint">Code email par jayega. Code dalne par hi account khulega aur Player ID milegi — bina Player ID koi match mein add nahi hoga.</p>
+    <button class="btn authbtn" id="pb-submit">Email par Code Bhejo</button>
+  </form>
+  <div id="pb-codebox"></div>
+  <p class="muted center">Pehle se account hai? <a href="#/login"><strong>Sign In Karo</strong></a></p>
+  </div>`;
+  let pendingDp = null;
+  const dpFile = document.getElementById('pb-dpfile');
+  document.getElementById('pb-dpbtn').onclick = () => dpFile.click();
+  dpFile.onchange = async () => {
+    const file = dpFile.files[0]; dpFile.value = '';
+    if (!file) return;
+    try {
+      const data = await openCropper(file);
+      if (!data) return;
+      pendingDp = data;
+      document.getElementById('pb-dpwrap').innerHTML =
+        `<img class="avatar big" src="${data}" alt=""><span class="pf-cam">${pfCam}</span>`;
+    } catch (err) { toast(err.message); }
+  };
+  const form = document.getElementById('pbform');
+  form.onsubmit = async e => {
+    e.preventDefault();
+    const fd = Object.fromEntries(new FormData(form));
+    if (pendingDp) fd.photo = pendingDp;
+    const btn = document.getElementById('pb-submit');
+    btn.disabled = true; btn.textContent = 'Code bheja ja raha hai…';
+    try {
+      await post('/api/register', fd);
+      toast('Code email par bheja gaya hai');
+      document.getElementById('pb-codebox').innerHTML = `<hr>
+        <label>${esc(fd.email)} par aaya 6-ank ka code dalo</label>
+        <input id="pb-otp" inputmode="numeric" maxlength="6" placeholder="123456" autocomplete="one-time-code">
+        <button class="btn ok" style="width:100%" id="pb-verify">Code Daal Kar Player Banao</button>
+        <p class="muted center">Code nahi aaya? Ek minute baad upar wala button dobara dabao.</p>`;
+      document.getElementById('pb-otp').focus();
+      document.getElementById('pb-verify').onclick = async () => {
+        try {
+          const d = await post('/api/register/verify',
+            { email: fd.email, code: document.getElementById('pb-otp').value, keepSession: !!me });
+          if (!me) { me = d.user; nav(); }
+          playerBanaoSuccess(d.user, ctx);
+        } catch (err) { toast(err.message); }
+      };
+    } catch (err) { toast(err.message); }
+    btn.disabled = false; btn.textContent = 'Email par Code Bhejo';
+  };
+}
+function playerBanaoSuccess(user, ctx) {
+  try { sessionStorage.removeItem('blcs-player-banao-ctx'); } catch {}
+  if (ctx && ctx.pick)
+    try { sessionStorage.setItem('blcs-pending-pick',
+      JSON.stringify({ pick: ctx.pick, player: { id: user.id, name: user.name } })); } catch {}
+  const back = ctx && ctx.from && ctx.from !== '#/player-banao' ? ctx.from : null;
+  app.innerHTML = `<div class="card pb-card center">
+    <div class="pb-tick">✓</div>
+    <h2>Player Ban Gaya!</h2>
+    <p><strong>${nameJersey(user)}</strong><br><span class="muted">${esc(user.style || '')}${user.mobile ? ' • 📱 ' + esc(user.mobile) : ''}</span></p>
+    <p class="muted" style="margin-bottom:4px">Player ID — yehi ID se khiladi team/match mein judega</p>
+    <div class="pb-id">${esc(user.id)}</div>
+    <button type="button" class="btn ghost" onclick="copyPlayerId('${esc(user.id)}')">📋 Player ID Copy Karo</button>
+    <p class="pb-note" style="text-align:left">Match ya tournament mein add karne par khiladi ke email par OTP approval jayega — woh approve karega tabhi add hoga. Password khiladi ko bata do, woh baad mein badal sakta hai.</p>
+    <div class="row">
+      ${back ? `<a class="btn" href="${esc(back)}">↩ Wapas Jao, Khiladi Jodo</a>` : ''}
+      <a class="btn ${back ? 'ghost' : ''}" href="#/player/${esc(user.id)}">Player ki Profile Dekho</a>
+      ${back ? '' : '<a class="btn ghost" href="#/">Home</a>'}
+    </div>
+  </div>`;
+  window.scrollTo(0, 0);
+}
+async function copyPlayerId(id) {
+  try { await navigator.clipboard.writeText(id); toast('Player ID copy ho gayi: ' + id); }
+  catch { toast('Player ID: ' + id); }
 }
 
 // ---------- Password bhool gaye (email code se naya password) ----------
@@ -499,7 +635,7 @@ async function viewTopRanking() {
   }
 }
 async function viewPlayers() {
-  app.innerHTML = topRankingBtn + `<div class="card"><h2>Khiladi Dhundho</h2>
+  app.innerHTML = topRankingBtn + `<button type="button" class="btn newplayerbtn big" onclick="openPlayerBanao(null)">➕ Naya Player Banao — Photo, Mobile, Role sab ek page par</button>` + `<div class="card"><h2>Khiladi Dhundho</h2>
     <input id="q" type="search" autocomplete="off" placeholder="Naam ya Player ID likho (jaise BLCS-XXXX)">
     <div id="results"><p class="muted">Player ka naam ya Player ID likho, profile yahin aa jayegi.</p></div></div>
     <div id="leaderboard"></div>`;
@@ -538,7 +674,7 @@ async function viewPlayer(id) {
     <div class="card pf-card">${dpHtml}
     <h2 class="pf-name">${nameJersey(player)}</h2><span class="pf-id">${esc(player.id)}</span>
     <p class="pf-line">${esc(player.style)} • ${esc(player.battingPosition)}${player.city ? ' • ' + esc(player.city) : ''}<br>
-    Batting: ${esc(player.battingHand)}-hand • Bowling: ${esc(player.bowlingHand)}-arm ${esc(player.bowlingStyle)}</p>
+    Batting: ${esc(player.battingHand)}-hand • Bowling: ${esc(player.bowlingHand)}-arm ${esc(player.bowlingStyle)}${isMe && me.mobile ? `<br>📱 Mobile: ${esc(me.mobile)} <span class="muted">(sirf aapko dikhta hai)</span>` : ''}</p>
     <div class="pf-caps">
       <span class="pf-cap orange${career.runs > 0 ? '' : ' dim'}">🧢 Orange Cap${career.runs > 0 ? ' • ' + career.runs + ' run' : ''}</span>
       <span class="pf-cap purple${career.wickets > 0 ? '' : ' dim'}">🧢 Purple Cap${career.wickets > 0 ? ' • ' + career.wickets + ' wicket' : ''}</span>
@@ -559,7 +695,7 @@ async function viewPlayer(id) {
       <button type="button" class="btn ghost" onclick="toggleEditProfile()">✏️ Profile Sudharo</button>
       <button type="button" class="btn ghost" onclick="downloadBackup()">⬇️ Mera Data Backup</button>
       ${me.isAdmin ? '<a class="btn" href="#/admin">👑 Admin Panel</a>' : ''}</div>
-      <div id="editprofilebox" hidden>${editProfileForm(player)}</div>` : ''}
+      <div id="editprofilebox" hidden>${editProfileForm({ ...player, mobile: me.mobile || '' })}</div>` : ''}
     ${(recentMatches || []).length ? `<div class="card"><h3>Purane Match</h3>
       ${recentMatches.map(m => `<a class="searchresult" href="#/match/${m.matchId}">
         <span class="grow"><strong>${esc(m.teamA)} vs ${esc(m.teamB)}</strong><br>
@@ -591,7 +727,10 @@ function editProfileForm(p) {
   return `<form id="editprofileform" class="card" style="margin-top:10px">
     <h3>Profile Sudharo</h3>
     <label>Poora Naam</label><input name="name" required value="${esc(p.name)}">
-    <label>Gaon / Sheher</label><input name="city" value="${esc(p.city || '')}" placeholder="Jaise: Gaya">
+    <div class="row"><div><label>Mobile Number</label>
+      <input name="mobile" type="tel" inputmode="numeric" maxlength="13" value="${esc(p.mobile || '')}" placeholder="9876543210"></div>
+    <div><label>Gaon / Sheher</label><input name="city" value="${esc(p.city || '')}" placeholder="Jaise: Gaya"></div></div>
+    <p class="muted">Mobile number sirf aapko dikhta hai, sabko nahi. Phone par code nahi aata.</p>
     <div class="row"><div><label>Batting Hand</label>${sel('battingHand', ['Right', 'Left'], p.battingHand)}</div>
     <div><label>Role</label>${sel('role', ['Batsman', 'Bowler', 'All-rounder', 'Wicket-keeper'], p.role)}</div></div>
     <div class="row"><div><label>Bowling Hand</label>${sel('bowlingHand', ['Right', 'Left'], p.bowlingHand)}</div>
@@ -627,7 +766,8 @@ async function setJersey() {
 function playerPicker(id, label) {
   return `<label>${label} — Player ID se khiladi jodo</label>
   <div class="row"><input id="${id}-search" placeholder="Naam ya Player ID dhundho"><button type="button" class="btn ghost" style="flex:0" onclick="searchPick('${id}')">Dhundho</button></div>
-  <div id="${id}-results"></div><div id="${id}-chosen"></div><div id="${id}-captainbox"></div>`;
+  <div id="${id}-results"></div><div id="${id}-chosen"></div><div id="${id}-captainbox"></div>
+  ${newPlayerBtn(id)}`;
 }
 // Normal Match page — Affu ke screenshot jaisa design
 const nmPeople = '<svg viewBox="0 0 64 44" aria-hidden="true"><circle cx="32" cy="13" r="9"/><path d="M14 42c1-11 8-17 18-17s17 6 18 17z"/><circle cx="11" cy="18" r="7"/><path d="M0 40c1-8 5-13 12-14 2 3 3 7 3 14z"/><circle cx="53" cy="18" r="7"/><path d="M52 26c7 1 11 6 12 14H49c0-7 1-11 3-14z"/></svg>';
@@ -643,7 +783,8 @@ function nmPlayerPicker(id, label) {
   return `<section class="nm-pickercard"><div class="nm-pickerhead"><span class="nm-people small">${nmPeople}</span><strong>${label} — Player ID se khiladi jodo</strong></div>
   <div class="nm-searchrow"><span class="nm-inputwrap"><span class="nm-person">${nmPerson}</span><input id="${id}-search" placeholder="Naam ya Player ID dhundo!" aria-label="${label} dhundo"></span>
   <button type="button" class="nm-dhundo" onclick="searchPick('${id}')">Dhundo</button></div>
-  <div id="${id}-results"></div><div id="${id}-chosen" class="nm-chosen"></div><div id="${id}-captainbox"></div></section>`;
+  <div id="${id}-results"></div><div id="${id}-chosen" class="nm-chosen"></div><div id="${id}-captainbox"></div>
+  ${newPlayerBtn(id)}</section>`;
 }
 function nmRule(name, label) {
   return `<label class="nm-rule"><span>${label}</span><input type="checkbox" name="${name}" checked><span class="nm-tick" aria-hidden="true">✓</span></label>`;
@@ -655,7 +796,7 @@ async function searchPick(id) {
   document.getElementById(id + '-results').innerHTML = players.map(p =>
     `<div class="switch"><span class="playerline">${avatar(p)}<span>${nameJersey(p)} <span class="chip">${esc(p.id)}</span> <span class="muted">${esc(p.style)}</span></span></span>
      <button type="button" class="btn ghost" onclick="pickPlayer('${id}','${p.id}','${esc(p.name)}')">Add Karo</button></div>`).join('')
-    || '<p class="muted">Nahi mila. Bina Player ID koi add nahi hoga — pehle uska account banwao.</p>';
+    || `<p class="muted">Nahi mila. Bina Player ID koi add nahi hoga.</p>${newPlayerBtn(id)}`;
 }
 function pickPlayer(id, pid, name) {
   if (!chosen[id].some(p => p.id === pid)) chosen[id].push({ id: pid, name });
@@ -779,7 +920,7 @@ function nmMatchDetails() {
   </section>`;
 }
 async function viewNewMatch(tournamentId = null, fixtureId = null) {
-  if (!me) { app.innerHTML = '<div class="card">Match karwane ke liye pehle <a href="#/login">login</a> karo. Account nahi hai to <a href="#/register">free account banao</a>.</div>'; return; }
+  if (!me) { app.innerHTML = '<div class="card">Match karwane ke liye pehle <a href="#/login">login</a> karo. Account nahi hai to <a href="#/player-banao">Player Banao</a> se free account banao.</div>'; return; }
   chosen.teamA = [{ id: me.id, name: me.name }]; chosen.teamB = [];
   captainChoice.teamA = me.id; captainChoice.teamB = null;
   matchLogos = { A: null, B: null };
@@ -843,6 +984,7 @@ async function viewNewMatch(tournamentId = null, fixtureId = null) {
     updateTossTeamLabels();
     toast('Fixture ki dono team aa gayi — toss karke Match Banao dabao');
   }
+  consumePendingPick('teamA'); consumePendingPick('teamB');
   document.getElementById('matchform').onsubmit = async e => {
     e.preventDefault();
     const fd = new FormData(e.target);
@@ -1287,7 +1429,7 @@ async function route() {
     if (parts[0] === 'admin') return await viewAdmin();
     if (parts[0] === 'login') return authForm(false);
     if (parts[0] === 'forgot-password') return viewForgot();
-    if (parts[0] === 'register') return authForm(true);
+    if (parts[0] === 'register' || parts[0] === 'player-banao') return viewPlayerBanao();
     if (parts[0] === 'players') return await viewPlayers();
     if (parts[0] === 'top-ranking') return await viewTopRanking();
     if (parts[0] === 'player') return await viewPlayer(parts[1]);
@@ -1329,4 +1471,4 @@ if ('serviceWorker' in navigator) {
 }
 (async () => { me = (await api('/api/me').catch(() => ({}))).user || null; route(); flushQueue(); })();
 
-// version: 20261225-34-cache-force
+// version: 20261225-35-player-banao

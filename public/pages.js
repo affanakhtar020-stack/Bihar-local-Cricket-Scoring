@@ -90,7 +90,7 @@ function viewPrivacyHelp() {
       <li><strong>Phone par app:</strong> Home screen par icon lagao — Android par Install/Add to Home screen, iPhone par Safari Share → Add to Home Screen.</li>
     </ol>
     <div class="row">
-      <a class="btn" href="#/register">Free Account Banao</a>
+      <a class="btn" href="#/player-banao">👤 Player Banao — Free</a>
       <a class="btn ghost" href="#/new-match">Match Banao</a>
       <a class="btn ghost" href="#/">Home</a>
     </div>
@@ -254,7 +254,7 @@ const HP_TROPHY = `<svg viewBox="0 0 120 150" aria-hidden="true"><defs>
   <rect x="46" y="113" width="28" height="12" rx="2" fill="url(#hpgold)"/>
   <g fill="#3A2403"><circle cx="60" cy="34" r="5"/><path d="M60 39l-3 14 7 10 3-2-5-9 4-8 9-6-2-4-10 5z"/><path d="M66 34l14-12 3 3-13 13z"/></g>
   <path d="M34 24q-4 22 8 36" stroke="rgba(255,255,255,.75)" stroke-width="5" fill="none" stroke-linecap="round"/></svg>`;
-const HP_BATBALL = `<img src="/logo.png?v=20261224-29-topranking" alt="Bihar Local Cricket logo" width="92" height="92">`;
+const HP_BATBALL = `<img src="/logo.png?v=20261225-35-player-banao" alt="Bihar Local Cricket logo" width="92" height="92">`;
 function homeMatchRow(m) {
   const inn = m.state ? m.state.innings[m.state.current] : null;
   const score = inn ? `${inn.runs}/${inn.wickets} <small>(${overs(inn.legalBalls)} Ov)</small>` : '<small>Approval baaki</small>';
@@ -429,7 +429,7 @@ function pickLogo(id) {
   const f = document.getElementById('teamlogofile'); if (f) f.value = '';
 }
 async function viewMyTeams() {
-  if (!me) { app.innerHTML = '<div class="card">Apni team save karne ke liye pehle <a href="#/login">login</a> karo. Account nahi hai to <a href="#/register">free account banao</a>.</div>'; return; }
+  if (!me) { app.innerHTML = '<div class="card">Apni team save karne ke liye pehle <a href="#/login">login</a> karo. Account nahi hai to <a href="#/player-banao">Player Banao</a> se free account banao.</div>'; return; }
   await loadMyTeams();
   const editing = editTeamId ? myTeams.find(t => t.id === editTeamId) : null;
   chosen.myTeam = editing ? editing.players.map(pl => ({ id: pl.id, name: pl.name }))
@@ -461,7 +461,7 @@ async function viewMyTeams() {
     <div class="row"><button class="btn" onclick="saveTeam()">${editing ? 'Team Save Karo' : 'Team Banao, Save Karo'}</button>
     ${editing ? '<button class="btn ghost" onclick="editTeamId=null;viewMyTeams()">Cancel</button>' : ''}</div>
   </div>`;
-  renderChosen('myTeam');
+  renderChosen('myTeam'); consumePendingPick('myTeam');
   const fileInput = document.getElementById('teamlogofile');
   fileInput.onchange = async () => {
     try {
@@ -624,7 +624,7 @@ async function viewTournament(id) {
       <button class="btn" onclick="joinTeam('${t.id}')">Team Jodo, OTP Bhejo</button>` : '<p>Team jodne ke liye <a href="#/login">login</a> karo.</p>'}
   </div>
   <h3>Tournament ke Match</h3>${d.matches.map(matchCard).join('') || '<div class="card muted">Abhi koi match nahi hua.</div>'}`;
-  if (me) renderChosen('tourney');
+  if (me) { renderChosen('tourney'); consumePendingPick('tourney'); }
 }
 function useSavedTeamTourney() {
   const team = myTeams.find(t => t.id === document.getElementById('savedTourney').value);

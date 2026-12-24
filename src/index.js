@@ -32,6 +32,9 @@ async function ensureSchema(env) {
   const names = cols.results.map(c => c.name);
   if (!names.includes('jersey_number')) await env.DB.prepare('ALTER TABLE users ADD COLUMN jersey_number INTEGER').run();
   if (!names.includes('photo')) await env.DB.prepare('ALTER TABLE users ADD COLUMN photo TEXT').run();
+  // Mobile number — sirf jaankari ke liye (phone OTP nahi, usmein paisa lagta hai).
+  // Account ka pakka niyam email code wala hi hai. Number public kabhi nahi dikhta.
+  if (!names.includes('mobile')) await env.DB.prepare("ALTER TABLE users ADD COLUMN mobile TEXT DEFAULT ''").run();
   // Meri Team (save ki hui team) — purana data tode bina migration
   await env.DB.prepare(`CREATE TABLE IF NOT EXISTS teams (
     id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, name TEXT NOT NULL,
@@ -94,6 +97,17 @@ function cleanJersey(v) {
   const n = Number(v);
   if (!Number.isInteger(n) || n < 1 || n > 999) throw new Error('Jersey number 1 se 999 ke beech hona chahiye');
   return n;
+}
+// Mobile number saaf karo: khaali chalega, likho to 10 ank ka sahi number ho.
+// +91 / 91 / space / dash apne aap hat jayega. Ye sirf jaankari hai, OTP is par nahi jata.
+function cleanMobile(v) {
+  if (v === null || v === undefined || String(v).trim() === '') return '';
+  let d = String(v).replace(/[\s\-()]/g, '');
+  if (d.startsWith('+91')) d = d.slice(3);
+  else if (d.startsWith('91') && d.length === 12) d = d.slice(2);
+  else if (d.startsWith('0') && d.length === 11) d = d.slice(1);
+  if (!/^[6-9]\d{9}$/.test(d)) throw new Error('Mobile number 10 ank ka sahi likho (jaise: 9876543210), ya khaali chhod do');
+  return d;
 }
 function cleanPhoto(v) {
   if (v === null || v === undefined || v === '') return null;
@@ -324,7 +338,7 @@ async function currentUser(env, req) {
   if (!m) return null;
   const row = await env.DB.prepare('SELECT user_id, expires_at FROM sessions WHERE token_hash=?').bind(await sha256(m[1])).first();
   if (!row || row.expires_at < now()) return null;
-  return env.DB.prepare('SELECT id,name,email,city,batting_hand,bowling_hand,bowling_style,role,batting_position,jersey_number,is_admin,(photo IS NOT NULL) AS has_photo FROM users WHERE id=?').bind(row.user_id).first();
+  return env.DB.prepare('SELECT id,name,email,mobile,city,batting_hand,bowling_hand,bowling_style,role,batting_position,jersey_number,is_admin,(photo IS NOT NULL) AS has_photo FROM users WHERE id=?').bind(row.user_id).first();
 }
 async function makeSession(env, userId) {
   const token = uid() + uid();
@@ -612,7 +626,7 @@ export default {
       const me = await currentUser(env, req);
       // ---------- Auth ----------
       if (path === '/api/register' && req.method === 'POST') {
-        const { name, email, password, city, battingHand, bowlingHand, bowlingStyle, role, battingPosition, jerseyNumber, photo } = body;
+        const { name, email, password, mobile, city, battingHand, bowlingHand, bowlingStyle, role, battingPosition, jerseyNumber, photo } = body;
         if (!name || !validEmail(email) || !password || password.length < 6) return err('Naam, sahi email aur kam se kam 6 akshar ka password chahiye');
         // Spam rok: ek phone/net se 1 ghante mein 5 se zyada naya account nahi,
         // ek email par 1 minute se pehle dobara code nahi
@@ -623,7 +637,7 @@ export default {
         const exists = await env.DB.prepare('SELECT id FROM users WHERE email=?').bind(email.toLowerCase()).first();
         if (exists) return err('Is email se account pehle se hai, login karo');
         const code = otpCode();
-        const data = { name, email: email.toLowerCase(), passwordHash: await hashPassword(password), city: city || '',
+        const data = { name, email: email.toLowerCase(), passwordHash: await hashPassword(password), mobile: cleanMobile(mobile), city: city || '',
           battingHand: battingHand || 'Right', bowlingHand: bowlingHand || 'Right', bowlingStyle: bowlingStyle || 'None',
           role: role || 'Batsman', battingPosition: battingPosition || 'Middle Order',
           jerseyNumber: cleanJersey(jerseyNumber), photo: cleanPhoto(photo) };
@@ -647,11 +661,16 @@ export default {
         while (await env.DB.prepare('SELECT id FROM users WHERE id=?').bind(id).first()) id = playerCode();
         // Sabse pehla account website owner (admin) hai
         const userCount = await env.DB.prepare('SELECT COUNT(*) c FROM users').first();
-        await env.DB.prepare(`INSERT INTO users (id,name,email,password_hash,city,batting_hand,bowling_hand,bowling_style,role,batting_position,jersey_number,photo,created_at,is_admin)
-          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(id, d.name, d.email, d.passwordHash, d.city, d.battingHand, d.bowlingHand, d.bowlingStyle, d.role, d.battingPosition, d.jerseyNumber ?? null, d.photo ?? null, now(), userCount.c === 0 ? 1 : 0).run();
+        await env.DB.prepare(`INSERT INTO users (id,name,email,password_hash,mobile,city,batting_hand,bowling_hand,bowling_style,role,batting_position,jersey_number,photo,created_at,is_admin)
+          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(id, d.name, d.email, d.passwordHash, d.mobile || '', d.city, d.battingHand, d.bowlingHand, d.bowlingStyle, d.role, d.battingPosition, d.jerseyNumber ?? null, d.photo ?? null, now(), userCount.c === 0 ? 1 : 0).run();
         await env.DB.prepare('DELETE FROM pending_registrations WHERE email=?').bind(row.email).run();
         const user = await env.DB.prepare('SELECT * FROM users WHERE id=?').bind(id).first();
-        return json({ ok: true, user: { ...publicUser(user), email: user.email } }, 200, { 'set-cookie': await makeSession(env, id) });
+        const created = { ...publicUser(user), email: user.email, mobile: user.mobile || '' };
+        // Team/match banane wala login khiladi dost ka naya player banaye to uska
+        // apna login waisa hi rahega — naya khiladi Player ID se jud jayega.
+        // Account phir bhi email code se hi khula hai, niyam barkarar hai.
+        if (body.keepSession && me) return json({ ok: true, created: true, user: created });
+        return json({ ok: true, user: created }, 200, { 'set-cookie': await makeSession(env, id) });
       }
       if (path === '/api/login' && req.method === 'POST') {
         // Spam rok: ek email par 15 minute mein 10 se zyada koshish nahi
@@ -659,7 +678,7 @@ export default {
           return err('Bahut baar koshish ho gayi. 15 minute baad login karo.', 429);
         const user = await env.DB.prepare('SELECT * FROM users WHERE email=?').bind((body.email || '').toLowerCase()).first();
         if (!user || !(await checkPassword(body.password || '', user.password_hash))) return err('Email ya password galat hai', 401);
-        return json({ ok: true, user: { ...publicUser(user), email: user.email } }, 200, { 'set-cookie': await makeSession(env, user.id) });
+        return json({ ok: true, user: { ...publicUser(user), email: user.email, mobile: user.mobile || '' } }, 200, { 'set-cookie': await makeSession(env, user.id) });
       }
       // ---------- Password bhool gaye (email code se naya password) ----------
       // Suraksha: email account hai ya nahi, bahar wale ko pata nahi chalega —
@@ -703,7 +722,7 @@ export default {
         return json({ ok: true, message: 'Naya password ban gaya hai. Ab naye password se Sign In karo.' });
       }
       if (path === '/api/logout') return json({ ok: true }, 200, { 'set-cookie': 'blcs_session=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0' });
-      if (path === '/api/me') return json({ user: me ? { ...publicUser(me), email: me.email, isAdmin: !!me.is_admin } : null });
+      if (path === '/api/me') return json({ user: me ? { ...publicUser(me), email: me.email, mobile: me.mobile || '', isAdmin: !!me.is_admin } : null });
       // ---------- Admin Panel (sirf website owner Affan Ansari) ----------
       if (path.startsWith('/api/admin/')) {
         if (!me || !me.is_admin) return err('Ye sirf website owner ke liye hai', 403);
@@ -793,15 +812,16 @@ export default {
         const bowlingStyle = pick(body.bowlingStyle, ['None', 'Fast', 'Medium', 'Spin', 'Off-Spin', 'Leg-Spin'], me.bowling_style);
         const role = pick(body.role, ['Batsman', 'Bowler', 'All-rounder', 'Wicket-keeper'], me.role);
         const battingPosition = pick(body.battingPosition, ['Opener', 'Middle Order', 'Finisher', 'Tail Ender'], me.batting_position);
+        const mobile = 'mobile' in body ? cleanMobile(body.mobile) : (me.mobile || '');
         if ('photo' in body) {
-          await env.DB.prepare(`UPDATE users SET name=?,city=?,batting_hand=?,bowling_hand=?,bowling_style=?,role=?,batting_position=?,jersey_number=?,photo=? WHERE id=?`)
-            .bind(name, city, battingHand, bowlingHand, bowlingStyle, role, battingPosition, jersey, cleanPhoto(body.photo), me.id).run();
+          await env.DB.prepare(`UPDATE users SET name=?,mobile=?,city=?,batting_hand=?,bowling_hand=?,bowling_style=?,role=?,batting_position=?,jersey_number=?,photo=? WHERE id=?`)
+            .bind(name, mobile, city, battingHand, bowlingHand, bowlingStyle, role, battingPosition, jersey, cleanPhoto(body.photo), me.id).run();
         } else {
-          await env.DB.prepare(`UPDATE users SET name=?,city=?,batting_hand=?,bowling_hand=?,bowling_style=?,role=?,batting_position=?,jersey_number=? WHERE id=?`)
-            .bind(name, city, battingHand, bowlingHand, bowlingStyle, role, battingPosition, jersey, me.id).run();
+          await env.DB.prepare(`UPDATE users SET name=?,mobile=?,city=?,batting_hand=?,bowling_hand=?,bowling_style=?,role=?,batting_position=?,jersey_number=? WHERE id=?`)
+            .bind(name, mobile, city, battingHand, bowlingHand, bowlingStyle, role, battingPosition, jersey, me.id).run();
         }
-        const user = await env.DB.prepare('SELECT id,name,email,city,batting_hand,bowling_hand,bowling_style,role,batting_position,jersey_number,(photo IS NOT NULL) AS has_photo FROM users WHERE id=?').bind(me.id).first();
-        return json({ ok: true, user: { ...publicUser(user), email: user.email } });
+        const user = await env.DB.prepare('SELECT id,name,email,mobile,city,batting_hand,bowling_hand,bowling_style,role,batting_position,jersey_number,(photo IS NOT NULL) AS has_photo FROM users WHERE id=?').bind(me.id).first();
+        return json({ ok: true, user: { ...publicUser(user), email: user.email, mobile: user.mobile || '' } });
       }
       const photoMatch = path.match(/^\/api\/players\/([\w-]+)\/photo$/);
       if (photoMatch && req.method === 'GET') {

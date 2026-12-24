@@ -4,6 +4,7 @@ CREATE TABLE IF NOT EXISTS users (
   name TEXT NOT NULL,
   email TEXT NOT NULL UNIQUE,
   password_hash TEXT NOT NULL,       -- PBKDF2 salt:hash
+  mobile TEXT DEFAULT '',            -- sirf jaankari ke liye, phone OTP nahi; public kabhi nahi dikhta
   city TEXT DEFAULT '',
   batting_hand TEXT DEFAULT 'Right',
   bowling_hand TEXT DEFAULT 'Right',
@@ -110,6 +111,7 @@ CREATE TABLE IF NOT EXISTS tournament_fixtures (
 );
 CREATE INDEX IF NOT EXISTS idx_fixtures_tournament ON tournament_fixtures(tournament_id, created_at);
 -- users.is_admin INTEGER DEFAULT 0  (sabse pehla account = website owner)
+-- users.mobile TEXT DEFAULT ''  (purani table mein migration se judta hai, src/index.js ensureSchema)
 -- matches.scorer_id TEXT  (dusra scorer, purani table mein migration se judta hai)
 -- matches.youtube_url TEXT  (YouTube live link, purani table mein migration se judta hai)
 CREATE TABLE IF NOT EXISTS rate_limits (
