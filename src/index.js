@@ -273,7 +273,7 @@ export default {
       headers.set('content-type', types[ext] || 'text/html; charset=utf-8');
       headers.delete('content-disposition');
       // Phone purani cached file na pakde (naya button/feature turant dikhe)
-      if (['.html', '.js', '.css'].includes(ext) || !ext) headers.set('cache-control', 'no-cache, must-revalidate');
+      if (['.html', '.js', '.css', '.xml'].includes(ext) || !ext) headers.set('cache-control', 'no-cache, must-revalidate');
       return new Response(assetRes.body, { status: assetRes.status, statusText: assetRes.statusText, headers });
     }
     const body = req.method === 'POST' ? await req.json().catch(() => ({})) : {};

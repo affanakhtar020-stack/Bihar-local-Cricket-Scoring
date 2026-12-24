@@ -1,0 +1,782 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Bihar Local Cricket Scoring — Bolti Commentary XML
+     Owner: Affan Ansari. Saare jumle original Roman Hindi mein hain.
+     Andaaz Indian live Hindi commentary se liya gaya hai, kisi commentator
+     ke jumle ya awaaz copy nahi hai. {S} {B} jaise nishaan asal naam aur
+     asal score se website par badal jate hain, isliye number hamesha sahi rehte hain. -->
+<commentary version="1" language="Roman Hindi" owner="Affan Ansari">
+  <commentators>
+    <commentator id="affan" name="Affan Ansari" short="Affan" role="Ball-by-ball khabar, josh aur hook line" andaaz="Josh bhari shuruaat, bade pal par unchi awaaz, sunne wale ko baandh kar rakhna"/>
+    <commentator id="nafees" name="Mohammad Nafees" short="Nafees" role="Expert charcha, takneek, kahani, muhavare aur shayari" andaaz="Gehri charcha, saaf bhasha, takneeki samajh, sahi pal par muhavara aur shayari"/>
+  </commentators>
+  <andaaz>
+    <khoobi naam="Josh aur hook line">Over ki shuruaat, milestone ball, hat-trick ball aur naya khiladi aane par hook line se sunne wale ko baandho.</khoobi>
+    <khoobi naam="Gehri charcha aur kahani">Khiladi ki kahani, match ki kahani aur har mod ke peeche ki wajah batao, sirf score mat dohrao.</khoobi>
+    <khoobi naam="Saaf bhasha">Chhote saaf jumle, sahi shabd, bina bheed-bhaad ke baat seedha dil tak pahunchao.</khoobi>
+    <khoobi naam="Takneeki samajh">Pair, kalaai, line-length, field ki sajawat — takneek ko aasaan shabdon mein samjhao.</khoobi>
+    <khoobi naam="Muhavare aur shayari">Natija saaf hone ke baad, kam aur sahi pal par muhavara ya shayari lao, har ball par nahi.</khoobi>
+    <khoobi naam="Suspense">Ball se pehle hisaab aur khatra batao, ek ball ko sawal banao, phir natija, disha, josh aur matlab ke kram mein bolo.</khoobi>
+    <khoobi naam="Prediction">Prediction hamesha shart ke saath rakho, pakki baat kabhi mat kaho. Number asal score se hi aayein.</khoobi>
+  </andaaz>
+  <categories>
+    <category id="aakhri-over" title="Aakhri over">
+      <line> Aakhri over chal raha hai doston! Jeet ke liye {need} run chahiye, {ballsLeft} ball baaki hain. Har ball par dil ki dhadkan badh rahi hai!</line>
+      <line> Aakhri over ka romanch! {ballsLeft} ball mein {need} run, jo shaant raha wahi jeetega.</line>
+      <line> Faisla ab inhi ballon mein hoga doston, {need} run chahiye aur {ballsLeft} ball haath mein hain.</line>
+    </category>
+    <category id="ball-ask" title="Ball Ask">
+      <line>{main}, is samay match kis ore ja raha hai?</line>
+      <line>{main}, aapko kya lagta hai, agla over kiske naam rahega?</line>
+      <line>{main}, pitch par aapki nazar mein sabse badi baat kya hai?</line>
+    </category>
+    <category id="bye" title="Bye Leg Bye">
+      <line>{byeNaam} ke {runs} run. Ball keeper ke paas se nikli, batsman ne daud kar run poora kiya.</line>
+      <line>{runs} {byeNaam} run mile. Fielding team ko chaukanna rehna hoga, ye chhote run match mein bade saabit hote hain.</line>
+      <line>{byeNaam} ke {runs} run jud gaye doston. Bina bat lage run banna bowling team ko khalta hai.</line>
+      <line>{byeNaam} ke {runs} run jud gaye. Keeper aur fielder ke beech taal-mel ki kami saaf dikhai di doston.</line>
+    </category>
+    <category id="chauka" title="Chauka">
+      <line>CHAUKA! {S} ne kamaal ka shot khela, ball boundary ke bahar! {B} ke paas koi jawaab nahi tha.</line>
+      <line>Shandaar chauka! {S} ki timing dekhne layak thi, fielder sirf dekhta reh gaya.</line>
+      <line>CHAUKA! {S} ne gap dhoondha aur ball ko seema rekha ke paar bheja. Kya baat hai!</line>
+      <line>Behtareen chauka {S} ka, chaar run! Bowler {B} par dabav badh gaya hai.</line>
+      <line>Chauka lag gaya doston! {S} ne ball ko aise bheja ki fielder ke paas mauka hi nahi tha.</line>
+      <line>Kya placement hai {S} ki! Ball do fielders ke beech se nikli aur seema paar, chauka aur chaar run pakke.</line>
+      <line>CHAUKA! {B} ki ball par {S} ka jawab, bat se nikli ball seedha boundary tak. Taaliyan goonj uthi hain.</line>
+      <line>Aankhon ko sukoon dene wala shot {S} ka, chauka! Timing aur jagah dono ekdam sahi theen.</line>
+      <line>Chauka, chaar run! {S} ne mauka dekha aur ball ko khaali jagah mein dhakel diya. Bowler soch mein pad gaya hai.</line>
+      <line>CHAUKA! {S} aaj poori lay mein hain, ball bat se lagte hi seema ki ore daud gayi.</line>
+      <line>Chauka! {S} ne ball ko raasta dikhaya, fielder peeche reh gaya. Ye shot dekh kar maidan jhoom utha hai.</line>
+      <line>CHAUKA doston! {B} ki ek galti aur {S} ne sazaa de di. Chaar run aur dabav bowler par.</line>
+      <line>Kya baat hai {S} ki! Halke haathon se chauka, jaise ball ko seema tak chhod aaye hon.</line>
+      <line>Chauka lag gaya! {S} ki aankh ball par jami thi, shot ekdam saaf tha. {B} ko ab kuch naya karna hoga.</line>
+      <line>CHAUKA! {S} ne ball ko gap mein aise bheja jaise raasta pehle se bana ho. Timing ekdam saaf thi doston.</line>
+      <line>Chauka! Halka sa bat ghumaya {S} ne aur ball seema tak daud gayi. Ye taakat nahi, ye kala hai.</line>
+      <line>CHAUKA doston! {B} ki ball aur {S} ka jawab cover ki ore, fielder ke paas mauka hi nahi tha.</line>
+      <line>Kya placement hai! {S} ne do fielders ke beech se chauka nikaala, chaar run aur taaliyon ka shor.</line>
+    </category>
+    <category id="chauka-lagatar2" title="Lagatar dusra chauka">
+      <line> Lagatar dusra chauka! {S} ne gap dhoondhna seekh liya hai, {B} ko line badalni hi hogi.</line>
+      <line> Dusra chauka lagatar doston! Timing aur jagah dono kamaal ke hain, bowler par dabav saaf hai.</line>
+    </category>
+    <category id="chhakka" title="Chhakka">
+      <line>CHHAKKA! {S} ne lamba chhakka jada, ball hawa mein aur seedha boundary ke paar!</line>
+      <line>Kya shot hai! {S} ne {B} ko chhakka maara, darshak khade ho gaye hain!</line>
+      <line>CHHAKKA! {S} ki taakat ka pradarshan, ball bahut door gayi hai.</line>
+      <line>Uda diya! {S} ne chhakka lagaya, bowler {B} hairan pareshan hai.</line>
+      <line>Chhakka lag gaya doston! {S} ne ball ko aasmaan ki sair kara di, fielder sirf upar dekhta reh gaya.</line>
+      <line>Kya zor hai {S} ke bat mein! Ball seema ke bahut bahar, chhakka aur chhah run pakke.</line>
+      <line>CHHAKKA! {B} ne ball daali aur {S} ne use darshakon ke beech bhej diya. Mahaul garam ho gaya hai.</line>
+      <line>Lamba, bahut lamba chhakka {S} ka! Ye shot aaj ke match ki sabse badi baaton mein gina jayega.</line>
+      <line>Chhakka, chhah run! {S} ne bina dare bada shot khela aur ball boundary ke paar ja giri. Captain ko field badalna hoga.</line>
+      <line>CHHAKKA! {S} ka bat ghuma aur ball hawa se baatein karti hui seema paar. Kya nazara tha doston!</line>
+      <line>Chhakka! {S} ne ball ko seema ke bahut bahar bheja. Ye taakat bhi hai aur timing bhi.</line>
+      <line>CHHAKKA doston! {B} ki ball aur {S} ka jawab aasmaan mein. Darshak khade hokar taaliyan baja rahe hain.</line>
+      <line>Kya lamba chhakka hai {S} ka! Ball dikhi hi nahi, seedha bahar. Bowler ke chehre par hairaani hai.</line>
+      <line>Chhakka, chhah run! {S} ne maidan ke sabse lambe hisse ki ore ball bheji. Kya shot tha ye!</line>
+      <line>CHHAKKA! Ball itni unchi gayi ki sabki nazar aasmaan par atak gayi, phir seedha seema ke paar giri doston!</line>
+      <line>Chhakka! {S} ne ball ko darshakon ke beech bheja, bheed khadi ho gayi hai, shor goonj raha hai maidan mein!</line>
+      <line>CHHAKKA doston! Doori dekhiye is shot ki, ball boundary se bahut bahar ja giri. {B} sirf dekhta reh gaya.</line>
+      <line>Uda diya {S} ne! Chhakka aur chhah run, ye shot aaj ke match ki sabse badi baat ban sakta hai.</line>
+    </category>
+    <category id="chhakka-lagatar2" title="Lagatar dusra chhakka">
+      <line> Lagatar dusra chhakka! {S} ka bat aaj aag ugal raha hai, {B} ke chehre par chinta saaf hai.</line>
+      <line> Dusra chhakka lagatar! Bheed ka shor badh gaya hai, captain ko field badalna hi hoga.</line>
+    </category>
+    <category id="discussion-answer" title="Discussion Answer">
+      <line>Bilkul {other}. {topic}</line>
+      <line>Dekhiye {other}. {topic}</line>
+      <line>Sahi kaha {other}. {topic}</line>
+      <line>{other}, meri nazar mein baat saaf hai. {topic}</line>
+    </category>
+    <category id="discussion-ask" title="Discussion Ask">
+      <line>{other}, taaza haalat par aapki raay kya hai? {summary}</line>
+      <line>{other}, match yahan se kis ore ja raha hai? {summary}</line>
+      <line>{other}, pitch aur khiladiyon ko dekhte hue aap kya kahenge? {summary}</line>
+      <line>{other}, is samay sabse badi baat kya hai? {summary}</line>
+      <line>{other}, guru, aapki nazar mein agla mod kab aayega? {summary}</line>
+    </category>
+    <category id="dot" title="Dot ball">
+      <line>Dot ball. {B} ki achhi gend, {S} ne roka. Dabav badh raha hai.</line>
+      <line>{B} ne {S} ko baandh kar rakha hai, koi run nahi. Bowler ki jeet is ball par.</line>
+      <line>Koi run nahi. {S} savdhaani se khel rahe hain, {B} line par atke hue hain.</line>
+      <line>Dot ball! {S} shot khelne ki koshish mein the, lekin {B} ne mauka nahi diya.</line>
+      <line>Ek aur dot ball. {B} ki kasawat dekhne layak hai, {S} ko run ka raasta nahi mil raha.</line>
+      <line>Ball roki {S} ne, run koi nahi. Bowler {B} muskurate hue wapas ja rahe hain.</line>
+      <line>Dot ball doston. {S} ne izzat di is ball ko, {B} ne sahi jagah par ball daali thi.</line>
+      <line>Koi run nahi bana. {B} ki line-length ekdam sahi hai, batsman par dabav saaf hai.</line>
+      <line>{S} ne defend kiya, dot ball. Yahi woh pal hai jahan sabr ki pariksha hoti hai.</line>
+      <line>Dot ball! {B} ne {S} ko khulne nahi diya. Agli ball par batsman kuch karne ki koshish karega.</line>
+      <line>Koi run nahi. {B} ne ball sahi jagah rakhi, {S} ko sirf rokna pada.</line>
+      <line>Dot ball doston. Batsman raasta dhoondh raha hai, bowler raasta band kiye khada hai.</line>
+      <line>{S} ne ball ko izzat di, run koi nahi. {B} ki ye kasawat hi unki pehchaan hai.</line>
+      <line>Ek aur dot ball. Scoreboard ruka hai aur dabav batsman ke kandhon par badh raha hai.</line>
+      <line>Dot ball. Dabav ek kadam aur badha, {S} raasta dhoondh rahe hain lekin {B} ne darwaza band rakha hai.</line>
+      <line>Koi run nahi doston. Chhota sa jumla, bada dabav — yahi dot ball ki kahani hai.</line>
+      <line>Dot ball! {B} ki kasawat jaari hai, scoreboard ruka hai aur batsman ki saans tez ho rahi hai.</line>
+    </category>
+    <category id="expert-bye" title="Expert Bye">
+      <line>{main}, ye chhote run aakhir mein bade saabit hote hain. Fielding team ko keeper aur fielder dono ko chaukanna rehna hoga.</line>
+      <line>Sahi kaha {main}. Bina bat lage run banna bowling team ko khalta hai, har run ki keemat hai is match mein.</line>
+    </category>
+    <category id="expert-chase-note" title="Expert Chase Note">
+      <line> Jeet ke liye {need} run chahiye aur {ballsLeft} ball baaki hain, isliye har ball ab final jaisi hai.</line>
+      <line> Hisaab saaf hai doston, {ballsLeft} ball mein {need} run. Ek dot ball bhi yahan bhaari padegi.</line>
+    </category>
+    <category id="expert-chauka" title="Expert Chauka">
+      <line>{main}, timing aur placement dono kamaal ke the. Ye chauka batata hai ki pitch batting ke paksh mein hai aur {S} poori lay mein hain.</line>
+      <line>Sahi kaha {main}, ye chauka hai. {B} ne thodi si jagah di aur {S} ne turant sazaa di. Field mein badlaav ki zaroorat saaf dikh rahi hai.</line>
+      <line>{main}, ye chauka sirf chaar run nahi hai, ye bowler ke hausle par chot hai. Run rate {rr} chal raha hai, captain ko field sajana hoga.</line>
+      <line>{main}, is chauka shot mein sabse badi baat timing thi. Ball bat se lagte hi pata chal gaya tha ki seema paar jayegi.</line>
+    </category>
+    <category id="expert-chhakka" title="Expert Chhakka">
+      <line>{main}, ye sirf chhakka nahi tha, ye bowler par seedha hamla tha. {B} ko ab line badalni hogi, warna ye over bahut mehenga padega.</line>
+      <line>Bilkul {main}, is chhakka shot mein {S} ne ball ki lambai pehle hi padh li thi. Pitch par shot khelna aasaan lag raha hai, captain ko boundary par suraksha badhani hogi.</line>
+      <line>{main}, is chhakka shot se mahaul badal gaya hai. {B} ke figures ab {bowlerRuns} run aur {bowlerWickets} wicket hain, agali ball par dabav unhi par hoga.</line>
+      <line>{main}, chhakka shot ki unchaai aur doori dono kamaal ki thi. Bheed ka shor hi bata raha hai ye pal kitna bada tha.</line>
+    </category>
+    <category id="expert-dot" title="Expert Dot">
+      <line>{main}, dot ball ka matlab hai dabav badha. Run rate {rr} hai, {S} ko strike ghumane ka raasta dhoondhna hoga, warna bada shot khelne ki majboori galti kara sakti hai.</line>
+      <line>Sahi baat {main}. {B} ne sahi jagah ball daali. Pitch par sabr hi sabse bada hathiyaar hai, ek galat shot aur wicket ja sakta hai.</line>
+      <line>{main}, bowler is samay haavi hai. Har dot ball batting team par bojh badha rahi hai, bada shot khelne ki majboori galti kara sakti hai.</line>
+    </category>
+    <category id="expert-extra" title="Expert Extra">
+      <line>{main}, extra run hamesha mehenga padta hai. {B} ko apni line aur pair dono par kaabu paana hoga, warna batsman iska poora fayda uthayega.</line>
+      <line>Bilkul {main}, aisi galti match mein bhaari pad sakti hai. Bowler ko shaant reh kar agli ball sahi jagah daalni hogi.</line>
+      <line>{main}, discipline yahan sabse badi baat hai. Ek extra ball matlab batsman ko ek aur mauka, aur is pitch par mauka mehenga padta hai.</line>
+    </category>
+    <category id="expert-run" title="Expert Run">
+      <line>{main}, strike ghumana is samay samajhdari hai. {S} {batRuns} run par hain, partnership {partnershipRuns} run ki ho chuki hai. Yahi jodi match ko aage le ja sakti hai.</line>
+      <line>Bilkul {main}, scoreboard chalta rehna chahiye. Run rate {rr} hai, aur dono batsman ke beech taal-mel achha dikh raha hai.</line>
+      <line>{main}, ye chhote run hi bade score ki neev hote hain. {B} ko wicket ki talaash hai, lekin batsman abhi shaant khel rahe hain.</line>
+    </category>
+    <category id="expert-takneek" title="Expert Takneek">
+      <line> Takneek par nazar daalein to batsman ka pair ball ki line mein ja raha hai, yahi use surakshit rakh raha hai.</line>
+      <line> Bowler ko apni lambai thodi peeche rakhni hogi, aage ki ball par shot khelna aasaan ho raha hai.</line>
+      <line> Field ki sajawat mein ek gap saaf dikhai de raha hai, batsman wahi raasta baar-baar dhoondh raha hai.</line>
+    </category>
+    <category id="expert-wicket" title="Expert Wicket">
+      <line>{main}, ye wicket match ka mod ho sakta hai. Naye batsman ko pitch samajhne ka samay chahiye hoga, yahi bowler ke liye mauka hai.</line>
+      <line>Bilkul {main}, {B} ne sahi samay par safalta dilayi. Unke {bowlerWickets} wicket ho gaye hain. Ab batting team ko partnership banana hi hoga.</line>
+      <line>{main}, yahi woh pal hai jahan match palat sakta hai. Ek aur wicket gira to dabav dugna ho jayega, isliye agle kuch over bahut ahem hain.</line>
+      <line>{main}, wicket ke baad asal pariksha naye batsman ki hai. Pehli kuch ball sambhal li to paari phir jam sakti hai.</line>
+    </category>
+    <category id="filler-100paas" title="Filler 100Paas">
+      <line>{striker} shatak se sirf {sauDoor} run door hain. Har ball par nazar unhi par hai.</line>
+      <line>Sau run ka sapna paas hai, {striker} ko sirf {sauDoor} run aur chahiye. Maidan mein unke naam ki goonj hai.</line>
+    </category>
+    <category id="filler-50paas" title="Filler 50Paas">
+      <line>{striker} ardhashatak ke paas hain, {pachaasDoor} run aur chahiye. Ye paari team ke liye bahut keemti hai.</line>
+      <line>Pachaas run nazdeek hai, {striker} {sRuns} run par khel rahe hain. Ek achha shot aur ardhashatak poora.</line>
+    </category>
+    <category id="filler-andaza" title="Filler Andaza">
+      <line>Is raftaar se {batTeam} ka score {andaazScore} run ke aas-paas ja sakta hai. {ballsLeft} ball baaki hain aur {wicketsLeftInn} wicket haath mein hain.</line>
+      <line>Run rate {rr} chal raha hai. {ballsLeft} ball baaki hain, wicket {wicketsLeftInn} haath mein hain. Aakhri overon mein raftaar badhi to score bada ho sakta hai.</line>
+    </category>
+    <category id="filler-batsman" title="Filler Batsman">
+      <line>Crease par {striker} {sRuns} run par khel rahe hain, {sBalls} ball mein, jismein {sFours} chauke aur {sSixes} chhakke shamil hain. Dusre chhor par {nonStriker} {nsRuns} run par unka saath de rahe hain.</line>
+      <line>{striker} ki paari {sRuns} run tak pahunch chuki hai, {sBalls} ball kheli hain. Saathi {nonStriker} {nsRuns} run par hain. Dono ki samajhdaari hi is samay team ki taakat hai.</line>
+      <line>Batting ki baat karein to {striker} {sRuns} run par jame hue hain, {sFours} chauke aur {sSixes} chhakke unke bat se nikle hain. {nonStriker} dusre chhor se {nsRuns} run par saath nibha rahe hain.</line>
+    </category>
+    <category id="filler-bowler" title="Filler Bowler">
+      <line>Gendbaazi ki baat karein to {bowlerName} ne {bwOvers} over mein {bwRuns} run dekar {bwWickets} wicket liye hain. {bowlerHaal}</line>
+      <line>{bowlerName} ke figures hain {bwOvers} over, {bwRuns} run, {bwWickets} wicket. {bowlerHaal}</line>
+    </category>
+    <category id="filler-chase" title="Filler Chase">
+      <line>Match ki haalat saaf hai, {batTeam} ko jeet ke liye {needInn} run chahiye aur {ballsLeft} ball baaki hain. Chahiye run rate {chahiyeRate} ka hai, har ball keemti hai.</line>
+      <line>Jeet ka hisaab ye hai doston, {needInn} run chahiye, {ballsLeft} ball haath mein hain. Har dot ball dabav badhayegi, har boundary raah aasaan karegi.</line>
+    </category>
+    <category id="filler-direct-raay" title="Filler Direct Raay">
+      <line>Bilkul sahi kaha {main}. Agla over hi asal pariksha hoga.</line>
+      <line>Main is baat se poori tarah sehmat hoon {main}. Jo dabav mein shaant raha, wahi aage niklega.</line>
+      <line>Sahi pakde hain {main}. Yahi chhoti-chhoti baatein bada match jeetati hain.</line>
+      <line>Kya baat hai {main}, aapne to match ki nabz pakad li hai.</line>
+    </category>
+    <category id="filler-hattrick-ho" title="Filler Hattrick Ho">
+      <line>{bowlerName} ne hat-trick le li hai! Lagatar teen wicket, ye gendbaazi aaj ki sabse badi baat hai.</line>
+      <line>Hat-trick wale bowler {bowlerName} aaj ke hero hain. Teen ball, teen wicket, aisa pal roz nahi aata.</line>
+    </category>
+    <category id="filler-naya-batsman" title="Filler Naya Batsman">
+      <line>Wicket girne ke baad naya batsman aayega. {nonStriker} {nsRuns} run par crease par tike hue hain, un par ab badi zimmedari hai.</line>
+      <line>Naya batsman crease ki ore badhega. {nonStriker} {nsRuns} run par hain, unhe paari sambhalni hogi aur naye saathi ko samay dena hoga.</line>
+    </category>
+    <category id="filler-naya-bowler" title="Filler Naya Bowler">
+      <line>Pichhla over {bowlerName} ne dala, unke figures hain {bwOvers} over mein {bwRuns} run dekar {bwWickets} wicket. Ab naya bowler aayega, dekhte hain captain kise ball dete hain.</line>
+      <line>Over badalne wala hai. {bowlerName} ne {bwOvers} over mein {bwWickets} wicket liye, {bwRuns} run diye. Captain ki agli chaal par sabki nazar hai.</line>
+    </category>
+    <category id="filler-partnership" title="Filler Partnership">
+      <line>Dono batsman ke beech {partnershipRunsInn} run ki partnership ho chuki hai, {partnershipBalls} ball mein. {partnershipHaal}</line>
+      <line>Partnership {partnershipRunsInn} run ki ho gayi hai, {partnershipBalls} ball mein. {partnershipHaal}</line>
+    </category>
+    <category id="filler-partnership50" title="Filler Partnership50">
+      <line>Dono batsman ke beech {partnershipRunsInn} run ki shandaar partnership ho chuki hai. Ye jodi match jeeta sakti hai.</line>
+      <line>{partnershipRunsInn} run ki partnership jam chuki hai doston. Bowling team ko ye jodi todne ke liye kuch khaas karna hoga.</line>
+    </category>
+    <category id="filler-score" title="Filler Score">
+      <line>Score hai {innRuns} run, {innWickets} wicket par, {innOvers} over mein. Run rate {rr} ka chal raha hai. Dekhte hain agla over kis ke naam rehta hai.</line>
+      <line>Surat-e-haal ye hai doston, {batTeam} {innRuns} run par hai, {innWickets} wicket gir chuke hain, {innOvers} over ho gaye hain. Agla over match ki disha tay karega.</line>
+      <line>Surat-e-haal saaf hai doston, score {innRuns} run hai, {innWickets} wicket gire hain. Agla over disha tay karega.</line>
+    </category>
+    <category id="filler-shayari-jawab" title="Filler Shayari Jawab">
+      <line>Wah Nafees, kya baat kahi hai. {summary}</line>
+      <line>Kya kehne Nafees! {summary}</line>
+      <line>Bahut khoob Nafees. {summary}</line>
+    </category>
+    <category id="filler-shuruaat" title="Filler Shuruaat">
+      <line>Abhi innings ki shuruaat hai, score {innRuns} run hai {innWickets} wicket par. {ballsLeft} ball baaki hain aur {wicketsLeftInn} wicket haath mein hain, yahan ek badi partnership match bana sakti hai.</line>
+      <line>Shuruaati over chal rahe hain, {batTeam} ka score {innRuns} run hai. Pitch ko samajhna aur wicket bacha kar khelna is samay sabse badi samajhdari hai.</line>
+    </category>
+    <category id="focus-batsman" title="Focus Batsman">
+      <line>{S} ki paari {batRuns} run tak pahunch gayi hai, {batBalls} ball mein. Unke khel mein aaj thahraav bhi hai aur shot bhi.</line>
+      <line>{S} crease par jamte ja rahe hain, {batRuns} run bana chuke hain. Ye paari team ke liye sone jaisi hai.</line>
+      <line>Batsman ki baat karein to {S} {batRuns} run par hain, {batBalls} ball kheli hain. Nazar unki ball par jami hui hai.</line>
+      <line>{S} ka andaaz dekhiye, bina jaldbazi kiye {batRuns} run bana liye hain. Yahi asal batting hai.</line>
+    </category>
+    <category id="focus-bowler" title="Focus Bowler">
+      <line>{bowlerName} ke figures hain {bwOvers} over mein {bwRuns} run, {bwWickets} wicket. {bowlerHaal}</line>
+      <line>Bowler {bowlerName} par nazar rakhiye, {bwWickets} wicket le chuke hain, {bwRuns} run diye hain. Har ball par woh kuch naya soch rahe hain.</line>
+      <line>{bowlerName} ki gendbaazi mein kasawat hai, {bwOvers} over mein sirf {bwRuns} run diye hain. Batsman ko har run ke liye mehnat karni pad rahi hai.</line>
+    </category>
+    <category id="focus-chase" title="Focus Chase">
+      <line>Jeet ka hisaab ye hai, {need} run chahiye aur {ballsLeft} ball haath mein hain. Har dot ball dabav badhayegi.</line>
+      <line>Target se {need} run door, {ballsLeft} ball baaki. Ek bada over aur match mutthi mein aa sakta hai.</line>
+    </category>
+    <category id="focus-jodi" title="Focus Jodi">
+      <line>Nayi jodi crease par hai, yahan ek achhi partnership match bana sakti hai.</line>
+      <line>Dono batsman ko ab jodi jamani hogi, wicket bachana is samay sabse badi baat hai.</line>
+    </category>
+    <category id="focus-mahaul" title="Focus Mahaul">
+      <line>Maidan ka mahaul dekhne layak hai doston, har ball par taaliyan goonj rahi hain.</line>
+      <line>Darshakon ka josh badhta ja raha hai, yehi local cricket ki asal shaan hai.</line>
+    </category>
+    <category id="focus-partnership" title="Focus Partnership">
+      <line>Dono ke beech {partnershipRuns} run ki partnership jam chuki hai. Ye jodi match ka rukh badal sakti hai.</line>
+      <line>Partnership {partnershipRuns} run ki ho gayi hai doston. Bowling team ko ye jodi todni hi hogi.</line>
+      <line>{partnershipRuns} run ki saajhedaari, dono batsman ek dusre ko achhe se samajh rahe hain.</line>
+    </category>
+    <category id="focus-pitch-barabar" title="Focus Pitch Barabar">
+      <line>Pitch abhi barabar ka khel dikha rahi hai, jo dabav mein shaant raha wahi aage niklega.</line>
+      <line>Pitch ka mizaaj abhi saaf nahi hua hai doston, agle kuch over tasveer saaf kar denge.</line>
+      <line>Field ki sajawat dekhiye, captain har gap band karne ki koshish mein hai.</line>
+    </category>
+    <category id="focus-pitch-bat" title="Focus Pitch Bat">
+      <line>Pitch batting ke paksh mein lag rahi hai, run rate {rr} ka hai aur ab tak {bounds} boundary lag chuki hain.</line>
+      <line>Pitch par ball bat par khoob aa rahi hai, {bounds} boundary is baat ka saboot hain. Bowleron ke liye pariksha ki ghadi hai.</line>
+    </category>
+    <category id="focus-pitch-bowl" title="Focus Pitch Bowl">
+      <line>Pitch par bowleron ko madad mil rahi hai, run banana aasaan nahi hai. Sabr hi sabse bada hathiyaar hai yahan.</line>
+      <line>Pitch thodi do-raah wali lag rahi hai, ball ruk kar aa rahi hai. Hawa mein shot khelna khatarnaak ho sakta hai.</line>
+    </category>
+    <category id="focus-prev-aam" title="Focus Prev Aam">
+      <line>Ball dar ball khel aage badh raha hai, har ball apni kahani keh rahi hai.</line>
+      <line>Match apni raftaar se chal raha hai, dono team mauke ki talaash mein hain.</line>
+    </category>
+    <category id="focus-prev-boundary" title="Focus Prev Boundary">
+      <line>Boundary ke baad bowler ki wapsi, {B} ne kas kar ball daali.</line>
+      <line>Pichhli ball par boundary lagi thi, is baar {B} ne jawab diya. Yahi cricket hai.</line>
+    </category>
+    <category id="focus-prev-dot" title="Focus Prev Dot">
+      <line>Pichhli ball par dabav tha, is baar {S} ne raasta nikaal liya. Yahi samajhdari hai.</line>
+      <line>Dot ball ke baad run aaya, batsman ne dabav ko hara diya hai.</line>
+    </category>
+    <category id="focus-prev-extra" title="Focus Prev Extra">
+      <line>Extra ball ke baad bowler ko line pakadni hogi, warna dabav badhta jayega.</line>
+      <line>Pichhli galti ke baad {B} par sabki nazar hai, ek aur galti mehngi padegi.</line>
+    </category>
+    <category id="focus-prev-wicket" title="Focus Prev Wicket">
+      <line>Wicket ke baad sambhal kar khelna hi samajhdari hai, team wahi kar rahi hai.</line>
+      <line>Wicket girne ke baad paari ko sambhalna sabse badi pariksha hoti hai.</line>
+    </category>
+    <category id="focus-situation" title="Focus Situation">
+      <line>Run rate {rr} chal raha hai, {ballsLeft} ball baaki hain. Aakhri overon mein raftaar badhi to score bada ho sakta hai.</line>
+      <line>Match ki surat-e-haal ye hai, run rate {rr} ka hai. Ek badi partnership ya do bade over, khel badal sakta hai.</line>
+      <line>Dono team barabari par khadi hain, agle kuch over match ki disha tay karenge.</line>
+    </category>
+    <category id="haar-paas" title="Haar ke paas">
+      <line>Jeet door hoti ja rahi hai doston, {need} run chahiye aur sirf {ballsLeft} ball baaki hain. Ab har ball par bada shot chahiye hoga.</line>
+      <line>Dabav charam par hai, {rrr} ki raftaar chahiye. Ek wicket aur gaya to match haath se nikal sakta hai.</line>
+      <line>Mushkil ghadi hai batting team ke liye, {need} run ka pahad saamne hai. Hausla hi ab ekmatra raasta hai.</line>
+    </category>
+    <category id="hattrick-chauka" title="Hat-trick chauka">
+      <line> HAT-TRICK CHAUKA! Lagatar teesra chauka doston! {S} ne bowler ki ek nahi suni, teeno ball seema ke paar bheji hain!</line>
+      <line> Teesra chauka lagatar! {S} aaj rukne wale nahi hain, {B} ke paas koi jawaab nahi bacha hai. Kya batting hai!</line>
+      <line> HAT-TRICK CHAUKA ho gaya! Pehla hunar tha, dusra chetaavni, aur teesra to seedha dabdaaba hai {S} ka!</line>
+    </category>
+    <category id="hattrick-chhakka" title="Hat-trick chhakka">
+      <line> HAT-TRICK CHHAKKA! Lagatar teesra chhakka doston! {S} ne maidan mein toofaan macha diya hai, ball baar-baar aasmaan mein hai!</line>
+      <line> Teesra chhakka lagatar! {B} ki har ball hawa mein ja rahi hai, {S} aaj kisi aur hi lay mein hain!</line>
+      <line> HAT-TRICK CHHAKKA! Pehla taakat tha, dusra elaan, aur teesra to itihaas hai doston. Darshak khade hokar taaliyan baja rahe hain!</line>
+    </category>
+    <category id="hook-naya-bowler" title="Hook naya bowler">
+      <line>Captain ne ball naye bowler ko di hai doston. Kya ye chaal wicket laayegi ya batsman iska fayda uthayega?</line>
+      <line>Gendbaazi mein badlaav hua hai. Naya bowler, nayi lay — batsman ko phir se pitch padhni hogi.</line>
+    </category>
+    <category id="hook-naya-khiladi" title="Hook naya khiladi">
+      <line>Naya batsman crease ki ore badh raha hai doston. Pehli kuch ball uske liye pariksha hongi, bowler ghera bandi karega.</line>
+      <line>Naya chehra crease par aayega. Kya woh dabav mein tik payega ya bowler pehli hi ball par use parakh lega?</line>
+      <line>Pavilion se naya khiladi nikla hai, kandhon par team ki ummeed hai. Uski pehli ball par sabki nazar rahegi.</line>
+    </category>
+    <category id="hook-over-shuruaat" title="Hook over shuruaat">
+      <line>Naya over shuru hone wala hai doston, aur ye over match ka rukh badal sakta hai. Nazar rakhiye har ball par.</line>
+      <line>Over badal gaya hai, ab nayi chaal, naya bowler aur naya sawal — kya ye over batting ke naam rahega ya bowling ke?</line>
+      <line>Aaiye doston, agle over ki kahani shuru karte hain. Ek bada over aur match mutthi mein aa sakta hai.</line>
+    </category>
+    <category id="innings-aakhri-ball" title="Innings Aakhri Ball">
+      <line> Innings ki aakhri {ballsLeft} ball baaki hain, batsman bade shot ki koshish karega.</line>
+      <line> Paari ke aakhri pal hain doston, har run keemti hai. Bada shot aaya to score aur bada ho jayega.</line>
+    </category>
+    <category id="innings-break" title="Innings khatam">
+      <line>Pehli innings khatam! Score {innRuns} run, {wicketsDown} wicket. Jeet ke liye target {target} run ka hai. Nafees, is target par aapki raay kya hai?</line>
+      <line>Innings tamam hui doston! {innRuns} run bane hain, target {target} run ka hai. Nafees, kya ye target chase ho payega?</line>
+      <line>Pehli paari khatam, scoreboard par {innRuns} run. Dusri team ko {target} run chahiye. Nafees, pitch ko dekhte hue aap kya kahenge?</line>
+    </category>
+    <category id="innings-break-jawab" title="Innings Break Jawab">
+      <line>Affan, target aasaan nahi hai. Pitch ko samajhna, shuruaat mein wicket bachana aur beech ke overon mein run rate sambhalna hoga. Dusri innings jald shuru hogi.</line>
+      <line>Dekhiye Affan, agar shuruaati overon mein wicket na gira to chase aasaan ho sakta hai, lekin ek-do wicket gire to dabav dugna ho jayega.</line>
+      <line>Affan, ye target pitch par nirbhar karega. Ball bat par achhi aayi to chase mumkin hai, warna bowling team aage rahegi.</line>
+    </category>
+    <category id="innings-break-nafees" title="Innings Break Nafees">
+      <line>Dhanyavaad Affan. Pitch aur target dono ko dekhte hue dusri innings mein har over ahem hoga. Shuruaat mein wicket bachana aur run rate par nazar rakhna, yahi jeet ki kunji hogi.</line>
+      <line>Shukriya Affan. Target dekh kar lagta hai mukabla aakhir tak jayega. Jo team beech ke overon mein shaant rahi, wahi baazi maregi.</line>
+    </category>
+    <category id="innings-break-welcome" title="Innings Break Welcome">
+      <line>Doston, pehli innings khatam ho gayi hai. {batTeam} ne {innRuns} run banaye, target {target} run ka hai. Mere saath hain Mohammad Nafees. Nafees, swagat hai aapka, ab is charcha par hum dono milkar discuss karte hain.</line>
+      <line>Pehli innings tamam hui doston, score {innRuns} run aur target {target} run ka hai. Nafees, swagat hai aapka, is target par hum dono milkar discuss karte hain.</line>
+    </category>
+    <category id="jeet-paas" title="Jeet ke paas">
+      <line>Jeet bas kuch kadam door hai doston, {need} run chahiye aur {ballsLeft} ball baaki hain. Shaant khelna hi jeet ki kunji hai.</line>
+      <line>Manzil saamne hai, {need} run ka faasla hai. Ek bada shot aur jashn shuru ho jayega.</line>
+      <line>Jeet ki khushboo aa rahi hai doston, {ballsLeft} ball mein {need} run. Batsman ko bas galti se bachna hai.</line>
+    </category>
+    <category id="khaali-darshak" title="Khaali Darshak">
+      <line>Darshakon ka josh dekhne layak hai doston, har ball par shor badh raha hai. Yahi awaaz khiladiyon ki taakat hai.</line>
+      <line>Bheed mein baithe log apni team ke liye dua kar rahe hain. Local match mein ye jazbaat hi sabse badi daulat hai.</line>
+    </category>
+    <category id="khaali-field" title="Khaali Field">
+      <line>Field ki sajawat dekhiye doston, captain ne boundary par apne sabse tez fielder khade kiye hain. Ek achha catch aur match palat sakta hai.</line>
+      <line>Slip mein fielder chaukanna khada hai, keeper ke dastane taiyaar hain. Bowler ko bas ek kinara chahiye.</line>
+    </category>
+    <category id="khaali-halki-baat" title="Khaali Halki Baat">
+      <line>Maidan ke kinare chai ki dukaan par bhi match ki charcha garam hai doston. Local cricket ka mahaul hi kuch aur hota hai.</line>
+      <line>Darshakon mein bachche sabse zyada josh mein hain, har boundary par unki taaliyan sabse tez goonjti hain.</line>
+      <line>Hawa thandi chal rahi hai, mahaul garam hai. Aise din cricket dekhne ka maza hi alag hai doston.</line>
+    </category>
+    <category id="khaali-kahani" title="Khaali Kahani">
+      <line>Har khiladi ki apni kahani hoti hai doston. Koi gali cricket se aaya hai, koi kheton se practice karke. Yahi local cricket ki asal shaan hai.</line>
+      <line>Bihar ke chhote shehron se nikle ye khiladi bade sapne dekhte hain. Ek achhi paari aur poora ilaaka naam jaan leta hai.</line>
+      <line>Khiladi ki mehnat aksar dikhai nahi deti doston, lekin maidan par uska hausla sab kuch keh deta hai.</line>
+    </category>
+    <category id="khaali-pitch" title="Khaali Pitch">
+      <line>Pitch ki baat karein to doston, subah ki nami ab khatam ho chuki hai, ball bat par achhi aa rahi hai. Jo batsman jam gaya, woh lambi paari khelega.</line>
+      <line>Pitch par halki si ghaas hai, isliye bowler ko shuruaat mein madad mili. Jaise-jaise match badhega, batting aasaan hoti jayegi.</line>
+      <line>Pitch ka mizaaj samajhna hi aadhi jeet hai doston. Yahan seedhi ball par run bante hain, ghumti ball par wicket girte hain.</line>
+    </category>
+    <category id="khaali-purana-match" title="Khaali Purana Match">
+      <line>Purane matchon ki yaad taaza ho gayi doston, jab aakhri over mein jeet chheen li gayi thi. Cricket mein aakhri ball tak kuch pakka nahi hota.</line>
+      <line>Aise hi ek mukable mein haar pakki lag rahi thi, phir ek over ne poori kahani badal di thi. Isiliye kehte hain, match khatam hone tak khatam nahi hota.</line>
+    </category>
+    <category id="khoobi-charcha" title="Khoobi Charcha">
+      <line>Is khel ki khoobi yahi hai doston, ek over peeche dhakel deta hai aur agla over aage le aata hai. Kahani abhi baaki hai.</line>
+      <line>Batsman ki kahani sirf run ki nahi hoti, woh sabr, darr aur hausle ki kahani hoti hai. Aaj wohi kahani likhi ja rahi hai.</line>
+      <line>Har match ek nayi kitaab hota hai doston, aur is kitaab ka sabse achha panna abhi khulna baaki hai.</line>
+    </category>
+    <category id="khoobi-josh-hook" title="Khoobi Josh Hook">
+      <line>Doston, ye pal miss mat kijiye! Agli kuch ball is match ki sabse badi kahani likh sakti hain!</line>
+      <line>Rukiye doston, khel ab asal mod par aaya hai! Yahan se jo hoga, woh yaadgaar hoga!</line>
+      <line>Maidan garam hai, mahaul garam hai, aur match apne sabse romanchak pal mein hai doston!</line>
+    </category>
+    <category id="khoobi-kahani" title="Khoobi Kahani">
+      <line>Ye sirf ek match nahi hai doston, ye un sapnon ki kahani hai jo chhote maidanon se bade manch tak jaate hain.</line>
+      <line>Har boundary ke peeche saalon ki mehnat chhupi hoti hai, har wicket ke peeche ek nayi seekh. Yahi cricket hai.</line>
+    </category>
+    <category id="khoobi-saaf-bhasha" title="Khoobi Saaf Bhasha">
+      <line>Khel saaf hai doston, jo team apni yojna par atki rahi aur dabav mein shaant rahi, wahi aakhir mein aage niklegi.</line>
+      <line>Cricket ka saar ek line mein hai — sahi ball par sahi shot, aur galat ball par sabr. Jo ye samajh gaya, woh jeet gaya.</line>
+      <line>Scoreboard jhooth nahi bolta doston, lekin kahani hamesha scoreboard se badi hoti hai.</line>
+    </category>
+    <category id="khoobi-takneek" title="Khoobi Takneek">
+      <line>Takneek ki baat karein to batsman ka sir ball ke upar hai aur pair line mein hai, isiliye shot saaf nikal raha hai.</line>
+      <line>Bowler ki kalaai ki sthiti dekhiye doston, ball seedhi ja rahi hai isliye batsman ko khelne mein aasaani hai. Thoda sa angle badle to wicket mil sakta hai.</line>
+      <line>Batsman ka backlift chhota hai, isliye woh ball ko der se khel pa raha hai. Yahi takneek use bacha rahi hai.</line>
+    </category>
+    <category id="lastball-bye" title="Lastball Bye">
+      <line>Taaza haalat ye hai ki pichhli ball par {byeNaam} ke {runs} run bane the.{scorePart}</line>
+    </category>
+    <category id="lastball-chauka" title="Lastball Chauka">
+      <line>Taaza haalat ye hai ki pichhli ball par {striker} ne chauka maara tha.{scorePart}</line>
+      <line>Pichhli ball boundary tak gayi thi, {striker} ki timing kamaal ki thi.{scorePart}</line>
+    </category>
+    <category id="lastball-chhakka" title="Lastball Chhakka">
+      <line>Taaza haalat ye hai ki pichhli ball par {striker} ne chhakka jada tha, mahaul abhi tak garam hai.{scorePart}</line>
+      <line>Pichhli ball hawa mein gayi aur seema paar giri, {striker} ka chhakka abhi tak charcha mein hai.{scorePart}</line>
+    </category>
+    <category id="lastball-dot" title="Lastball Dot">
+      <line>Taaza haalat ye hai ki pichhli ball dot gayi, {bowlerName} ne {striker} ko baandh kar rakha hai.{scorePart}</line>
+      <line>Pichhli ball par koi run nahi bana, dabav batsman par badh raha hai.{scorePart}</line>
+    </category>
+    <category id="lastball-noball" title="Lastball Noball">
+      <line>Taaza haalat ye hai ki pichhli ball No Ball thi, is ball par kul {teamRuns} run bane the.{scorePart}</line>
+    </category>
+    <category id="lastball-run" title="Lastball Run">
+      <line>Taaza haalat ye hai ki pichhli ball par {striker} ne {runs} run liya tha.{scorePart}</line>
+    </category>
+    <category id="lastball-score" title="Lastball Score">
+      <line> Score {teamScore} run, {wicketsDown} wicket par, {legalOvers} over mein hai.</line>
+      <line> Scoreboard par {teamScore} run hain, {wicketsDown} wicket gire hain, {legalOvers} over ho gaye hain.</line>
+    </category>
+    <category id="lastball-shuruaat" title="Lastball Shuruaat">
+      <line>Abhi match ki shuruaat hai, pehli ball ka intezaar hai.</line>
+    </category>
+    <category id="lastball-wicket" title="Lastball Wicket">
+      <line>Taaza haalat ye hai ki pichhli ball par {outName} out hue, {bowlerName} ne ye safalta dilayi.{scorePart}</line>
+      <line>Abhi-abhi wicket gira hai doston, {outName} pavilion laut gaye hain.{scorePart}</line>
+    </category>
+    <category id="lastball-wide" title="Lastball Wide">
+      <line>Taaza haalat ye hai ki pichhli ball wide gayi thi, {bowlerName} ko line sudharni hogi.{scorePart}</line>
+    </category>
+    <category id="nafees-muhavara" title="Nafees Muhavara">
+      <line>Guru, cricket mein ek ball hi raja ko rank aur rank ko raja bana deti hai!</line>
+      <line>Guru, ye khel dil walon ka hai, jo dil se khela wahi maidan jeeta!</line>
+      <line>Guru, dabav mein jo muskuraye, wahi asal khiladi kehlaye!</line>
+      <line>Guru, pitch par sher wahi, jo sahi waqt par dahaade!</line>
+      <line>Guru, cricket mein sabr ka phal meetha hota hai, aur jaldbazi ka kadwa!</line>
+      <line>Guru, mauka baar-baar nahi aata, jo aaya use lapakna padta hai!</line>
+      <line>Guru, ye maidan hai, yahan kismat bhi mehnat walon ka saath deti hai!</line>
+      <line>Guru, bat bolta hai to bowler ke paseene chhoot-te hain, aur ball bolti hai to batsman ke!</line>
+      <line>Guru, jo dabav mein shaant raha, wahi aakhir mein baazi le gaya!</line>
+      <line>Guru, cricket mein waqt sabka aata hai, bas maidan mein tike rehna padta hai!</line>
+      <line>Guru, ek achha over poore match ki kahani badal deta hai!</line>
+    </category>
+    <category id="noball-boundary" title="No Ball aur boundary">
+      <line>No Ball aur {boundaryNaam}! {S} ne {boundaryNaamChhota} maara, kul {teamRuns} run bane.{fhLine}</line>
+      <line>No Ball par {S} ka {boundaryNaam}! {teamRuns} run ek ball mein bane.{fhLine}</line>
+      <line>No Ball ka poora fayda uthaya {S} ne, {boundaryNaamChhota} jada aur kul {teamRuns} run bane.{fhLine}</line>
+    </category>
+    <category id="noball-run" title="No Ball aur run">
+      <line>No Ball! {S} ne bat se {runs} run liya, kul {teamRuns} run bane.{fhLine}</line>
+      <line>No Ball de di gayi hai, {S} ne {runs} run daud kar liya, kul {teamRuns} run.{fhLine}</line>
+      <line>No Ball par {runs} run aur bane, kul {teamRuns} run jud gaye.{fhLine}</line>
+    </category>
+    <category id="noball0" title="No Ball">
+      <line>No Ball! {B} ka pair crease se aage nikla.{fhLine}</line>
+      <line>No Ball de di gayi hai, kul {teamRuns} run bane.{fhLine}</line>
+      <line>No Ball doston, {B} ne crease ki rekha paar ki.{fhLine}</line>
+      <line>No Ball! {B} se galti hui aur batsman ko ek aur mauka mila.{fhLine}</line>
+    </category>
+    <category id="over-end" title="Over khatam">
+      <line> Over khatam, is over mein {overRuns} run bane.</line>
+      <line> Over poora hua doston, is over se {overRuns} run aaye.</line>
+      <line> Over ki aakhri ball ho gayi, is over mein kul {overRuns} run bane.</line>
+      <line> Over khatam doston, is over mein {overRuns} run bane. Saar ye hai ki agla over aur bhi ahem hoga.</line>
+      <line> Over poora hua, {overRuns} run aaye is over se. Ab naya bowler, nayi chaal aur naya sawal saamne hai.</line>
+    </category>
+    <category id="pitch-barabar" title="Pitch Barabar">
+      <line>Pitch abhi barabar ka khel dikha rahi hai, jo team dabav mein shaant rahegi wahi aage niklegi.</line>
+      <line>Pitch par na batsman ko khaas fayda hai, na bowler ko. Ye mukabla hausle aur samajhdari ka hai.</line>
+      <line>Pitch ka mizaaj abhi saaf nahi hua hai doston, agle kuch over tasveer saaf kar denge.</line>
+    </category>
+    <category id="pitch-bat" title="Pitch Bat">
+      <line>Pitch bilkul batting ke paksh mein lag rahi hai, run rate {rr} ka hai aur ab tak {bounds} boundary lag chuki hain. Bowleron ko line-length par khaas dhyaan dena hoga.</line>
+      <line>Pitch par ball bat par khoob aa rahi hai, {bounds} boundary is baat ka saboot hain. Bowleron ke liye ye pariksha ki ghadi hai, ek galat ball aur seema paar.</line>
+      <line>Batting wali pitch hai doston, run rate {rr} chal raha hai. Captain ko field sajane mein samajhdari dikhani hogi.</line>
+    </category>
+    <category id="pitch-bowl" title="Pitch Bowl">
+      <line>Pitch par bowleron ko madad mil rahi hai. Run banana aasaan nahi hai, batsman ko sabr se khelna hoga, ek galti aur wicket ja sakta hai.</line>
+      <line>Pitch thodi do-raah wali lag rahi hai, ball ruk kar aa rahi hai. Batsman ko pair chala kar khelna hoga, hawa mein shot khelna khatarnaak ho sakta hai.</line>
+      <line>Gendbaazon ka palda bhaari hai is pitch par. Run ke liye mehnat karni pad rahi hai, yahi woh samay hai jahan sabr hi sabse bada hathiyaar hai.</line>
+    </category>
+    <category id="prediction-chase" title="Prediction Chase">
+      <line>Prediction: {need} run, {ballsLeft} ball, {rrr} ki raftaar chahiye. {haal}.</line>
+      <line>Jeet ka hisaab: {need} run, {ballsLeft} ball. {rrr} ki raftaar chahiye, {haal}.</line>
+      <line>Prediction: {ballsLeft} ball mein {need} run. Is waqt {haal}.</line>
+      <line>Prediction shart ke saath hai doston: {need} run, {ballsLeft} ball. Wicket bacha raha to jeet paas hai, wicket gira to kahani badal jayegi.</line>
+      <line>Mera andaaz: {ballsLeft} ball mein {need} run mumkin hai, lekin ek wicket poora hisaab bigaad sakta hai.</line>
+    </category>
+    <category id="prediction-first" title="Prediction First">
+      <line>Prediction: score {projected} ke aas-paas ja sakta hai. Abhi {teamScore} run, {wicketsDown} wicket.</line>
+      <line>Mera andaaz: {projected} run tak ja sakta hai score. {ballsLeft} ball baaki hain.</line>
+      <line>Prediction: score {projected} ke aas-paas ruk sakta hai, wicket bache rahe to.</line>
+      <line>Prediction shart ke saath: score {projected} ke aas-paas ja sakta hai, agar wicket bache rahe aur aakhri overon mein raftaar badhi to.</line>
+      <line>Andaaz ye hai doston, {projected} run tak ja sakta hai score. Pakki baat cricket mein kabhi nahi hoti.</line>
+    </category>
+    <category id="result" title="Match result">
+      <line>Match khatam ho gaya hai. {result}.{motm}</line>
+      <line>Aakhri ghanti baj gayi doston, match tamam hua. {result}.{motm}</line>
+      <line>Khel khatam, kahani poori hui. {result}.{motm}</line>
+    </category>
+    <category id="result-nafees" title="Result Nafees">
+      <line>Bilkul Affan, ye mukabla yaadgaar raha. Dono teamon ne dil se khela, aur aakhir mein behtar khelne wali team jeet gayi.{shayari} Bihar Local Cricket Scoring par match sunne ke liye aap sabka dhanyavaad.</line>
+      <line>Kya match tha Affan! Haar-jeet apni jagah, lekin dono teamon ke hausle ko salaam hai.{shayari} Aap sabka dhanyavaad, phir milenge agle mukable mein.</line>
+    </category>
+    <category id="run" title="Run">
+      <line>{S} ne {runs} run liya. Score aage badh raha hai, strike {strikeHaal}.</line>
+      <line>Achhi daud dono batsman ke beech, {runs} run poora. {S} ab {batRuns} run par pahunch gaye hain.</line>
+      <line>{B} ki ball par {S} ne gap mein khela, {runs} run mile. Partnership mazboot ho rahi hai.</line>
+      <line>{runs} run liye {S} ne, samajhdari se khel rahe hain. Scoreboard chalta rehna chahiye, yahi achhi batting hai.</line>
+      <line>Gap mein dhakela {S} ne, {runs} run aaram se poore. Fielding team par dabav bana hua hai.</line>
+      <line>{S} ne {runs} run daud kar liye, ab woh {batRuns} run par hain. Paari aaram se aage badh rahi hai.</line>
+      <line>Achha placement {S} ka, {runs} run mile. {B} ko field mein badlaav sochna hoga.</line>
+      <line>{runs} run jud gaye. Dono batsman ke beech taal-mel dekhne layak hai, daud mein koi hichak nahi.</line>
+      <line>{S} ne naram haathon se khela, {runs} run aaram se ban gaya. Yahi samajhdari paari banati hai.</line>
+      <line>Daud lag gayi, {runs} run poora. {S} strike par nazar rakhe hue hain, khel unke hisaab se chal raha hai.</line>
+      <line>{runs} run aur jud gaye doston. Chhote-chhote run hi bade score ki neev rakhte hain.</line>
+      <line>Gap dhoondha {S} ne, {runs} run mile. {B} field sajane mein lage hain, lekin run ruk nahi rahe.</line>
+      <line>{runs} run liye {S} ne, strike ka khel samajhdari se chal raha hai. Scoreboard rukna nahi chahiye, yahi achhi batting hai.</line>
+      <line>Achhi daud, {runs} run poora. {S} ab {batRuns} run par hain, paari aaram se aage badh rahi hai.</line>
+    </category>
+    <category id="score-bowler" title="Score Bowler">
+      <line> Gendbaazi {B} kar rahe hain, {bowlerOvers} over mein {bowlerRuns} run dekar {bowlerWickets} wicket liye hain.</line>
+      <line> Bowler {B} ke figures hain {bowlerOvers} over, {bowlerRuns} run, {bowlerWickets} wicket.</line>
+    </category>
+    <category id="score-bowler-over" title="Score Bowler Over">
+      <line> Pichhla over {B} ne dala, unke figures hain {bowlerOvers} over mein {bowlerRuns} run dekar {bowlerWickets} wicket, ab naya bowler aayega.</line>
+    </category>
+    <category id="score-crease" title="Score Crease">
+      <line> {S} {batRuns} run par hain, dusre chhor par {P} {partnerRuns} run par.</line>
+      <line> Crease par {S} {batRuns} run bana chuke hain, saathi {P} {partnerRuns} run par hain.</line>
+    </category>
+    <category id="score-full" title="Score Full">
+      <line>Score ab {teamScore} run, {wicketsDown} wicket par, {legalOvers} over mein.</line>
+      <line>Poori tasveer ye hai doston, score {teamScore} run, {wicketsDown} wicket gir chuke hain, {legalOvers} over ho gaye hain.</line>
+      <line>Scoreboard bol raha hai, {teamScore} run, {wicketsDown} wicket, {legalOvers} over.</line>
+    </category>
+    <category id="score-need" title="Score Need">
+      <line> Jeet ke liye {need} run chahiye, {ballsLeft} ball baaki hain.</line>
+      <line> Target se {need} run door hai team, haath mein {ballsLeft} ball hain.</line>
+      <line> {ballsLeft} ball mein {need} run, yahi hai jeet ka hisaab.</line>
+    </category>
+    <category id="score-short" title="Score Short">
+      <line>Score {teamScore} run, {wicketsDown} wicket par hai.</line>
+      <line>Scoreboard par {teamScore} run, {wicketsDown} wicket.</line>
+      <line>{teamScore} run ban gaye hain, {wicketsDown} wicket gire hain, {legalOvers} over ho gaye hain.</line>
+      <line>Haalat ye hai, {teamScore} run ban gaye hain, {wicketsDown} wicket gire hain.</line>
+      <line>{legalOvers} over ke baad score {teamScore} run, {wicketsDown} wicket par hai.</line>
+    </category>
+    <category id="score-survivor" title="Score Survivor">
+      <line> {survivorName} {survivorRuns} run par crease par hain, naya batsman aayega.</line>
+      <line> Crease par {survivorName} {survivorRuns} run par tike hue hain, naya saathi aayega.</line>
+    </category>
+    <category id="shayari-aam" title="Shayari Aam">
+      <line>Arz hai — cricket ka khel hai nirala, kabhi dhoop kabhi ujala, jo aakhir tak ladta raha, usi ka hua bolbala!</line>
+      <line>Suniye — ball aur bat ki ye kahani, kabhi raja kabhi raani, ek pal mein palte baazi, yehi hai cricket ki rawaani!</line>
+      <line>Shayari hai — hausla rakho, khel bada hai, har khiladi yahan khada hai, jo dabav mein muskuraya, wahi sabse bada hai!</line>
+      <line>Arz kiya hai — maidan mein jo jama raha, wahi aakhir mein kama raha, waqt sabka aata hai doston, bas sabr se kaam raha!</line>
+    </category>
+    <category id="shayari-chauka" title="Shayari Chauka">
+      <line>Shayari suniye — bat ne kaha ball se, tu seema ke paar ja, maidan mein goonj uthi, wah kya shot dikha!</line>
+      <line>Arz hai — chauka laga to mahaul bana, bowler ke chehre par sawaal bana, batsman ne aaj phir kamaal kiya, har dil mein uska naam bana!</line>
+      <line>Suniye — ball gayi seema paar, taaliyon ki bauchhaar, aisa shot roz nahi milta, ye pal hai yaadgaar!</line>
+      <line>Arz kiya hai — cover se nikli ball aise, jaise teer kamaan se, fielder dekhta reh gaya, chauka mila shaan se!</line>
+      <line>Shayari hai — chaar run mile to score badha, batsman ka hausla aur chadha, bowler soch mein pad gaya, ab kya chaal chale zara!</line>
+      <line>Arz hai — chauka laga to mahaul bana, bowler soch mein pad gaya, batsman ne gap dhoondha aise, fielder dekhta reh gaya!</line>
+    </category>
+    <category id="shayari-chhakka" title="Shayari Chhakka">
+      <line>Shayari suniye — ball udi aasmaan ki ore, darshak khade ho gaye shor mein, chhakka laga to maza aa gaya, cricket hai isi zor mein!</line>
+      <line>Arz hai — bat ghuma aur ball gayi door, maidan mein mach gaya shor, aisa chhakka jo dekhe, woh bhoole na is daur ko!</line>
+      <line>Suniye — chhakka matlab elaan hai, batsman aaj toofaan hai, bowler ke paas jawaab nahi, ye uski pehchaan hai!</line>
+      <line>Arz kiya hai — hawa mein ball, nazar usi par, seema ke paar giri jaakar, chhakke ne badal diya mahaul, taaliyan goonji baar-baar!</line>
+      <line>Shayari hai — lamba shot, bada inaam, chhakke se goonja khiladi ka naam, aaj ki raat usi ke naam, cricket ka yahi hai kaam!</line>
+      <line>Suniye — ball udi, bheed khadi hui, chhakke ne shor machaya, aisa shot jo ek baar dekhe, woh bhool na paaya!</line>
+    </category>
+    <category id="shayari-hattrick" title="Shayari Hattrick">
+      <line>Shayari suniye — teen ball, teen wicket, itihaas ban gaya, bowler ka naam sunahra ho gaya, aisa pal roz nahi aata, maidan jashn mein kho gaya!</line>
+      <line>Arz hai — hat-trick ka matlab hai kamaal, bowler ne kar diya dhamaal, teen batsman ek saath gire, ye hai gendbaazi ka jalaal!</line>
+    </category>
+    <category id="shayari-jeet" title="Shayari Jeet">
+      <line>Shayari suniye — jeet mili to jashn hua, mehnat ka phal mila, jo ladte rahe aakhir tak, unhi ka sitara khila!</line>
+      <line>Arz hai — match khatam, kahani tamam, jeetne walon ke naam salaam, haarne walon ne bhi dil jeeta, cricket ka yahi hai paigaam!</line>
+    </category>
+    <category id="shayari-jeetPaas" title="Shayari Jeetpaas">
+      <line>Shayari suniye — jeet paas hai, dil tez dhadak raha hai, har ball par saans atak raha hai, jo shaant raha wahi jeetega, maidan yehi keh raha hai!</line>
+      <line>Arz hai — manzil dikh rahi hai saamne, bas kuch kadam baaki hain, hausla rakho, khel sambhalo, jeet ki ghadiyaan baaki hain!</line>
+    </category>
+    <category id="shayari-milestone" title="Shayari Milestone">
+      <line>Shayari suniye — mehnat rang laayi hai, paari ne shaan badhaayi hai, taaliyon se goonj utha maidan, khiladi ne pehchaan banaayi hai!</line>
+      <line>Arz hai — run bane to naam bana, har shot se kaam bana, aisi paari roz nahi hoti, aaj ka din inaam bana!</line>
+      <line>Suniye — sabr se khela, samajh se badha, har ball par hausla chadha, milestone tak pahunch gaya khiladi, maidan taaliyon se gadha!</line>
+      <line>Suniye — mehnat rang laayi hai, paari ne shaan badhaayi hai, taaliyon se goonj utha maidan, khiladi ne pehchaan banaayi hai!</line>
+    </category>
+    <category id="shayari-wicket" title="Shayari Wicket">
+      <line>Shayari suniye — wicket gira to sannata chhaya, batsman pavilion ko aaya, bowler ne aaj kamaal dikhaya, match ne naya mod paaya!</line>
+      <line>Arz hai — ek ball ne badal di kahani, batsman ki khatam hui rawaani, bowler ki khushi ka thikana nahi, ye hai cricket ki meherbaani!</line>
+      <line>Suniye — stump uda ya catch hua, wicket gira to shor hua, jo kal tak hero tha, aaj wohi majboor hua!</line>
+      <line>Arz kiya hai — gend ne dhokha diya aise, batsman samajh na paaya, ek pal mein khel palat gaya, bowler muskuraya!</line>
+      <line>Arz hai — wicket gira, sannata chhaya, naya khiladi maidan aaya, ek ball ne kahani badli, bowler muskuraya!</line>
+    </category>
+    <category id="suspense-aakhri-over" title="Aakhri over suspense">
+      <line>Aakhri over ka romanch shuru hone wala hai doston. Har ball final jaisi hogi, jo shaant raha wahi jeetega.</line>
+      <line>Jeet aur haar ke beech sirf kuch ball ka faasla hai. Captain field saja raha hai, batsman manzil dekh raha hai.</line>
+      <line>Aakhri over, aakhri mauka. Ek bada shot jeet dila sakta hai, ek wicket sab khatam kar sakta hai.</line>
+    </category>
+    <category id="suspense-ball-pehle" title="Ball se pehle suspense">
+      <line>Agli ball par sabki nazar hai doston. Ek achha shot aur mahaul badal jayega, ek galti aur match palat sakta hai.</line>
+      <line>Bowler run-up par hai, batsman taiyaar hai. Ye ek ball aaj ki kahani ka rukh tay kar sakti hai.</line>
+      <line>Saans rok kar dekhiye doston, agli ball mein hi is over ka faisla chhupa hai.</line>
+      <line>Maidan mein sannata hai, sirf bowler ke kadmon ki aahat hai. Agli ball kya laayegi, yahi sabse bada sawal hai.</line>
+      <line>Ek ball, do raaste — ya to boundary, ya wicket. Batsman aur bowler dono apni chaal chal chuke hain.</line>
+    </category>
+    <category id="suspense-hattrick-ball" title="Hat-trick ball suspense">
+      <line>Hat-trick ki ball aane wali hai doston! {bowlerName} run-up par hain, poora maidan saans roke khada hai. Kya itihaas banega?</line>
+      <line>Teen ball, teen wicket ka sapna ek kadam door hai. {bowlerName} ki agli ball match ki sabse badi ball hai.</line>
+      <line>Field saj gaya hai, batsman ke chaaron ore ghera hai. {bowlerName} hat-trick ke darwaze par hain, agli ball par sabki nazar hai.</line>
+    </category>
+    <category id="suspense-jeet" title="Jeet suspense">
+      <line>Jeet manzil ke kareeb hai doston, bas kuch run aur chahiye. Kya batting team ye faasla paar kar payegi?</line>
+      <line>Manjil dikhai de rahi hai, lekin cricket mein aakhri kadam hi sabse mushkil hota hai. Agli ball par nazar rakhiye.</line>
+    </category>
+    <category id="suspense-milestone" title="Milestone suspense">
+      <line>Milestone paas hai doston, har ball par dil ki dhadkan badh rahi hai. Kya ye pal abhi aayega ya intezaar aur hoga?</line>
+      <line>Batsman apne bade number ke kareeb hai, bowler use rokne ki poori koshish mein hai. Agli ball par nazar rakhiye.</line>
+      <line>Maidan mein ek hi charcha hai — milestone kab poora hoga. Ek achha shot aur taaliyon ka shor goonjega.</line>
+    </category>
+    <category id="tail-100paas" title="Tail 100Paas">
+      <line> {S} shatak se sirf {sauDoor} run door hain! Poora maidan unke sau run ka intezaar kar raha hai.</line>
+      <line> Sau run paas hai doston, {S} ko sirf {sauDoor} run aur chahiye. Har ball par dil dhadak raha hai.</line>
+    </category>
+    <category id="tail-50paas" title="Tail 50Paas">
+      <line> {S} ardhashatak ke bahut paas hain, sirf {pachaasDoor} run aur chahiye. Samajhdari se khelein to paari badi hogi.</line>
+      <line> Pachaas run nazdeek hai, {S} ko {pachaasDoor} run aur chahiye. Ye paari team ke liye sone jaisi hai.</line>
+    </category>
+    <category id="tail-ardha" title="Tail Ardha">
+      <line> Isi ke saath {S} ka ardhashatak poora ho gaya, {batBalls} ball mein. Taaliyon ke haqdaar hain ye.</line>
+      <line> Pachaas run poore! {S} ne {batBalls} ball mein ardhashatak jada hai, paari ab aur badi ho sakti hai.</line>
+      <line> Ardhashatak poora doston! {S} ne {batBalls} ball mein pachaas run jade hain. Taaliyan goonj rahi hain, lekin kaam abhi baaki hai, paari ko bada karna hoga.</line>
+      <line> Pachaas run poore! {S} ki paari mein sabr bhi tha aur shot bhi. Ab nazar shatak par rahegi.</line>
+    </category>
+    <category id="tail-boundary2" title="Tail Boundary2">
+      <line> Lagatar dusri boundary! {S} ne lay pakad li hai, {B} ko kuch naya sochna hoga warna over mehenga padega.</line>
+      <line> Dusri boundary lagatar! {S} ka bat bol raha hai, {B} par dabav har ball ke saath badh raha hai.</line>
+    </category>
+    <category id="tail-boundary3" title="Tail Boundary3">
+      <line> Lagatar {boundaryStreak} boundary! {S} poori aag mein hain, bowler ke paas koi jawaab nahi hai. Ye toofani batting hai!</line>
+      <line> {boundaryStreak} boundary lagatar doston! {S} ne bowler ki dhajjiyan uda di hain, captain pareshan hai.</line>
+    </category>
+    <category id="tail-chaar-wicket" title="Tail Chaar Wicket">
+      <line> {B} chaar wicket le chuke hain, paanch wicket ke haul se sirf ek kadam door hain!</line>
+      <line> Chaar wicket {B} ke naam doston! Ek aur wicket aur ye gendbaazi yaadgaar ho jayegi.</line>
+    </category>
+    <category id="tail-do-wicket" title="Tail Do Wicket">
+      <line> {B} ke do wicket ho gaye, teesra wicket unhe match ka hero bana sakta hai.</line>
+      <line> Do wicket {B} ke khaate mein doston, lay pakad chuke hain ye bowler.</line>
+    </category>
+    <category id="tail-dot3" title="Tail Dot3">
+      <line> Lagatar teesri dot ball. {B} ne kas kar rakha hai, {S} par dabav saaf dikhai de raha hai.</line>
+      <line> Teesri dot ball lagatar! Run rate ruk gaya hai, {S} ko raasta nikaalna hoga.</line>
+      <line> Teesri dot ball lagatar doston, dabav ab bolne laga hai. Batsman ko raasta nikaalna hi hoga.</line>
+    </category>
+    <category id="tail-dot4" title="Tail Dot4">
+      <line> Lagatar {dotStreak} dot ball! Dabav charam par hai, batsman ko ab bada shot khelna hi hoga, aur wahi galti ka mauka hai.</line>
+      <line> {dotStreak} ball se koi run nahi doston! Bowler ne kas rakha hai, batsman ki saansein phool rahi hongi.</line>
+      <line> Lagatar {dotStreak} dot ball! Chhote jumle, bada dabav. Ek galat shot aur wicket pakka hai doston.</line>
+    </category>
+    <category id="tail-hattrick" title="Tail Hattrick">
+      <line> HAT-TRICK! {B} ne lagatar teen ball par teen wicket le liye! Kya gendbaazi hai, ye pal hamesha yaad rahega!</line>
+      <line> HAT-TRICK ho gayi doston! {B} ne teen ball mein teen batsman pavilion bhej diye. Maidan mein jashn ka mahaul hai!</line>
+      <line> HAT-TRICK! {B} ne lagatar teen wicket le liye doston! Teesri ball se pehle jo suspense tha, woh ab jashn mein badal gaya hai!</line>
+      <line> Hat-trick ho gayi! Teen ball, teen wicket, {B} aaj ke sabse bade hero hain. Aisa pal roz nahi aata doston!</line>
+    </category>
+    <category id="tail-hattrick-chooka" title="Tail Hattrick Chooka">
+      <line> {B} ka hat-trick ka mauka chook gaya, lekin dabav ab bhi poora bana hua hai.</line>
+      <line> Hat-trick nahi ho paayi, {B} thode nirash zaroor honge, lekin unki gendbaazi aaj kamaal ki hai.</line>
+    </category>
+    <category id="tail-hattrick-mauka" title="Tail Hattrick Mauka">
+      <line> Aur suniye, {B} ke paas ab HAT-TRICK ka mauka hai! Agli ball par ek aur wicket aur itihaas ban jayega. Poora maidan saans roke khada hai.</line>
+      <line> Dhyaan dijiye doston, {B} hat-trick ke darwaze par khade hain! Agli ball match ki sabse badi ball ho sakti hai.</line>
+      <line> Aur ab hat-trick ki ball aayegi doston! {B} ke paas itihaas rachne ka mauka hai, poora maidan saans roke khada hai.</line>
+    </category>
+    <category id="tail-paanch-wicket" title="Tail Paanch Wicket">
+      <line> PAANCH WICKET! {B} ne paanch wicket ka haul poora kiya doston! Kya gendbaazi hai, ye pal hamesha yaad rahega!</line>
+      <line> Paanch wicket le liye {B} ne! Aaj ke hero yahi hain, maidan taaliyon se goonj utha hai.</line>
+    </category>
+    <category id="tail-partnership100" title="Tail Partnership100">
+      <line> Aur ye partnership sau run ke paar pahunch gayi hai! Dono batsman ne match ko apni mutthi mein kar liya hai, kya jodi jami hai!</line>
+      <line> Sau run ki partnership doston! Ye jodi aaj todna mushkil lag raha hai.</line>
+    </category>
+    <category id="tail-partnership50" title="Tail Partnership50">
+      <line> Dono ke beech {partnershipRuns} run ki mazboot partnership ho chuki hai. Bowling team ko ye jodi todni hi hogi.</line>
+      <line> Partnership {partnershipRuns} run ki ho gayi hai. Captain ko naya bowler ya nayi chaal sochni hogi.</line>
+    </category>
+    <category id="tail-shatak" title="Tail Shatak">
+      <line> Aur isi ke saath {S} ka SHATAK poora! Kya paari kheli hai is khiladi ne!</line>
+      <line> Sau run poore doston! {S} ne shatak jada hai, maidan taaliyon se goonj utha hai!</line>
+      <line> SHATAK poora doston! {S} ne sau run jade hain, poora maidan khada hokar taaliyan baja raha hai! Ye paari itihaas mein likhi jayegi!</line>
+      <line> Sau run! {S} ka shatak tamam hua. Safar lamba tha, mehnat rang laayi, aur aaj ka din is khiladi ke naam hai doston!</line>
+    </category>
+    <category id="undo-nafees" title="Undo Nafees">
+      <line>Bilkul Affan, sudhra hua score hi asal hai. Ab aage ki har charcha isi taaza haalat par hogi.</line>
+      <line>Sahi baat Affan, galti sudharna bhi khel ka hissa hai. Ab nazar agli ball par rahegi.</line>
+    </category>
+    <category id="undo-sudhaar" title="Undo Sudhaar">
+      <line>Pichli ball sudhar di gayi hai. Score ab {innRuns} run hai.</line>
+      <line>Score mein sudhaar ho gaya hai doston, taaza score {innRuns} run hai.</line>
+    </category>
+    <category id="welcome-aam" title="Welcome Aam">
+      <line>Doston, bolti commentary mein aapka swagat hai. Main hoon Affan Ansari, aur mere saath hain Mohammad Nafees. Nafees, swagat hai aapka, ab is charcha par hum dono milkar discuss karte hain.</line>
+      <line>Namaskar doston, Affan Ansari aapke saath hai aur expert charcha ke liye Mohammad Nafees jud gaye hain. Nafees, swagat hai aapka.</line>
+    </category>
+    <category id="welcome-aam-nafees" title="Welcome Aam Nafees">
+      <line>Dhanyavaad Affan. Har ball ki taaza khabar, khiladiyon par charcha aur pitch ka analysis hum dono milkar aap tak pahunchayenge.</line>
+      <line>Shukriya Affan. Maidan ka mahaul garam hai, dekhte hain aaj kaun si team dabav ko behtar sambhalti hai.</line>
+    </category>
+    <category id="welcome-affan" title="Swagat Affan">
+      <line>Doston, Bihar Local Cricket Scoring ki bolti commentary mein aapka swagat hai. Main hoon Affan Ansari, aur mere saath hain Mohammad Nafees. Nafees, swagat hai aapka, ab is charcha par hum dono milkar discuss karte hain. {teamA} aur {teamB} ke beech mukabla chal raha hai.{score}</line>
+      <line>Namaskar doston, cricket ka romanch jaari hai. Main Affan Ansari, mere saath hain Mohammad Nafees. Nafees, swagat hai aapka, aaiye is match ki har baat par hum dono milkar discuss karte hain. {teamA} banaam {teamB}.{score}</line>
+      <line>Swagat hai aap sabka is shandaar mukable mein. Affan Ansari aapke saath hai, aur expert charcha ke liye Mohammad Nafees bhi jud gaye hain. Nafees, swagat hai aapka, ab khiladiyon aur pitch par hum dono milkar discuss karte hain.{score}</line>
+    </category>
+    <category id="welcome-nafees" title="Swagat Nafees">
+      <line>Dhanyavaad Affan. {crease} Pitch ka mizaaj aur dono teamon ki chaal par meri nazar rahegi, har ball ke baad hum haalat ko samjhenge.</line>
+      <line>Shukriya Affan, yahan hona khushi ki baat hai. {crease} Ab dekhna hoga kaun si team dabav ko behtar sambhalti hai.</line>
+      <line>Dhanyavaad Affan. {crease} Khiladiyon ki form aur pitch ki haalat hi is mukable ki disha tay karegi.</line>
+    </category>
+    <category id="welcome-shuruaat" title="Swagat shuruaat">
+      <line>Doston, maidan se seedhi commentary shuru ho rahi hai!</line>
+      <line>Namaskar doston, cricket ka romanch shuru hone wala hai!</line>
+      <line>Swagat hai aap sabka is shandaar mukable mein doston!</line>
+    </category>
+    <category id="wicket" title="Wicket">
+      <line>WICKET! {O} out ho gaye! {how}. Match mein naya mod aa gaya hai.</line>
+      <line>OUT! {O} ko pavilion lautna hoga, {how}. {B} ki team mein khushi ki lehar hai.</line>
+      <line>WICKET! Bada wicket gira! {O} {outRuns} run bana kar out hue, {how}. Ab naye batsman par zimmedari hogi.</line>
+      <line>WICKET mil gaya doston! {O} ki paari khatam, {how}. Bowling team ka hausla badh gaya hai.</line>
+      <line>WICKET! {O} out! {how}. {outRuns} run par unki paari ruki, ab crease par naya chehra aayega.</line>
+      <line>OUT ho gaye {O}! {how}. Ek pal mein match ka mahaul badal gaya hai.</line>
+      <line>WICKET! {how}, aur {O} ko maidan chhodna hoga. Ye woh pal hai jahan se match palat sakta hai.</line>
+      <line>WICKET! {O} ki paari par viraam laga, {how}. {B} aur unki team jashn mana rahi hai.</line>
+      <line>WICKET! Pehle sannata, phir shor! {O} out ho gaye, {how}. Is wicket ka asar poore match par padega doston.</line>
+      <line>OUT! {O} ki paari khatam, {how}. Batting team ke chehre par chinta saaf hai, naya batsman dabav mein aayega.</line>
+      <line>WICKET mil gaya! {how}, aur {O} ko pavilion lautna hoga. Yahi woh pal hai jahan se kahani palat sakti hai.</line>
+    </category>
+    <category id="wide-run" title="Wide aur daud">
+      <line>Wide ball! {B} line se bhatke, bhaag kar {runs} run aur bane, kul {teamRuns} run mile. Bowler ko disha sudharni hogi.</line>
+      <line>Wide! Keeper ke paas se nikli ball, daud kar kul {teamRuns} run jud gaye. {B} par dabav hai.</line>
+      <line>Wide par daud lag gayi doston, kul {teamRuns} run jud gaye. Fielding team ko chaukanna rehna hoga.</line>
+    </category>
+    <category id="wide0" title="Wide bina run">
+      <line>Wide ball! {B} line se bhatke, lekin is match ke niyam se wide ka run nahi mila. Bowler ko disha sudharni hogi.</line>
+      <line>Wide! Keeper ke paas se nikli ball, run koi nahi juda. {B} ko line par dhyaan dena hoga.</line>
+      <line>Wide de di gayi hai doston, {B} ki ball seema rekha se bahar gayi, lekin niyam se run nahi mila.</line>
+    </category>
+    <category id="wide1" title="Wide ek run">
+      <line>Wide ball! {B} line se bhatke, {teamRuns} run muft mein mila. Bowler ko disha sudharni hogi.</line>
+      <line>Wide! Keeper ke paas se nikli ball, {teamRuns} run jud gaya. {B} par dabav hai.</line>
+      <line>Wide de di gayi hai, {teamRuns} run bina bat lage jud gaya. {B} ko line pakadni hogi.</line>
+      <line>Wide ball doston, {teamRuns} run muft mein mila. {B} ko apni line par kaabu paana hoga, warna dabav badhta jayega.</line>
+    </category>
+    <category id="headline" title="Turant khabar">
+      <line energy="high">CHAUKA! Chaar run!</line>
+      <line energy="high">CHHAKKA! Chhah run!</line>
+      <line energy="high">WICKET! Batsman out!</line>
+      <line energy="high">RUN OUT! Wicket gira!</line>
+      <line energy="normal">Dot ball.</line>
+      <line energy="normal">Ek run.</line>
+      <line energy="normal">Do run.</line>
+      <line energy="normal">Teen run.</line>
+      <line energy="medium">Wide ball!</line>
+      <line energy="medium">No Ball!</line>
+      <line energy="high">No Ball aur CHAUKA!</line>
+      <line energy="high">No Ball aur CHHAKKA!</line>
+      <line energy="normal">Bye ke run.</line>
+      <line energy="normal">Leg Bye ke run.</line>
+    </category>
+  </categories>
+</commentary>
