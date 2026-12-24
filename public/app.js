@@ -364,14 +364,7 @@ const HP_TROPHY = `<svg viewBox="0 0 120 150" aria-hidden="true"><defs>
   <rect x="46" y="113" width="28" height="12" rx="2" fill="url(#hpgold)"/>
   <g fill="#3A2403"><circle cx="60" cy="34" r="5"/><path d="M60 39l-3 14 7 10 3-2-5-9 4-8 9-6-2-4-10 5z"/><path d="M66 34l14-12 3 3-13 13z"/></g>
   <path d="M34 24q-4 22 8 36" stroke="rgba(255,255,255,.75)" stroke-width="5" fill="none" stroke-linecap="round"/></svg>`;
-const HP_BATBALL = `<svg viewBox="0 0 120 110" aria-hidden="true">
-  <path d="M8 88q34 14 72 2" stroke="#FFCC25" stroke-width="6" fill="none" stroke-linecap="round"/>
-  <path d="M14 98q30 10 62 0" stroke="#FF8A1E" stroke-width="5" fill="none" stroke-linecap="round"/>
-  <g transform="rotate(38 55 50)"><rect x="49" y="2" width="12" height="34" rx="5" fill="#26324A"/><rect x="49" y="30" width="12" height="8" fill="#E63946"/>
-  <path d="M42 38h26l4 52a7 7 0 0 1-7 8H45a7 7 0 0 1-7-8z" fill="#F3D9A4" stroke="#C98F3D" stroke-width="3"/>
-  <path d="M55 42v52" stroke="#D9B878" stroke-width="3"/></g>
-  <circle cx="88" cy="80" r="19" fill="#E63946"/><path d="M76 66q12 14 0 28M100 66q-12 14 0 28" stroke="#fff" stroke-width="3" fill="none" stroke-dasharray="4 4"/>
-  <circle cx="81" cy="72" r="5" fill="rgba(255,255,255,.55)"/></svg>`;
+const HP_BATBALL = `<img src="/logo.png?v=20261224-25-blc-logo" alt="Bihar Local Cricket logo" width="92" height="92">`;
 function homeMatchRow(m) {
   const inn = m.state ? m.state.innings[m.state.current] : null;
   const score = inn ? `${inn.runs}/${inn.wickets} <small>(${overs(inn.legalBalls)} Ov)</small>` : '<small>Approval baaki</small>';
