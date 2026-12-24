@@ -1320,8 +1320,13 @@ async function installApp() {
     : 'Browser ke menu (⋮) mein "Add to Home screen" / "Install app" chuno');
 }
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+  // Registration index.html ke self-heal script mein hai (force update ke saath).
+  // App dobara saamne aaye to bhi naya version check karo.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible')
+      navigator.serviceWorker.getRegistration().then(r => r && r.update()).catch(() => {});
+  });
 }
 (async () => { me = (await api('/api/me').catch(() => ({}))).user || null; route(); flushQueue(); })();
 
-// version: 20261225-33-youtube-fix
+// version: 20261225-34-cache-force
