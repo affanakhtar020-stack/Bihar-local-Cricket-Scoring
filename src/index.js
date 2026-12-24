@@ -502,7 +502,7 @@ export default {
       // live karne wala stream app (OBS aadi) mein browser source laga sakta hai.
       const overlayRoute = path.match(/^\/overlay\/[\w-]+\/?$/);
       const assetReq = overlayRoute
-        ? new Request(new URL('/overlay.html', url), req) : req;
+        ? new Request(new URL('/overlay', url), req) : req; // clean URL, warna redirect mein matchId kho jayega
       const assetRes = await env.ASSETS.fetch(assetReq);
       const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json; charset=utf-8' };
       const ext = overlayRoute ? '.html' : (path.includes('.') ? path.slice(path.lastIndexOf('.')).toLowerCase() : '');
