@@ -84,6 +84,7 @@ function viewPrivacyHelp() {
       <li><strong>Super Over:</strong> match tie ho jaye to 1 over ka Super Over hoga — zyada se zyada 2 wicket. Phir bhi tie ho to ek aur Super Over.</li>
       <li><strong>YouTube Live:</strong> match banane wala ya dusra scorer match page par YouTube live ka link lagaye, to score ke saath live video aur video ke neeche patla scorecard dikhega. Wahi card overlay link se stream app (OBS aadi) mein laga kar YouTube video par bhi dikhaya ja sakta hai.</li>
       <li><strong>Share aur PDF:</strong> live link WhatsApp par bhejo, result poster banao, ya scorecard PDF download karo.</li>
+      <li><strong>Top Ranking Player:</strong> homepage ya Khiladi page par "Top Ranking Player" dabao — poori website ke saare khiladi ek list mein Rank 1, 2, 3… dikhenge (points: run + wicket × 20 + Man of the Match × 30). Login kiya ho to "Aapka Rank" bhi saaf dikhega.</li>
       <li><strong>Naye feature:</strong> Retired Hurt/Out, substitute fielder ka naam, Wagon Wheel (chauka kahan gaya), Worm graph, MVP points, profile badges, baarish par overs kam karke naya target, khiladi/team ko Follow, aane wale match ki ghoshna, tournament poster aur apna data backup — sab free hai.</li>
       <li><strong>Phone par app:</strong> Home screen par icon lagao — Android par Install/Add to Home screen, iPhone par Safari Share → Add to Home Screen.</li>
     </ol>
@@ -252,7 +253,7 @@ const HP_TROPHY = `<svg viewBox="0 0 120 150" aria-hidden="true"><defs>
   <rect x="46" y="113" width="28" height="12" rx="2" fill="url(#hpgold)"/>
   <g fill="#3A2403"><circle cx="60" cy="34" r="5"/><path d="M60 39l-3 14 7 10 3-2-5-9 4-8 9-6-2-4-10 5z"/><path d="M66 34l14-12 3 3-13 13z"/></g>
   <path d="M34 24q-4 22 8 36" stroke="rgba(255,255,255,.75)" stroke-width="5" fill="none" stroke-linecap="round"/></svg>`;
-const HP_BATBALL = `<img src="/logo.png?v=20261224-28-sudhaar" alt="Bihar Local Cricket logo" width="92" height="92">`;
+const HP_BATBALL = `<img src="/logo.png?v=20261224-29-topranking" alt="Bihar Local Cricket logo" width="92" height="92">`;
 function homeMatchRow(m) {
   const inn = m.state ? m.state.innings[m.state.current] : null;
   const score = inn ? `${inn.runs}/${inn.wickets} <small>(${overs(inn.legalBalls)} Ov)</small>` : '<small>Approval baaki</small>';

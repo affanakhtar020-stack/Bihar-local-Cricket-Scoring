@@ -157,6 +157,17 @@ td strong{color:var(--yellow)}
 .capbadge{display:inline-flex;align-items:center;gap:4px;vertical-align:middle;margin-left:6px;background:rgba(255,255,255,.06);border:1px solid var(--border);border-radius:999px;padding:2px 8px 2px 5px}
 .capbadge small{font-size:10.5px;font-weight:800;letter-spacing:.2px}
 
+/* Top Ranking Player — option button + apna rank */
+.toprankbtn{display:flex;align-items:center;gap:12px;padding:13px 14px;margin-bottom:14px;border-radius:18px;color:var(--text);background:linear-gradient(165deg,rgba(255,204,37,.16),var(--surface));border:1.5px solid rgba(255,204,37,.55);box-shadow:0 12px 28px rgba(0,0,0,.35)}
+.toprankbtn:active{transform:scale(.99)}
+.toprankbtn .grow{flex:1;min-width:0}
+.toprankbtn b{font-size:16px}
+.toprankbtn small{color:var(--muted);font-size:12.5px}
+.toprankbtn-ic{font-size:26px;flex:0 0 auto}
+.myrankcard{border-color:rgba(255,204,37,.55);font-size:15px}
+.rankrow.merow{background:rgba(255,204,37,.10);border-radius:12px;padding-left:8px;padding-right:8px}
+.meyou{background:var(--yellow);color:#141414;font-size:10.5px;font-weight:800;border-radius:999px;padding:1px 7px;vertical-align:middle}
+
 /* Login page — bada animated naam (Affu ke screenshot jaisa style, apna naam) */
 .authcard{max-width:520px;margin:auto;padding:30px 22px 22px}
 .authbrand{text-align:center;margin:6px 0 20px;animation:authrise .7s ease-out both}

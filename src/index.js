@@ -843,18 +843,31 @@ export default {
           careerSummary: { matches: u.c_matches, runs: u.c_runs, wickets: u.c_wickets, motm: u.c_motm, mots: u.c_mots } })) });
       }
       // Poori website ka leaderboard — sabse zyada run / wicket (asal record se)
+      // + Top Ranking Player: saare khiladiyon ki ek badi overall ranking.
+      // Points = run + (wicket x 20) + (Man of the Match x 30) — team Best Player wala hi hisaab.
       if (path === '/api/leaderboard' && req.method === 'GET') {
         const rows = await env.DB.prepare(`SELECT u.id,u.name,u.city,u.batting_hand,u.bowling_hand,u.bowling_style,u.role,u.batting_position,
             u.jersey_number,(u.photo IS NOT NULL) AS has_photo,
             COUNT(s.match_id) AS c_matches, COALESCE(SUM(s.runs),0) AS c_runs, COALESCE(SUM(s.wickets),0) AS c_wickets,
             (SELECT COUNT(*) FROM matches m WHERE m.motm_player_id=u.id) AS c_motm
-          FROM users u JOIN player_match_stats s ON s.player_id=u.id
+          FROM users u LEFT JOIN player_match_stats s ON s.player_id=u.id
           GROUP BY u.id`).all();
         const all = rows.results.map(u => ({ ...publicUser(u),
-          career: { matches: u.c_matches, runs: u.c_runs, wickets: u.c_wickets, motm: u.c_motm } }));
+          career: { matches: u.c_matches, runs: u.c_runs, wickets: u.c_wickets, motm: u.c_motm },
+          points: u.c_runs + u.c_wickets * 20 + u.c_motm * 30 }));
+        const ranked = [...all].sort((a, b) => b.points - a.points
+          || b.career.runs - a.career.runs || b.career.wickets - a.career.wickets
+          || b.career.motm - a.career.motm || b.career.matches - a.career.matches
+          || String(a.name).localeCompare(String(b.name)))
+          .map((p, i) => ({ ...p, rank: i + 1 }));
+        const mine = me ? ranked.find(p => p.id === me.id) : null;
         return json({
           topRuns: [...all].filter(p => p.career.runs > 0).sort((a, b) => b.career.runs - a.career.runs).slice(0, 10),
           topWickets: [...all].filter(p => p.career.wickets > 0).sort((a, b) => b.career.wickets - a.career.wickets).slice(0, 10),
+          topRanking: ranked.slice(0, 100),
+          totalPlayers: ranked.length,
+          matchesPlayed: ranked.reduce((n, p) => n + p.career.matches, 0),
+          myRank: mine ? { rank: mine.rank, points: mine.points, totalPlayers: ranked.length } : null,
         });
       }
       const playerMatch = path.match(/^\/api\/players\/([\w-]+)$/);

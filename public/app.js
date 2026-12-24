@@ -281,6 +281,7 @@ async function viewHome() {
     <a class="hp-action green" href="#/tournament"><span class="hp-action-ic">🏆</span><b>Tournament</b><small>Points table</small><span class="hp-arrow">→</span></a>
     <a class="hp-action purple" href="#/teams"><span class="hp-action-ic">👥</span><b>Saari Team</b><small>Sab team dekho</small><span class="hp-arrow">→</span></a>
   </div>
+  ${topRankingBtn}
   <section class="hp-livecard">
     <div class="hp-livehead"><span class="hp-livepill"><i></i>Live</span><h2>Live aur haal ke match</h2>
       <a class="hp-viewall" href="#/live">View All →</a></div>
@@ -442,8 +443,41 @@ function openPlayerSearch() {
 function closePlayerSearch() { document.getElementById('searchsheet').hidden = true; }
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closePlayerSearch(); });
 
+// Top Ranking Player ka saaf option — homepage aur Khiladi page dono par
+const topRankingBtn = `<a class="toprankbtn" href="#/top-ranking"><span class="toprankbtn-ic">🏆</span>
+  <span class="grow"><b>Top Ranking Player</b><br><small>Dekho Rank 1 par kaun hai — aur aap kitne rank par hain</small></span>
+  <span class="hp-arrow">→</span></a>`;
+async function viewTopRanking() {
+  app.innerHTML = `<div class="card"><h2>🏆 Top Ranking Player</h2>
+    <p class="muted" style="margin:4px 0 0">Poori website ke saare khiladi ek hi list mein — sabse best player Rank 1 par, phir 2, 3, 4…</p>
+    <p class="muted" style="margin:4px 0 0;font-size:12.5px">Points ka hisaab: Run + (Wicket × 20) + (Man of the Match × 30)</p></div>
+    <div id="topranking"><div class="card muted">Ranking load ho rahi hai…</div></div>`;
+  const box = document.getElementById('topranking');
+  try {
+    const d = await api('/api/leaderboard');
+    const list = d.topRanking || [];
+    const medal = r => r === 1 ? '🥇 ' : r === 2 ? '🥈 ' : r === 3 ? '🥉 ' : '';
+    const row = p => `<div class="rankrow${me && p.id === me.id ? ' merow' : ''}">
+      <span class="ranknum">${p.rank}</span>${avatar(p, 'small')}
+      <span class="grow"><a href="#/player/${p.id}">${medal(p.rank)}${nameJersey(p)}</a>${me && p.id === me.id ? ' <span class="meyou">Aap</span>' : ''}<br>
+      <span class="muted">${p.career.matches} match • ${p.career.runs} run • ${p.career.wickets} wicket • ${p.career.motm} Man of the Match</span></span>
+      <strong style="color:var(--yellow)">${p.points} pts</strong></div>`;
+    const myHtml = d.myRank
+      ? `<div class="card myrankcard">⭐ <b>Aapka Rank: ${d.myRank.rank}</b> <span class="muted">(${d.myRank.totalPlayers} khiladiyon mein • ${d.myRank.points} pts)</span></div>`
+      : `<div class="card myrankcard">⭐ Apna rank dekhne ke liye <a href="#/login"><b>login karo</b></a> — phir yahan "Aapka Rank" saaf dikhega.</div>`;
+    const emptyNote = !d.matchesPlayed
+      ? `<p class="muted">Abhi koi match nahi khela gaya hai, isliye sabke points 0 hain. Pehla match khelte hi asal ranking banna shuru hogi — run, wicket aur Man of the Match ke hisaab se Rank 1, 2, 3 bante jayenge.</p>`
+      : '';
+    box.innerHTML = myHtml + `<div class="card"><h3>🏆 Top Ranking Player — Poori List</h3>
+      ${emptyNote}
+      ${list.length ? list.map(row).join('') : '<p class="muted">Abhi koi khiladi nahi hai. Pehla account bante hi naam yahan aayega.</p>'}
+      </div>`;
+  } catch {
+    box.innerHTML = '<div class="card muted">Ranking abhi load nahi ho payi. Thodi der mein phir try karo.</div>';
+  }
+}
 async function viewPlayers() {
-  app.innerHTML = `<div class="card"><h2>Khiladi Dhundho</h2>
+  app.innerHTML = topRankingBtn + `<div class="card"><h2>Khiladi Dhundho</h2>
     <input id="q" type="search" autocomplete="off" placeholder="Naam ya Player ID likho (jaise BLCS-XXXX)">
     <div id="results"><p class="muted">Player ka naam ya Player ID likho, profile yahin aa jayegi.</p></div></div>
     <div id="leaderboard"></div>`;
@@ -1198,6 +1232,7 @@ async function route() {
     if (parts[0] === 'forgot-password') return viewForgot();
     if (parts[0] === 'register') return authForm(true);
     if (parts[0] === 'players') return await viewPlayers();
+    if (parts[0] === 'top-ranking') return await viewTopRanking();
     if (parts[0] === 'player') return await viewPlayer(parts[1]);
     if (parts[0] === 'profile') return me ? await viewPlayer(me.id) : authForm(false);
     if (parts[0] === 'new-match') { const q = new URLSearchParams(query || ''); return await viewNewMatch(q.get('t'), q.get('fx')); }
@@ -1232,4 +1267,4 @@ if ('serviceWorker' in navigator) {
 }
 (async () => { me = (await api('/api/me').catch(() => ({}))).user || null; route(); flushQueue(); })();
 
-// version: 20261224-28-sudhaar
+// version: 20261224-29-topranking
