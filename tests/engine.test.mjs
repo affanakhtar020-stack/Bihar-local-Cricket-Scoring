@@ -167,3 +167,46 @@ test('Super Over mein 2 wicket girte hi innings khatam, tie dobara ho to ek aur 
   assert.equal(s.status, 'super_over');
   assert.equal(s.superRound, 2);
 });
+
+test('retired hurt wapas aa sakta hai, retired out wicket gina jata hai', () => {
+  const s = replay(cfg, [run(4),
+    { type: 'retired', playerId: 'a1', kind: 'hurt' },
+    { type: 'new_batsman', playerId: 'a3' },
+    { type: 'wicket', kind: 'bowled' },
+    { type: 'new_batsman', playerId: 'a1' }, run(2)]);
+  const inn = s.innings[0];
+  assert.equal(inn.wickets, 1);
+  assert.equal(inn.batting.a1.runs, 6);
+  assert.equal(inn.batting.a1.retiredHurt, false);
+  const s2 = replay(cfg, [{ type: 'retired', playerId: 'a2', kind: 'out' },
+    { type: 'new_batsman', playerId: 'a3' }]);
+  assert.equal(s2.innings[0].wickets, 1);
+  assert.equal(s2.innings[0].batting.a2.howOut, 'retired out');
+});
+
+test('substitute fielder ka naam scorecard mein', () => {
+  const s = replay(cfg, [{ type: 'wicket', kind: 'caught', fielderName: 'Raju Sub' }]);
+  assert.equal(s.innings[0].batting.a1.howOut, 'c sub (Raju Sub) b b1');
+});
+
+test('wagon wheel zone record', () => {
+  const s = replay(cfg, [{ type: 'run', runs: 4, zone: 2 }, { type: 'run', runs: 6, zone: 2 }, { type: 'run', runs: 1, zone: 5 }]);
+  // chauka+chhakka a1 ke zone 2 mein, 1 run ke baad strike a2 par gaya tha? run sequence: 4,6 same striker, 1 same
+  assert.equal(s.innings[0].batting.a1.wagon[2].runs, 10);
+  assert.equal(s.innings[0].batting.a1.wagon[5].runs, 1);
+});
+
+test('baarish: overs kam aur dusri innings naya target', () => {
+  const c = { ...cfg, overs: 10 };
+  const s = replay(c, [{ type: 'rain', newOvers: 5 },
+    run(6), run(6), run(6), run(6), run(6), run(0),
+    { type: 'new_bowler', playerId: 'b2' },
+    ...Array(24).fill(run(0)).flatMap((r, i) => i % 6 === 5 && i < 23 ? [r, { type: 'new_bowler', playerId: i % 12 === 5 ? 'b1' : 'b2' }] : [r])]);
+  assert.equal(s.status, 'innings_break');
+  assert.equal(s.target, 16); // 30 run x 5/10 + 1
+  const s2 = replay(c, [
+    ...Array(60).fill(run(1)).flatMap((r, i) => i % 6 === 5 && i < 59 ? [r, { type: 'new_bowler', playerId: i % 12 === 5 ? 'b2' : 'b1' }] : [r]),
+    { type: 'start_second_innings', openers: ['b1', 'b2'], firstBowler: 'a1' },
+    { type: 'rain', newOvers: 5 }]);
+  assert.equal(s2.target, 31); // 60 x 5/10 + 1
+});

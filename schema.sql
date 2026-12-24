@@ -113,3 +113,12 @@ CREATE INDEX IF NOT EXISTS idx_fixtures_tournament ON tournament_fixtures(tourna
 CREATE TABLE IF NOT EXISTS rate_limits (
   key TEXT PRIMARY KEY, count INTEGER DEFAULT 0, window_start INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS follows (
+  follower_id TEXT NOT NULL, target_type TEXT NOT NULL, target_id TEXT NOT NULL,
+  created_at INTEGER NOT NULL, PRIMARY KEY (follower_id, target_type, target_id)
+);
+CREATE TABLE IF NOT EXISTS announcements (
+  id TEXT PRIMARY KEY, creator_id TEXT NOT NULL, team_a TEXT NOT NULL, team_b TEXT NOT NULL,
+  venue TEXT DEFAULT '', match_datetime TEXT DEFAULT '', overs INTEGER DEFAULT 10,
+  note TEXT DEFAULT '', created_at INTEGER NOT NULL
+);

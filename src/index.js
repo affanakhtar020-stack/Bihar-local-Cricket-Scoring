@@ -68,6 +68,16 @@ async function ensureSchema(env) {
   // YouTube live link — match page par video + scorecard, overlay link stream app ke liye
   if (!matchCols.results.map(c => c.name).includes('youtube_url'))
     await env.DB.prepare('ALTER TABLE matches ADD COLUMN youtube_url TEXT').run();
+  // Follow — khiladi/team ko follow, match shuru ho to ghanti mein khabar
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS follows (
+    follower_id TEXT NOT NULL, target_type TEXT NOT NULL, target_id TEXT NOT NULL,
+    created_at INTEGER NOT NULL, PRIMARY KEY (follower_id, target_type, target_id))`).run();
+  await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_follows_target ON follows(target_type,target_id)').run();
+  // Aane wale match ki ghoshna — ground, tareekh, samay pehle se sabko dikhe
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS announcements (
+    id TEXT PRIMARY KEY, creator_id TEXT NOT NULL, team_a TEXT NOT NULL, team_b TEXT NOT NULL,
+    venue TEXT DEFAULT '', match_datetime TEXT DEFAULT '', overs INTEGER DEFAULT 10,
+    note TEXT DEFAULT '', created_at INTEGER NOT NULL)`).run();
   // Spam rok — rate limit ginati
   await env.DB.prepare(`CREATE TABLE IF NOT EXISTS rate_limits (
     key TEXT PRIMARY KEY, count INTEGER DEFAULT 0, window_start INTEGER NOT NULL)`).run();
@@ -304,6 +314,24 @@ const publicUser = u => u && ({ id: u.id, name: u.name, city: u.city, battingHan
   jerseyNumber: u.jersey_number ?? null, hasPhoto: !!(u.has_photo ?? u.photo),
   style: `${u.batting_hand}-hand ${u.role}${u.bowling_style !== 'None' ? ` • ${u.bowling_hand}-arm ${u.bowling_style}` : ''}` });
 
+async function hatTricks(env, playerId) {
+  // Hat-trick: ek hi bowler ki lagatar 3 ball par 3 wicket (asal events se)
+  const rows = await env.DB.prepare(`SELECT m.config,m.events FROM player_match_stats s
+    JOIN matches m ON m.id=s.match_id WHERE s.player_id=? AND m.status='complete' LIMIT 100`).bind(playerId).all();
+  let count = 0;
+  for (const r of rows.results) {
+    let state; try { state = replay(JSON.parse(r.config), JSON.parse(r.events)); } catch { continue; }
+    let streak = 0;
+    for (const c of state.commentary || []) {
+      if (c.phase === 'super') continue;
+      if (c.bowlerId !== playerId) continue;
+      if (c.type === 'wicket' && c.kind !== 'runout') { streak++; if (streak >= 3) { count++; streak = 0; } }
+      else if (['run', 'bye', 'legbye'].includes(c.type) || (c.type === 'wicket')) streak = 0;
+      // wide/no-ball par streak nahi tootta
+    }
+  }
+  return count;
+}
 async function career(env, playerId) {
   const s = await env.DB.prepare(`SELECT COUNT(*) matches, COALESCE(SUM(runs),0) runs, COALESCE(SUM(balls),0) balls,
     COALESCE(SUM(fours),0) fours, COALESCE(SUM(sixes),0) sixes, COALESCE(SUM(out),0) outs,
@@ -312,8 +340,24 @@ async function career(env, playerId) {
     FROM player_match_stats WHERE player_id=?`).bind(playerId).first();
   const motm = await env.DB.prepare('SELECT COUNT(*) c FROM matches WHERE motm_player_id=?').bind(playerId).first();
   const mots = await env.DB.prepare('SELECT COUNT(*) c FROM tournaments WHERE mots_player_id=?').bind(playerId).first();
+  const fiveW = await env.DB.prepare('SELECT COUNT(*) c FROM player_match_stats WHERE player_id=? AND wickets>=5').bind(playerId).first();
+  const hats = s.wickets >= 3 ? await hatTricks(env, playerId) : 0;
+  // Badges — asal record se, nakli nishaan nahi
+  const badges = [];
+  const badge = (icon, label, count) => { if (count > 0) badges.push({ icon, label, count }); };
+  badge('💯', 'Shatak', s.hundreds || 0);
+  badge('🏏', 'Ardhashatak (50)', s.fifties || 0);
+  badge('🎩', 'Hat-Trick', hats);
+  badge('🔥', '5 Wicket Ek Match Mein', fiveW.c);
+  badge('⭐', 'Man of the Match', motm.c);
+  badge('👑', 'Man of the Series', mots.c);
+  badge('🧢', '500 Run Poore', s.runs >= 500 ? 1 : 0);
+  badge('⚾', '25 Wicket Poore', s.wickets >= 25 ? 1 : 0);
+  badge('🏟️', '10 Match Khele', s.matches >= 10 ? 1 : 0);
+  badge('🌱', 'Pehla Match', s.matches >= 1 ? 1 : 0);
   return { ...s, strikeRate: s.balls ? +(s.runs / s.balls * 100).toFixed(1) : 0,
-    average: s.outs ? +(s.runs / s.outs).toFixed(1) : s.runs, motm: motm.c, mots: mots.c };
+    average: s.outs ? +(s.runs / s.outs).toFixed(1) : s.runs, motm: motm.c, mots: mots.c,
+    hatTricks: hats, badges };
 }
 
 async function createApprovalOtps(env, purpose, refId, playerIds, contextText) {
@@ -347,7 +391,10 @@ function matchView(row) {
   if (row.status !== 'pending_approval') { try { state = replay(cfg, events); } catch { state = null; } }
   // Live band kiya gaya match: scorecard waisa hi rahega, lekin haalat 'band' dikhegi (scoring pad nahi khulega)
   if (state && row.status === 'band') state.status = 'band';
-  return { id: row.id, creatorId: row.creator_id, scorerId: row.scorer_id || null, tournamentId: row.tournament_id, stage: row.stage,
+  let mvp = [];
+  if (state) { try { mvp = playerPoints(state, cfg).slice(0, 5)
+    .map(x => ({ playerId: x.playerId, points: Math.round(x.points), reasons: x.reasons })); } catch {} }
+  return { id: row.id, creatorId: row.creator_id, scorerId: row.scorer_id || null, tournamentId: row.tournament_id, stage: row.stage, mvp,
     status: row.status, config: cfg, approvals, state, result: row.result, winner: row.winner,
     youtubeUrl: row.youtube_url || null, youtubeVideoId: youtubeVideoId(row.youtube_url),
     motmPlayerId: row.motm_player_id, updatedAt: row.updated_at };
@@ -771,7 +818,10 @@ export default {
         if (!row) return err('Team nahi mili', 404);
         const view = await teamView(env, row);
         const recordOf = await teamRecords(env);
-        return json({ team: { ...view, record: recordOf(view), bestPlayer: bestPlayerOf(view.players) } });
+        const followers = await env.DB.prepare("SELECT COUNT(*) c FROM follows WHERE target_type='team' AND target_id=?").bind(row.id).first();
+        const following = me ? !!(await env.DB.prepare("SELECT 1 x FROM follows WHERE follower_id=? AND target_type='team' AND target_id=?").bind(me.id, row.id).first()) : false;
+        return json({ team: { ...view, record: recordOf(view), bestPlayer: bestPlayerOf(view.players),
+          followers: followers.c, following } });
       }
 
       // ---------- Players (public search — sirf public jaankari, email/mobile kabhi nahi) ----------
@@ -822,7 +872,10 @@ export default {
             result: r.result || '', status: r.status, createdAt: r.created_at,
             runs: r.runs, balls: r.balls, fours: r.fours, sixes: r.sixes, out: !!r.out, wickets: r.wickets };
         });
-        return json({ player: publicUser(u), career: await career(env, u.id), recentMatches });
+        const followers = await env.DB.prepare("SELECT COUNT(*) c FROM follows WHERE target_type='player' AND target_id=?").bind(u.id).first();
+        const following = me ? !!(await env.DB.prepare("SELECT 1 x FROM follows WHERE follower_id=? AND target_type='player' AND target_id=?").bind(me.id, u.id).first()) : false;
+        return json({ player: publicUser(u), career: await career(env, u.id), recentMatches,
+          followers: followers.c, following });
       }
 
       // ---------- Matches ----------
@@ -999,7 +1052,7 @@ export default {
         }
         if (action === 'ball') {
           const ev = body.event;
-          const allowed = ['run', 'wide', 'noball', 'bye', 'legbye', 'wicket', 'new_batsman', 'new_bowler'];
+          const allowed = ['run', 'wide', 'noball', 'bye', 'legbye', 'wicket', 'new_batsman', 'new_bowler', 'retired', 'rain'];
           if (!ev || !allowed.includes(ev.type)) return err('Galat ball event hai');
           const inn = beforeState.innings[beforeState.current];
           const batIds = inn.battingTeam === 'A' ? cfg.teamAPlayers : cfg.teamBPlayers;
@@ -1007,6 +1060,10 @@ export default {
           if (ev.type === 'new_batsman' && !batIds.includes(ev.playerId)) return err('Naya batsman batting team ka khiladi hona chahiye');
           if (ev.type === 'new_bowler' && !bowlIds.includes(ev.playerId)) return err('Naya bowler bowling team ka khiladi hona chahiye');
           if (ev.fielderId && !bowlIds.includes(ev.fielderId)) return err('Fielder bowling team ka khiladi hona chahiye');
+          if (ev.fielderName) ev.fielderName = cleanText(ev.fielderName, 40);
+          if ('zone' in ev && (!Number.isInteger(ev.zone) || ev.zone < 0 || ev.zone > 7)) return err('Wagon Wheel ki disha sahi chuno');
+          if (ev.type === 'retired' && ![inn.strikerId, inn.nonStrikerId].includes(ev.playerId))
+            return err('Retired hone wala khiladi crease par nahi hai');
           if (ev.outPlayerId && ![inn.strikerId, inn.nonStrikerId].includes(ev.outPlayerId)) return err('Out hone wala khiladi crease par nahi hai');
           if ('runs' in ev && (!Number.isInteger(ev.runs) || ev.runs < 0 || ev.runs > 7)) return err('Run ki ginati sahi dalo');
           events.push(ev);
@@ -1072,7 +1129,23 @@ export default {
             teamB: teamById[f.team_b_id] ? { id: f.team_b_id, name: teamById[f.team_b_id].team_name, logoId: teamById[f.team_b_id].logo_id, playerIds: JSON.parse(teamById[f.team_b_id].player_ids) } : null,
             matchStatus: f.match_id && matchById[f.match_id] ? matchById[f.match_id].status : null,
             result: f.match_id && matchById[f.match_id] ? matchById[f.match_id].result : '' }));
-          return json({ tournament: t, teams: teams.results, matches: ms.results.map(matchView), pointsTable: pointsTable(teams.results, ms.results), leaderboard, fixtures });
+          // Tournament MVP points — har complete match ke points jod kar
+          const mvpTotals = {};
+          for (const r of ms.results) {
+            if (r.status !== 'complete') continue;
+            try {
+              const st2 = replay(JSON.parse(r.config), JSON.parse(r.events));
+              for (const px of playerPoints(st2, JSON.parse(r.config)))
+                mvpTotals[px.playerId] = (mvpTotals[px.playerId] || 0) + px.points;
+            } catch {}
+          }
+          const nameMap = {};
+          for (const l of leaderboard) nameMap[l.id] = l;
+          const mvp = Object.entries(mvpTotals).sort((a, b) => b[1] - a[1]).slice(0, 5)
+            .map(([pid, pts]) => ({ playerId: pid, points: Math.round(pts),
+              name: nameMap[pid]?.name || pid, jerseyNumber: nameMap[pid]?.jerseyNumber ?? null,
+              hasPhoto: !!nameMap[pid]?.hasPhoto }));
+          return json({ tournament: t, teams: teams.results, matches: ms.results.map(matchView), pointsTable: pointsTable(teams.results, ms.results), leaderboard, fixtures, mvp });
         }
         if (action === 'teams') {
           if (!me) return err('Pehle login karo', 401);
@@ -1229,6 +1302,88 @@ export default {
         const fresh = await env.DB.prepare('SELECT * FROM teams WHERE id=?').bind(row.id).first();
         return json({ ok: true, team: await teamView(env, fresh) });
       }
+      // ---------- Follow (khiladi / team) ----------
+      if (path === '/api/follow' && req.method === 'POST') {
+        if (!me) return err('Follow karne ke liye pehle login karo', 401);
+        const type = body.targetType, targetId = cleanText(body.targetId, 60);
+        if (!['player', 'team'].includes(type) || !targetId) return err('Kise follow karna hai, sahi chuno');
+        if (type === 'player') {
+          if (targetId === me.id) return err('Khud ko follow nahi kar sakte');
+          if (!(await env.DB.prepare('SELECT id FROM users WHERE id=?').bind(targetId).first())) return err('Khiladi nahi mila', 404);
+        } else if (!(await env.DB.prepare('SELECT id FROM teams WHERE id=?').bind(targetId).first())) return err('Team nahi mili', 404);
+        const existing = await env.DB.prepare('SELECT 1 x FROM follows WHERE follower_id=? AND target_type=? AND target_id=?')
+          .bind(me.id, type, targetId).first();
+        if (existing) {
+          await env.DB.prepare('DELETE FROM follows WHERE follower_id=? AND target_type=? AND target_id=?').bind(me.id, type, targetId).run();
+        } else {
+          await env.DB.prepare('INSERT INTO follows (follower_id,target_type,target_id,created_at) VALUES (?,?,?,?)')
+            .bind(me.id, type, targetId, now()).run();
+        }
+        const c = await env.DB.prepare('SELECT COUNT(*) c FROM follows WHERE target_type=? AND target_id=?').bind(type, targetId).first();
+        return json({ ok: true, following: !existing, followers: c.c,
+          message: existing ? 'Follow hata diya' : 'Follow ho gaya — match shuru hote hi ghanti mein khabar milegi' });
+      }
+      if (path === '/api/my/follows' && req.method === 'GET') {
+        if (!me) return err('Pehle login karo', 401);
+        const rows = await env.DB.prepare('SELECT target_type,target_id,created_at FROM follows WHERE follower_id=? ORDER BY created_at DESC').bind(me.id).all();
+        return json({ follows: rows.results });
+      }
+      // ---------- Aane wale match ki ghoshna ----------
+      if (path === '/api/announcements' && req.method === 'GET') {
+        const rows = await env.DB.prepare('SELECT a.*, u.name AS creator_name FROM announcements a JOIN users u ON u.id=a.creator_id ORDER BY a.match_datetime ASC, a.created_at DESC LIMIT 30').all();
+        return json({ announcements: rows.results.map(r => ({ id: r.id, creatorId: r.creator_id, creatorName: r.creator_name,
+          teamA: r.team_a, teamB: r.team_b, venue: r.venue, matchDateTime: r.match_datetime,
+          overs: r.overs, note: r.note, createdAt: r.created_at })) });
+      }
+      if (path === '/api/announcements' && req.method === 'POST') {
+        if (!me) return err('Ghoshna karne ke liye pehle login karo', 401);
+        const teamA = cleanText(body.teamA, 40), teamB = cleanText(body.teamB, 40);
+        if (teamA.length < 2 || teamB.length < 2) return err('Dono team ke naam likho');
+        const dt = cleanText(body.matchDateTime, 30);
+        if (dt && !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(dt)) return err('Match ki tareekh aur samay sahi chuno');
+        const overs = Math.round(Number(body.overs)) || 10;
+        if (overs < 1 || overs > 50) return err('Overs 1 se 50 ke beech rakho');
+        const dayCount = await env.DB.prepare('SELECT COUNT(*) c FROM announcements WHERE creator_id=? AND created_at>?')
+          .bind(me.id, now() - 86400e3).first();
+        if (dayCount.c >= 5) return err('Ek din mein 5 se zyada ghoshna nahi ho sakti', 429);
+        const id = uid('an_');
+        await env.DB.prepare('INSERT INTO announcements (id,creator_id,team_a,team_b,venue,match_datetime,overs,note,created_at) VALUES (?,?,?,?,?,?,?,?,?)')
+          .bind(id, me.id, teamA, teamB, cleanText(body.venue, 80), dt, overs, cleanText(body.note, 140), now()).run();
+        return json({ ok: true, announcementId: id, message: 'Match ki ghoshna ho gayi — homepage par sabko dikhegi' });
+      }
+      const annRoute = path.match(/^\/api\/announcements\/([\w-]+)\/delete$/);
+      if (annRoute && req.method === 'POST') {
+        if (!me) return err('Pehle login karo', 401);
+        const row = await env.DB.prepare('SELECT creator_id FROM announcements WHERE id=?').bind(annRoute[1]).first();
+        if (!row) return err('Ghoshna nahi mili', 404);
+        if (row.creator_id !== me.id && !me.is_admin) return err('Ye ghoshna sirf banane wala hata sakta hai', 403);
+        await env.DB.prepare('DELETE FROM announcements WHERE id=?').bind(annRoute[1]).run();
+        return json({ ok: true, message: 'Ghoshna hata di' });
+      }
+      // ---------- Mera data backup / export (sirf apna, login se) ----------
+      if (path === '/api/my/export' && req.method === 'GET') {
+        if (!me) return err('Pehle login karo', 401);
+        const myTeams = await env.DB.prepare('SELECT * FROM teams WHERE owner_id=?').bind(me.id).all();
+        const myMatches = await env.DB.prepare('SELECT id,status,result,config,created_at FROM matches WHERE creator_id=? ORDER BY created_at DESC LIMIT 100').bind(me.id).all();
+        const myStats = await env.DB.prepare(`SELECT s.*, m.result FROM player_match_stats s JOIN matches m ON m.id=s.match_id
+          WHERE s.player_id=? ORDER BY m.created_at DESC LIMIT 200`).bind(me.id).all();
+        const myFollows = await env.DB.prepare('SELECT target_type,target_id FROM follows WHERE follower_id=?').bind(me.id).all();
+        const data = {
+          website: 'Bihar Local Cricket Scoring', owner: 'Affan Ansari',
+          exportDate: new Date(now()).toISOString(),
+          profile: { ...publicUser(me), email: me.email },
+          career: await career(env, me.id),
+          myTeams: myTeams.results.map(r => ({ id: r.id, name: r.name, city: r.city || '', logoId: r.logo_id, playerIds: JSON.parse(r.player_ids || '[]') })),
+          myMatches: myMatches.results.map(r => { let c = {}; try { c = JSON.parse(r.config); } catch {}
+            return { id: r.id, status: r.status, result: r.result, teamA: c.teamA, teamB: c.teamB, venue: c.venue || '', matchDateTime: c.matchDateTime || '' }; }),
+          matchStats: myStats.results,
+          follows: myFollows.results,
+        };
+        return new Response(JSON.stringify(data, null, 2), { headers: {
+          'content-type': 'application/json; charset=utf-8',
+          'content-disposition': `attachment; filename="bihar-cricket-mmera-data-${me.id}.json"`.replace('mmera', 'mera'),
+          'cache-control': 'no-cache, must-revalidate' } });
+      }
       if (path === '/api/my/pending') {
         if (!me) return err('Pehle login karo', 401);
         const rows = await env.DB.prepare('SELECT ref_id,purpose,expires_at FROM otps WHERE player_id=? AND used=0 AND expires_at>?').bind(me.id, now()).all();
@@ -1274,8 +1429,43 @@ export default {
               byName: await nameOf(team.captain_id), createdAt: team.created_at });
           }
         }
+        // Follow kiye khiladi/team ka match live ya ghoshna — ghanti mein khabar
+        try {
+          const myFollows = await env.DB.prepare('SELECT target_type,target_id FROM follows WHERE follower_id=?').bind(me.id).all();
+          if (myFollows.results.length) {
+            const followPlayers = new Set(myFollows.results.filter(f => f.target_type === 'player').map(f => f.target_id));
+            const followTeams = myFollows.results.filter(f => f.target_type === 'team').map(f => f.target_id);
+            const teamNames = {};
+            for (const tid of followTeams) {
+              const tr = await env.DB.prepare('SELECT name FROM teams WHERE id=?').bind(tid).first();
+              if (tr) teamNames[tid] = tr.name.trim().toLowerCase();
+            }
+            const liveRows = await env.DB.prepare(
+              "SELECT * FROM matches WHERE status IN ('live','innings_break','super_over','super_over_break') ORDER BY updated_at DESC LIMIT 30").all();
+            for (const row of liveRows.results) {
+              const cfg = JSON.parse(row.config);
+              const all = [...cfg.teamAPlayers, ...cfg.teamBPlayers];
+              const hitPlayer = all.find(pid => followPlayers.has(pid));
+              const hitTeam = followTeams.find(tid => cfg.teamALogo === 'photo:' + tid || cfg.teamBLogo === 'photo:' + tid
+                || (cfg.teamA || '').trim().toLowerCase() === teamNames[tid]
+                || (cfg.teamB || '').trim().toLowerCase() === teamNames[tid]);
+              if (hitPlayer || hitTeam) items.push({ type: 'follow_match', matchId: row.id,
+                title: `${cfg.teamA} vs ${cfg.teamB}`,
+                byName: hitPlayer ? await nameOf(hitPlayer) : (cfg.teamA || ''),
+                createdAt: row.updated_at });
+            }
+            const annRows = await env.DB.prepare('SELECT * FROM announcements ORDER BY created_at DESC LIMIT 30').all();
+            for (const a of annRows.results) {
+              const hitTeam = followTeams.find(tid => (a.team_a || '').trim().toLowerCase() === teamNames[tid]
+                || (a.team_b || '').trim().toLowerCase() === teamNames[tid]);
+              if (followPlayers.has(a.creator_id) || hitTeam) items.push({ type: 'follow_announcement',
+                title: `${a.team_a} vs ${a.team_b}`, venue: a.venue, matchDateTime: a.match_datetime,
+                byName: await nameOf(a.creator_id), createdAt: a.created_at });
+            }
+          }
+        } catch { /* follow khabar na aaye to baaki notification na ruke */ }
         items.sort((a, b) => b.createdAt - a.createdAt);
-        return json({ notifications: items, count: items.filter(i => i.type !== 'match_waiting').length });
+        return json({ notifications: items, count: items.filter(i => !['match_waiting', 'follow_match', 'follow_announcement'].includes(i.type)).length });
       }
       return err('Raasta nahi mila', 404);
     } catch (e) { return err(e.message || 'Kuch galat ho gaya', 400); }
