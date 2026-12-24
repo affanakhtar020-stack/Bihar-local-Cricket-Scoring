@@ -95,3 +95,45 @@ async function copyOverlayLink() {
   catch { el.select(); toast('Link chuna gaya hai — copy kar lo'); }
 }
 
+
+// Dusra scorer panel (match page)
+function scorerPanel(m, isCreator) {
+  const current = m.scorerId
+    ? `<div class="scorerline">✍️ Dusra scorer: <strong>${pname(m.scorerId)}</strong> <span class="chip">${esc(m.scorerId)}</span></div>`
+    : '<div class="scorerline muted">✍️ Dusra scorer abhi tay nahi hai.</div>';
+  if (!isCreator || ['complete', 'band', 'cancelled'].includes(m.status)) return current;
+  const players = [...new Set([...m.config.teamAPlayers, ...m.config.teamBPlayers])]
+    .filter(pid => pid !== m.creatorId);
+  return `<section class="card scorerpanel"><h3>✍️ Dusra Scorer Tay Karo</h3>
+    <p class="muted">Tumhara phone band ho jaye to ye khiladi scoring jaari rakhega. Scoring sirf tum aur tay dusra scorer kar sakte ho — har koi nahi.</p>
+    ${current}
+    <label for="scorer-select">Match ke khiladiyon mein se chuno</label>
+    <div class="row"><select id="scorer-select">
+      <option value="">— Dusra scorer chuno —</option>
+      ${players.map(pid => `<option value="${pid}"${pid === m.scorerId ? ' selected' : ''}>${pname(pid)} (${esc(pid)})</option>`).join('')}
+    </select><button type="button" class="btn" style="flex:0" onclick="assignScorer('${m.id}',document.getElementById('scorer-select').value)">Tay Karo</button></div>
+    <label for="scorer-search">Ya kisi aur khiladi ko naam / Player ID se dhundho</label>
+    <div class="row"><input id="scorer-search" placeholder="Naam ya Player ID"><button type="button" class="btn ghost" style="flex:0" onclick="searchScorer('${m.id}')">Dhundho</button></div>
+    <div id="scorer-results"></div>
+    ${m.scorerId ? `<button type="button" class="btn ghost" onclick="assignScorer('${m.id}',null)">Dusra Scorer Hatao</button>` : ''}
+  </section>`;
+}
+async function assignScorer(matchId, playerId) {
+  if (playerId === '') { toast('Pehle dusra scorer chuno'); return; }
+  try {
+    const d = await post(`/api/matches/${matchId}/scorer`, { playerId });
+    toast(d.message || 'Dusra scorer tay ho gaya');
+    viewMatch(matchId);
+  } catch (e) { toast(e.message); }
+}
+async function searchScorer(matchId) {
+  const q = document.getElementById('scorer-search').value;
+  try {
+    const { players } = await api('/api/players/search?q=' + encodeURIComponent(q));
+    document.getElementById('scorer-results').innerHTML = players.map(pl =>
+      `<div class="switch"><span class="playerline">${avatar(pl)}<span>${nameJersey(pl)} <span class="chip">${esc(pl.id)}</span></span></span>
+       <button type="button" class="btn ghost" onclick="assignScorer('${matchId}','${pl.id}')">Scorer Banao</button></div>`).join('')
+      || '<p class="muted">Nahi mila. Bina Player ID koi scorer nahi banega.</p>';
+  } catch (e) { toast(e.message); }
+}
+
