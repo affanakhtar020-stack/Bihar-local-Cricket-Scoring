@@ -19,8 +19,8 @@ const speechComm = { on: false, matchId: null, match: null, lastCount: 0,
 // dete hain, Nafees usi haalat par expert analysis/discussion karte hain.
 // Over badalne par mukhya awaaz bhi badalti hai, jaise asal broadcast mein hota hai.
 const COMMENTATORS = [
-  { name: 'Affan Ansari', short: 'Affan', pitch: 0.92, rate: 1.02 },
-  { name: 'Mohammad Nafees', short: 'Nafees', pitch: 0.82, rate: 1.03 },
+  { name: 'Affan Ansari', short: 'Affan', pitch: 0.92, rate: 0.98 },
+  { name: 'Mohammad Nafees', short: 'Nafees', pitch: 0.82, rate: 0.99 },
 ];
 const plainName = id => (playerInfo[id] || {}).name || id;
 // Shuffle-bag picker: har category ke jumle bina dohraaye aate hain; bag
@@ -65,7 +65,7 @@ function commPick(key, ctx) {
 }
 const commReady = (async () => {
   try {
-    const res = await fetch('/commentary.xml?v=20261224-24-safe-area');
+    const res = await fetch('/commentary.xml?v=20261224-30-commentary-flow');
     if (!res.ok) throw new Error('commentary.xml nahi mili');
     const doc = new DOMParser().parseFromString(await res.text(), 'application/xml');
     if (doc.querySelector('parsererror')) throw new Error('commentary.xml kharab hai');
@@ -173,8 +173,9 @@ function speakFallback(segment, done) {
   if (voice) { u.voice = voice; u.lang = voice.lang; } else u.lang = 'hi-IN';
   const energy = segment.energy === 'high' ? 1 : segment.energy === 'medium' ? 0.5 : 0;
   u.volume = 1;
-  u.pitch = Math.min(1.08, person.pitch + energy * 0.13);
-  u.rate = Math.min(1.08, person.rate + energy * 0.04);
+  u.pitch = Math.min(1.05, person.pitch + energy * 0.1);
+  // Raftaar natural rakho — train jaisi tez kabhi nahi, josh mein bhi halki si hi badhe
+  u.rate = Math.min(1.02, person.rate + energy * 0.02);
   u.onend = u.onerror = done;
   speechSynthesis.speak(u);
 }
@@ -192,16 +193,32 @@ function pumpSpeechQueue() {
   speechComm.playing = item;
   speechComm.speakingKind = item.kind;
   updateSpeechWho(item.who);
+  // Pakka niyam (Affu, 24 Dec sham): chalti line kabhi beech mein nahi
+  // kategi. Nayi ball aa jaye to woh line mein lag jayegi — 2-3 second
+  // late chalega, lekin baat poori hokar hi agli baat shuru hogi.
+  // Sirf ek suraksha hai: awaaz atak jaye (onended kabhi aaye hi nahi)
+  // to bahut lambi khamoshi ke baad hi aage badho, taaki commentary
+  // hamesha ke liye ruke nahi. Samay line ki lambai se kahin zyada rakha
+  // hai, isliye aam bolti line isse kabhi nahi kategi.
+  const watchdogMs = Math.min(60000, Math.max(15000, item.text.length * 220 + 10000));
+  item.watchdog = setTimeout(() => {
+    if (speechComm.playing !== item) return;
+    if (speechComm.audioEl) { try { speechComm.audioEl.pause(); } catch { /* atki awaaz chhodi */ } }
+    if ('speechSynthesis' in window) speechSynthesis.cancel();
+    finish();
+  }, watchdogMs);
   const finish = () => {
     if (speechComm.playing !== item) return;
+    clearTimeout(item.watchdog);
     speechComm.playing = null;
     speechComm.pending = Math.max(0, speechComm.pending - 1);
     speechComm.lastAt = Date.now();
     if (!speechComm.queue.length) { updateSpeechWho(-1); prepareFillerPrefetch(); }
-    // Bolne wala badle to halki si saans ka gap — asal baat-cheet jaisa lage,
-    // awaazein ek dusre par chadhein nahi aur shabd saaf sunai dein
+    // Asal baat-cheet jaisa saans ka gap — bolne wala badle to thoda zyada,
+    // wahi bolta rahe to thoda kam. Train jaisi raftaar nahi hogi aur
+    // awaazein ek dusre par nahi chadhengi.
     const next = speechComm.queue[0];
-    const gap = next && next.who !== item.who ? 40 : 10;
+    const gap = next ? (next.who !== item.who ? 450 : 220) : 0;
     setTimeout(pumpSpeechQueue, gap);
   };
   item.audioPromise.then(({ url, audio }) => {
@@ -210,6 +227,7 @@ function pumpSpeechQueue() {
       return finish();
     }
     speechComm.audioEl = audio;
+    try { audio.playbackRate = 1; } catch { /* asal raftaar hi chalegi */ }
     if (item.energy === 'high') crowdSwell();
     if (item.cached) { try { audio.currentTime = 0; } catch { /* shuru se chalegi */ } }
     audio.onended = () => { if (!item.cached) URL.revokeObjectURL(url); finish(); };
@@ -258,56 +276,67 @@ function prepareFillerPrefetch() {
   });
   speechComm.prefetch = { fp, items };
 }
+function dropQueuedItem(item) {
+  item.cancelled = true;
+  speechComm.pending = Math.max(0, speechComm.pending - 1);
+  if (!item.cached && item.audioPromise)
+    item.audioPromise.then(({ url }) => URL.revokeObjectURL(url)).catch(() => {});
+}
 function cancelSpeechKind(kind) {
   if (kind === 'filler') discardFillerPrefetch();
-  // Beech wali discussion (filler) kaato — ball ki charcha kabhi nahi kat-ti
+  // Sirf line mein lagi (abhi na boli gayi) baat hat-ti hai. Jo line bol
+  // rahi hai woh kabhi beech mein nahi kategi — woh poori hogi, tabhi
+  // agli baat shuru hogi. Yehi Affu ka pakka niyam hai.
   speechComm.queue = speechComm.queue.filter(item => {
     if (item.kind !== kind) return true;
-    speechComm.pending = Math.max(0, speechComm.pending - 1);
+    dropQueuedItem(item);
     return false;
   });
-  if (speechComm.playing && speechComm.playing.kind === kind) {
-    const item = speechComm.playing;
-    speechComm.playing = null;
-    speechComm.pending = Math.max(0, speechComm.pending - 1);
-    if (speechComm.audioEl) { try { speechComm.audioEl.pause(); } catch { /* ruk chuki */ } }
-    if ('speechSynthesis' in window) speechSynthesis.cancel();
-    void item;
+}
+// Nayi ball aane par chalti baat bilkul nahi kategi. Nayi ball ki khabar
+// line mein lag jayegi — 2-3 second late chalega, lekin jo baat chal
+// rahi hai woh poori hokar hi naye run/ball ki baat par jayenge, bilkul
+// asal commentary jaisa. Beech mein kai ball aa jayein to har ball ki
+// khabar aur asal baat (essential line) kram se poori boli jayegi; sirf
+// purani optional charcha (prediction, expert raay, focus, hook) backlog
+// badhne par chhoti kar di jati hai taaki commentary taaza haalat par
+// jaldi aa jaye. Boli ja rahi line par iska koi asar nahi padta.
+function compressSpeechBacklog() {
+  const queued = speechComm.queue;
+  const ballItems = queued.filter(x => x.kind === 'ball');
+  if (ballItems.length <= 7) return;
+  const ballIds = [...new Set(ballItems.map(x => x.ballIdx).filter(x => x !== undefined))];
+  const latestBall = ballIds.length ? Math.max(...ballIds) : undefined;
+  // Pehla kadam: taaza ball se pehle wali ballon ki optional charcha hatao,
+  // unki khabar aur asal baat rehne do — koi ball chhoote nahi.
+  speechComm.queue = queued.filter(item => {
+    const puraniOptional = item.kind === 'ball' && !item.essential
+      && item.ballIdx !== undefined && latestBall !== undefined && item.ballIdx < latestBall;
+    if (puraniOptional) { dropQueuedItem(item); return false; }
+    return true;
+  });
+  // Phir bhi line bahut lambi ho (tez-tez bahut ball tap ho gayi hon) to
+  // sabse purani ballon ki sirf chhoti khabar rakho, lambi charcha chhod
+  // do — run/wicket ki khabar phir bhi milegi aur taaza haalat jaldi aayegi.
+  let guard = 0;
+  while (speechComm.queue.filter(x => x.kind === 'ball').length > 10 && guard++ < 40) {
+    const idx = speechComm.queue.findIndex(x => x.kind === 'ball' && !x.headline
+      && x.ballIdx !== undefined && latestBall !== undefined && x.ballIdx < latestBall - 1);
+    if (idx < 0) break;
+    dropQueuedItem(speechComm.queue[idx]);
+    speechComm.queue.splice(idx, 1);
   }
 }
-// Nayi ball aane par itni jaldi bhi nahi ki chalti baat beech mein kat
-// jaye — commentator apni baat thodi poori kar le, 1-2 second ka natural
-// gap aaye, phir nayi ball ki khabar aur prediction shuru ho. Line mein
-// lagi purani (abhi na boli gayi) charcha phenk di jati hai taaki purani
-// baat nayi ball ke baad na bole; bolti hui line ko zyada se zyada 1.4
-// second aur bolne do, phir use mod par rok kar nayi khabar chalao.
-function gracefulTransitionForBall() {
+function prepareQueueForBall() {
   discardFillerPrefetch();
-  for (const item of speechComm.queue) {
-    item.cancelled = true;
-    if (!item.cached)
-      item.audioPromise.then(({ url }) => URL.revokeObjectURL(url)).catch(() => {});
-  }
-  speechComm.queue = [];
-  speechComm.pending = speechComm.playing ? 1 : 0;
-  clearTimeout(speechComm.transitionTimer);
-  if (speechComm.playing) {
-    const current = speechComm.playing;
-    speechComm.transitionTimer = setTimeout(() => {
-      if (speechComm.playing !== current) return; // baat khud poori ho gayi
-      current.cancelled = true;
-      speechComm.playing = null;
-      speechComm.pending = Math.max(0, speechComm.pending - 1);
-      speechComm.lastAt = Date.now();
-      if (speechComm.audioEl) { try { speechComm.audioEl.pause(); } catch { /* ruk chuki */ } }
-      if ('speechSynthesis' in window) speechSynthesis.cancel();
-      pumpSpeechQueue();
-    }, 1400);
-    return Date.now() + 1300; // khabar kam se kam 1.3 second baad
-  }
-  // Abhi chuppi hai — haal hi mein baat hui ho to 1.2 second ka gap,
+  // Khaali samay wali na boli gayi charcha hata do — ball ki baat pehle.
+  // Bolti hui filler line bhi poori hogi, kategi nahi.
+  cancelSpeechKind('filler');
+  compressSpeechBacklog();
+  if (speechComm.playing || speechComm.queue.length) return 0; // line mein lago
+  // Abhi chuppi hai — haal hi mein baat hui ho to halka saans ka gap,
   // lambi chuppi ke baad zyada intezaar nahi
-  return Date.now() + (Date.now() - speechComm.lastAt < 4000 ? 1200 : 400);
+  return Date.now() + (Date.now() - speechComm.lastAt < 4000 ? 700 : 250);
 }
 // Background mein maidan ka halka shor-gul — jaise asal match mein darshakon
 // ki awaaz peeche rehti hai, taaki sunne mein bore na lage. Ye awaaz phone
@@ -379,12 +408,12 @@ function speakSegments(segments, kind = 'ball', opts = {}) {
   if (!speechComm.on || !clean.length) return;
   const joined = clean.map(x => `${x.who}:${x.text}`).join('|');
   if (kind !== 'ball' && joined === speechComm.lastLine) return;
-  // Nayi ball aane par chalti baat thodi poori hone do, 1-2 second ke gap
-  // ke baad nayi khabar aur prediction shuru ho. Sirf tab ye gap mat lagao
-  // jab ye usi ball ki baaki charcha ho jiski khabar pehle hi bol di gayi
-  // hai (opts.keepPlaying) — woh khabar ke peeche flow mein aayegi.
+  // Nayi ball ki baat line mein lagegi — chalti line poori hogi, tabhi
+  // nayi khabar shuru hogi, beech mein awaaz kabhi nahi kategi. Sirf
+  // na boli gayi khaali-samay charcha hat-ti hai aur backlog badhne par
+  // purani optional charcha chhoti hoti hai (prepareQueueForBall).
   let notBefore = 0;
-  if (kind === 'ball' && !opts.keepPlaying) notBefore = gracefulTransitionForBall();
+  if (kind === 'ball' && !opts.keepPlaying) notBefore = prepareQueueForBall();
   speechComm.lastAt = Date.now(); speechComm.lastLine = joined;
   clean.forEach((segment, segIdx) => {
     const item = {
@@ -393,6 +422,11 @@ function speakSegments(segments, kind = 'ball', opts = {}) {
       energy: segment.energy || '',
       kind,
       cached: !!segment.headline,
+      headline: !!segment.headline,
+      // Khabar aur ball ki asal baat essential hai — backlog mein bhi
+      // poori boli jayegi. Prediction/expert/focus optional hai.
+      essential: segment.essential !== undefined ? !!segment.essential : kind === 'ball',
+      ballIdx: segment.ballIdx !== undefined ? segment.ballIdx : opts.ballIdx,
       generation: speechComm.generation,
       notBefore: segIdx === 0 ? notBefore : 0,
     };
@@ -418,8 +452,12 @@ function speakLine(text, kind = 'ball', who = 0) {
 function stopSpeechCommentary(silent) {
   speechComm.on = false; speechComm.pending = 0; speechComm.speakingKind = '';
   speechComm.generation++; speechComm.speaker = -1; speechComm.speakerName = '';
+  // Band karna sirf user ke kehne par hota hai — yahi ek jagah hai jahan
+  // chalti awaaz rukti hai. Nayi ball par kabhi nahi rukti.
+  if (speechComm.playing) clearTimeout(speechComm.playing.watchdog);
   speechComm.queue = []; speechComm.playing = null; discardFillerPrefetch();
-  clearTimeout(speechComm.transitionTimer); clearTimeout(speechComm.pumpTimer);
+  speechComm.instantQueue = 0;
+  clearTimeout(speechComm.pumpTimer);
   stopCrowdNoise();
   clearInterval(speechComm.timer); speechComm.timer = null;
   if (speechComm.audioEl) { try { speechComm.audioEl.pause(); } catch { /* ruk chuki */ } speechComm.audioEl = null; }
@@ -507,15 +545,18 @@ function syncSpeechCommentary(m) {
     // Har nayi ball ki charcha usi ball ke record se bolo — koi ball chhodo mat,
     // warna chauke ki jagah agli ball ki baat sunai degi
     fresh.forEach((c, i) => {
-      let segs = ballSpeechSegments(m, c, speechComm.lastCount - fresh.length + i);
-      // Score dalte hi turant khabar pehle hi bol di gayi thi to use dohrao
-      // mat — prediction aur charcha usi ke peeche flow mein jod do
-      if (i === 0 && speechComm.instantCount === speechComm.lastCount - fresh.length
-          && Date.now() - (speechComm.instantAt || 0) < 30000) {
-        speechComm.instantCount = -1;
+      const ballIdx = speechComm.lastCount - fresh.length + i;
+      let segs = ballSpeechSegments(m, c, ballIdx);
+      // Score dalte hi turant khabar line mein lag chuki thi to use dohrao
+      // mat — prediction aur charcha usi ke peeche flow mein jod do.
+      // Tez-tez kai ball tap hui hon to har ball ki khabar ek baar hi
+      // boli jayegi, dohra khabar nahi aayegi.
+      if ((speechComm.instantQueue || 0) > 0
+          && Date.now() - (speechComm.instantAt || 0) < 60000) {
+        speechComm.instantQueue--;
         segs = segs.filter(x => !x.headline);
-        speakSegments(segs, 'ball', { keepPlaying: true });
-      } else speakSegments(segs, 'ball');
+        speakSegments(segs, 'ball', { keepPlaying: true, ballIdx });
+      } else speakSegments(segs, 'ball', { ballIdx });
     });
   }
   if (m.status === 'innings_break' && !speechComm.announced.break) {
@@ -1091,16 +1132,20 @@ function ballSpeechSegments(m, c, idx) {
         .replace(/^./, ch => ch.toUpperCase())
     : event;
   const segments = [];
-  if (headline) segments.push({ who: mainWho, text: headline.text, energy: headline.energy, headline: true });
-  if (prediction) segments.push({ who: expertWho, text: prediction, energy: 'medium' });
-  segments.push({ who: mainWho, text: eventText, energy: exciting ? 'high' : 'normal' });
+  // Khabar aur ball ki asal baat essential hai — tez-tez ball aa jayein
+  // to bhi ye dono kram se poori boli jayengi, kabhi kategi nahi.
+  // Prediction, expert raay, focus aur hook optional hain — backlog
+  // badhne par purani ball ki ye charcha chhoti ho sakti hai.
+  if (headline) segments.push({ who: mainWho, text: headline.text, energy: headline.energy, headline: true, essential: true });
+  if (prediction) segments.push({ who: expertWho, text: prediction, energy: 'medium', essential: false });
+  segments.push({ who: mainWho, text: eventText, energy: exciting ? 'high' : 'normal', essential: true });
   const sayScore = style => {
     segments.push({ who: 1 - segments[segments.length - 1].who,
-      text: scorePictureLine(m, c, style), energy: chaseTense ? 'medium' : 'normal' });
+      text: scorePictureLine(m, c, style), energy: chaseTense ? 'medium' : 'normal', essential: false });
     speechComm.lastScoreIdx = idx;
   };
   const sayExpert = () => segments.push({ who: expertWho,
-    text: expertBallLine(m, c, idx, mainWho), energy: exciting ? 'medium' : 'normal' });
+    text: expertBallLine(m, c, idx, mainWho), energy: exciting ? 'medium' : 'normal', essential: false });
   if (exciting) {
     // Bada pal: josh + prediction pehli line mein ho gaya, ab expert ki
     // charcha. Wicket par kabhi-kabhi poori tasveer bhi, taaki naya
@@ -1117,7 +1162,7 @@ function ballSpeechSegments(m, c, idx) {
     if (Math.random() < 0.55) sayExpert();
     else {
       const f = focusLine(m, c, idx, pickFresh('focus-bag', ['batsman', 'bowler', 'prevball', 'situation']));
-      if (f) segments.push({ who: expertWho, text: f, energy: 'medium' });
+      if (f) segments.push({ who: expertWho, text: f, energy: 'medium', essential: false });
     }
   } else {
     // Aam ball: prediction pehli line mein aa gaya, focus kabhi-kabhi
@@ -1127,7 +1172,7 @@ function ballSpeechSegments(m, c, idx) {
       'prevball', 'pitch', 'shayari', 'none', 'none', 'none']);
     if (focus !== 'none') {
       const f = focusLine(m, c, idx, focus);
-      if (f) segments.push({ who: Math.random() < 0.7 ? expertWho : mainWho, text: f, energy: 'normal' });
+      if (f) segments.push({ who: Math.random() < 0.7 ? expertWho : mainWho, text: f, energy: 'normal', essential: false });
       else if (Math.random() < 0.5) sayExpert();
     } else if (Math.random() < 0.35) {
       sayExpert();
@@ -1137,8 +1182,8 @@ function ballSpeechSegments(m, c, idx) {
       const q = commPick('ball-ask');
       const a = focusLine(m, c, idx, pickFresh('focus-bag2', ['situation', 'pitch', 'batsman', 'bowler']))
         || scorePictureLine(m, c, 'short');
-      segments.push({ who: expertWho, text: q, energy: 'normal' });
-      segments.push({ who: mainWho, text: a, energy: 'normal' });
+      segments.push({ who: expertWho, text: q, energy: 'normal', essential: false });
+      segments.push({ who: mainWho, text: a, energy: 'normal', essential: false });
       if (/^Score|^Scoreboard|^Team |^Haalat|^Poori tasveer/.test(a)) speechComm.lastScoreIdx = idx;
     }
   }
@@ -1148,9 +1193,9 @@ function ballSpeechSegments(m, c, idx) {
     || c.wicketsDown >= m.config.playersPerTeam - 1
     || (need !== null && need <= 0);
   if (!inningsOver && c.overEnd && Math.random() < 0.7)
-    segments.push({ who: expertWho, text: commPick('hook-over-shuruaat'), energy: 'medium' });
+    segments.push({ who: expertWho, text: commPick('hook-over-shuruaat'), energy: 'medium', essential: false });
   else if (!inningsOver && c.type === 'wicket' && Math.random() < 0.7)
-    segments.push({ who: expertWho, text: commPick('hook-naya-khiladi'), energy: 'medium' });
+    segments.push({ who: expertWho, text: commPick('hook-naya-khiladi'), energy: 'medium', essential: false });
   return segments.filter(x => x.text && x.text.trim());
 }
 

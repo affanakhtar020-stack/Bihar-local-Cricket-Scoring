@@ -1161,9 +1161,10 @@ async function startSuperOver(id) {
   }
 }
 async function sendBall(id, event) {
-  // Score dalte hi khabar taiyaar karo — server ke jawab ka intezaar nahi.
-  // Chalti baat thodi poori hogi, 1-2 second ke gap ke baad nayi ball ki
-  // khabar bolegi; prediction aur charcha jawab aate hi peeche jud jayegi.
+  // Score dalte hi khabar line mein laga do — server ke jawab ka intezaar
+  // nahi. Chalti baat kabhi beech mein nahi kategi; woh poori hogi, tabhi
+  // nayi ball ki khabar bolegi (2-3 second late chalega). Prediction aur
+  // charcha jawab aate hi usi ke peeche jud jayegi.
   if (speechComm.on && speechComm.matchId === id && speechComm.match
       && ['run', 'wicket', 'wide', 'noball', 'bye', 'legbye'].includes(event.type)) {
     const inn = speechComm.match.state.innings[speechComm.match.state.current];
@@ -1171,8 +1172,10 @@ async function sendBall(id, event) {
     const headline = instantHeadline({ type: event.type, runs: event.runs || 0, kind: event.kind || '' });
     if (headline) {
       speechComm.instantCount = speechComm.lastCount;
+      speechComm.instantQueue = (speechComm.instantQueue || 0) + 1;
       speechComm.instantAt = Date.now();
-      speakSegments([{ who: mainWho, text: headline.text, energy: headline.energy, headline: true }], 'ball');
+      speakSegments([{ who: mainWho, text: headline.text, energy: headline.energy, headline: true, essential: true }],
+        'ball', { ballIdx: speechComm.lastCount + speechComm.instantQueue - 1 });
     }
   }
   // Score dalte hi jawab mein aaya match seedha dikhao — dobara load karne
@@ -1267,4 +1270,4 @@ if ('serviceWorker' in navigator) {
 }
 (async () => { me = (await api('/api/me').catch(() => ({}))).user || null; route(); flushQueue(); })();
 
-// version: 20261224-29-topranking
+// version: 20261224-30-commentary-flow

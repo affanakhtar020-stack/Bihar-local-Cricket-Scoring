@@ -493,12 +493,12 @@ const VOICES = [
   // Jaanch mein Madhur 96kbitrate par saaf chali, Rehaan sirf 48kbitrate
   // par — isliye har awaaz ka wahi format pehle rakha hai jo chalta hai,
   // taaki nakam koshish mein samay barbaad na ho aur awaaz jaldi aaye.
-  { voice: 'hi-IN-MadhurNeural', pitch: -4, rate: 6, volume: 8,
+  { voice: 'hi-IN-MadhurNeural', pitch: -4, rate: 3, volume: 8,
     formats: ['audio-24khz-96kbitrate-mono-mp3', 'audio-24khz-48kbitrate-mono-mp3'] },
   // Nafees bhi Affan jaisi hi natural insaani awaaz (Madhur) — bas pitch
   // halka sa neeche aur raftaar halki si tez, taaki dono alag sunen.
   // Zyada gehra karne se awaaz kharab/robot jaisi ho jati thi, woh nahi.
-  { voice: 'hi-IN-MadhurNeural', pitch: -10, rate: 7, volume: 10,
+  { voice: 'hi-IN-MadhurNeural', pitch: -10, rate: 4, volume: 10,
     formats: ['audio-24khz-96kbitrate-mono-mp3', 'audio-24khz-48kbitrate-mono-mp3'] },
 ];
 // Awaaz ki quality: sabse saaf bitrate pehle, na chale to kam bitrate
@@ -508,11 +508,13 @@ export async function commentaryAudio(text, who, energy) {
   const devText = romanHindiToDevanagari(text).slice(0, 900);
   if (!devText) throw new Error('bolne ke liye kuch nahi hai');
   const base = VOICES[who === 1 ? 1 : 0];
-  const boost = energy === 'high' ? { pitch: 7, rate: 4, volume: 6 }
-    : energy === 'medium' ? { pitch: 3, rate: 2, volume: 3 }
+  // Josh mein awaaz unchi aur dumdaar hogi, lekin raftaar train jaisi
+  // tez kabhi nahi — asal commentator jaisi natural raftaar rahegi.
+  const boost = energy === 'high' ? { pitch: 7, rate: 2, volume: 6 }
+    : energy === 'medium' ? { pitch: 3, rate: 1, volume: 3 }
     : { pitch: 0, rate: 0, volume: 0 };
   const pitch = base.pitch + boost.pitch;
-  const rate = Math.min(14, base.rate + boost.rate);
+  const rate = Math.min(8, base.rate + boost.rate);
   const volume = Math.min(24, base.volume + boost.volume);
   let lastErr = null;
   // Pehle sabse achhi quality + rich SSML, phir saada SSML, phir kam

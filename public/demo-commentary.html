@@ -6,8 +6,7 @@
 <title>DEMO Commentary Check — Bihar Local Cricket Scoring</title>
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#070D1B">
-<link rel="icon" type="image/png" sizes="64x64" href="/favicon.png?v=20261224-27-livestream">
-<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=20261224-27-livestream">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <style>
 *{box-sizing:border-box}
 html{background:#070D1B}
@@ -96,10 +95,16 @@ let playerInfo = {};
 // {type:'wicket',kind,runs?,outPlayerId?,fielderId?} — runout mein kaun out (striker/non-striker),
 //   kitne run bane, kisne catch/runout kiya (fielderId) scorecard mein dikhta hai
 // {type:'new_batsman',playerId} {type:'new_bowler',playerId} {type:'start_innings',...} handled by config.
+// {type:'retired',playerId,kind:'hurt'|'out'} — hurt wala baad mein wapas aa sakta hai, out wala wicket gina jayega.
+// {type:'rain',newOvers} — baarish par overs kam, dusri innings mein saada hisaab se naya target.
+// run/noball event mein zone:0..7 (Wagon Wheel ki disha) bhi aa sakta hai.
+// wicket event mein fielderName (substitute fielder ka naam) bhi aa sakta hai.
 
-function newInnings(battingTeam, bowlingTeam, strikerId, nonStrikerId, bowlerId) {
+function newInnings(battingTeam, bowlingTeam, strikerId, nonStrikerId, bowlerId, opts = {}) {
   return {
     battingTeam, bowlingTeam, runs: 0, wickets: 0, legalBalls: 0,
+    phase: opts.phase || 'main', superRound: opts.superRound || 0, superPart: opts.superPart || 0,
+    maxBalls: opts.maxBalls || null, maxWickets: opts.maxWickets ?? null,
     strikerId, nonStrikerId, bowlerId, prevBowlerId: null,
     batting: {}, bowling: {}, extras: { wide: 0, noball: 0, bye: 0, legbye: 0 },
     fallOfWickets: [], overBalls: [], lastOverBalls: [], freeHit: false,
@@ -107,7 +112,7 @@ function newInnings(battingTeam, bowlingTeam, strikerId, nonStrikerId, bowlerId)
     overRunsList: [], currentOverRuns: 0,
   };
 }
-function bat(inn, id) { return inn.batting[id] ??= { runs: 0, balls: 0, fours: 0, sixes: 0, out: false, howOut: '', batting: true }; }
+function bat(inn, id) { return inn.batting[id] ??= { runs: 0, balls: 0, fours: 0, sixes: 0, out: false, howOut: '', batting: true, retiredHurt: false, wagon: {} }; }
 function bowl(inn, id) { return inn.bowling[id] ??= { balls: 0, maidens: 0, runs: 0, wickets: 0, overRuns: 0 }; }
 function oversText(legalBalls) { return `${Math.floor(legalBalls / 6)}.${legalBalls % 6}`; }
 
@@ -115,10 +120,15 @@ function initState(cfg) {
   const inn = newInnings(cfg.battingFirst, cfg.battingFirst === 'A' ? 'B' : 'A',
     cfg.openers[0], cfg.openers[1], cfg.firstBowler);
   bat(inn, cfg.openers[0]); bat(inn, cfg.openers[1]); bowl(inn, cfg.firstBowler);
-  return { innings: [inn], current: 0, status: 'live', result: '', motm: null, target: null, commentary: [] };
+  return { innings: [inn], current: 0, status: 'live', result: '', winner: null, motm: null, target: null, superTarget: null, superRound: 0, commentary: [] };
 }
 
 function swap(inn) { [inn.strikerId, inn.nonStrikerId] = [inn.nonStrikerId, inn.strikerId]; }
+function inningsTarget(state, inn = state.innings[state.current]) {
+  if (!inn) return null;
+  if (inn.phase === 'super') return inn.superPart === 2 ? state.superTarget : null;
+  return state.current === 1 ? state.target : null;
+}
 function commentaryText(ev, strikerId, bowlerId, inn, teamRuns, cfg) {
   const S = strikerId, B = bowlerId;
   if (ev.type === 'run') {
@@ -144,11 +154,11 @@ function commentaryText(ev, strikerId, bowlerId, inn, teamRuns, cfg) {
     const outId = ev.kind === 'runout' && ev.outPlayerId ? ev.outPlayerId : S;
     const base =
       ev.kind === 'bowled' ? `WICKET! ${B} ne ${outId} ko bowled kar diya!` :
-      ev.kind === 'caught' ? `WICKET! ${outId} catch out${ev.fielderId ? `, catch ${ev.fielderId} ne liya` : ''}, bowler ${B}!` :
+      ev.kind === 'caught' ? `WICKET! ${outId} catch out${ev.fielderId ? `, catch ${ev.fielderId} ne liya` : ev.fielderName ? `, catch substitute fielder ${ev.fielderName} ne liya` : ''}, bowler ${B}!` :
       ev.kind === 'lbw' ? `WICKET! ${outId} LBW out, bowler ${B}!` :
-      ev.kind === 'stumped' ? `WICKET! ${outId} stump out${ev.fielderId ? `, keeper ${ev.fielderId}` : ''}, bowler ${B}!` :
+      ev.kind === 'stumped' ? `WICKET! ${outId} stump out${ev.fielderId ? `, keeper ${ev.fielderId}` : ev.fielderName ? `, keeper substitute ${ev.fielderName}` : ''}, bowler ${B}!` :
       ev.kind === 'hitwicket' ? `WICKET! ${outId} hit wicket out!` :
-      `WICKET! ${outId} run out${ev.fielderId ? `, ${ev.fielderId} ne kiya` : ''}!`;
+      `WICKET! ${outId} run out${ev.fielderId ? `, ${ev.fielderId} ne kiya` : ev.fielderName ? `, substitute fielder ${ev.fielderName} ne kiya` : ''}!`;
     return ev.runs > 0 ? base + ` Usse pehle ${ev.runs} run bane.` : base;
   }
   return '';
@@ -165,16 +175,22 @@ function label(ev) {
 function applyEvent(state, cfg, ev) {
   if (state.status === 'complete') throw new Error('Match khatam ho chuka hai');
   const inn = state.innings[state.current];
-  const maxBalls = cfg.overs * 6;
+  const maxBalls = inn.maxBalls || cfg.overs * 6;
   const teamSize = cfg.playersPerTeam;
 
   if (ev.type === 'new_batsman') {
     if (!inn.needBatsman) throw new Error('Abhi naya batsman nahi chahiye');
     if (inn.batting[ev.playerId]?.out) throw new Error('Ye khiladi out ho chuka hai');
+    if (ev.playerId === inn.strikerId || ev.playerId === inn.nonStrikerId) {
+      const crease = inn.batting[ev.playerId];
+      if (!crease?.retiredHurt) throw new Error('Ye khiladi pehle se crease par hai');
+    }
     // Naya batsman out hue khiladi ke end par aayega (runout non-striker ka bhi ho sakta hai)
     if (inn.needBatsmanEnd === 'nonStriker') inn.nonStrikerId = ev.playerId;
     else inn.strikerId = ev.playerId;
-    bat(inn, ev.playerId); inn.needBatsman = false;
+    const nb = bat(inn, ev.playerId);
+    nb.retiredHurt = false; nb.batting = true; nb.howOut = '';
+    inn.needBatsman = false;
     return state;
   }
   if (ev.type === 'new_bowler') {
@@ -183,9 +199,68 @@ function applyEvent(state, cfg, ev) {
     inn.bowlerId = ev.playerId; bowl(inn, ev.playerId); inn.needBowler = false;
     return state;
   }
+  // Baarish — overs kam karo. Dusri innings mein saada hisaab:
+  // naya target = pehli innings ke run x (naye overs / kul overs) + 1 (official DLS nahi)
+  if (ev.type === 'rain') {
+    if (inn.phase === 'super') throw new Error('Super Over mein baarish ka hisaab nahi lagega');
+    const newOvers = Math.round(Number(ev.newOvers));
+    if (!Number.isInteger(newOvers) || newOvers < 1 || newOvers >= cfg.overs)
+      throw new Error(`Baarish ke baad overs 1 se ${cfg.overs - 1} ke beech rakho`);
+    if (newOvers * 6 < inn.legalBalls) throw new Error('Itne over to ho chuke hain, isse zyada overs rakho');
+    inn.maxBalls = newOvers * 6;
+    state.rainOvers = newOvers;
+    if (state.current === 1) {
+      const first = state.innings[0];
+      state.target = Math.floor(first.runs * newOvers / cfg.overs) + 1;
+      state.rainTarget = state.target;
+    }
+    state.commentary.push({ innings: state.current,
+      ball: `${Math.floor(inn.legalBalls / 6)}.${inn.legalBalls % 6}`,
+      text: state.current === 1
+        ? `Baarish ki wajah se match ${newOvers} over ka ho gaya — saada hisaab se naya target ${state.target} run hai.`
+        : `Baarish ki wajah se match ${newOvers} over ka ho gaya hai.`,
+      score: `${inn.runs}/${inn.wickets}`, type: 'rain', runs: 0, teamRuns: 0, kind: '',
+      strikerId: inn.strikerId, bowlerId: inn.bowlerId, outId: null,
+      legalBalls: inn.legalBalls, teamScore: inn.runs, wicketsDown: inn.wickets,
+      phase: inn.phase || 'main', maxBalls: inn.maxBalls, target: inningsTarget(state, inn) });
+    const chaseT = inningsTarget(state, inn);
+    if (inn.legalBalls >= inn.maxBalls || (chaseT && inn.runs >= chaseT)) finishInnings(state, cfg);
+    return state;
+  }
+
   if (inn.needBatsman) throw new Error('Pehle naya batsman chuno');
   if (inn.needBowler) throw new Error('Pehle naya bowler chuno');
   if (inn.complete) throw new Error('Innings khatam hai');
+
+  // Retired Hurt / Retired Out — ball nahi gini jati, wicket sirf retired out par
+  if (ev.type === 'retired') {
+    if (inn.phase === 'super') throw new Error('Super Over mein retired nahi ho sakta');
+    if (ev.playerId !== inn.strikerId && ev.playerId !== inn.nonStrikerId)
+      throw new Error('Retired hone wala khiladi crease par nahi hai');
+    const rb = bat(inn, ev.playerId);
+    if (rb.out) throw new Error('Ye khiladi out ho chuka hai');
+    const kind = ev.kind === 'out' ? 'out' : 'hurt';
+    rb.batting = false;
+    if (kind === 'out') {
+      rb.out = true; rb.howOut = 'retired out'; inn.wickets++;
+      inn.fallOfWickets.push({ wicket: inn.wickets, runs: inn.runs, playerId: ev.playerId, over: oversText(inn.legalBalls) });
+    } else {
+      rb.retiredHurt = true; rb.howOut = 'retired hurt';
+    }
+    inn.partnership = { runs: 0, balls: 0 };
+    state.commentary.push({ innings: state.current,
+      ball: `${Math.floor(inn.legalBalls / 6)}.${inn.legalBalls % 6}`,
+      text: kind === 'out' ? `${ev.playerId} retired out ho gaya.` : `${ev.playerId} chot ki wajah se retired hurt — maidan chhod kar gaya, theek ho to wapas aa sakta hai.`,
+      score: `${inn.runs}/${inn.wickets}`, type: 'retired', runs: 0, teamRuns: 0, kind,
+      strikerId: inn.strikerId, bowlerId: inn.bowlerId, outId: kind === 'out' ? ev.playerId : null,
+      legalBalls: inn.legalBalls, teamScore: inn.runs, wicketsDown: inn.wickets,
+      phase: inn.phase || 'main', maxBalls, target: inningsTarget(state, inn) });
+    const allOutR = inn.wickets >= (inn.maxWickets ?? (teamSize - 1));
+    if (allOutR) { finishInnings(state, cfg); return state; }
+    inn.needBatsman = true;
+    inn.needBatsmanEnd = ev.playerId === inn.nonStrikerId ? 'nonStriker' : 'striker';
+    return state;
+  }
 
   const striker = bat(inn, inn.strikerId), bowler = bowl(inn, inn.bowlerId);
   const wasFreeHit = inn.freeHit;
@@ -227,14 +302,16 @@ function applyEvent(state, cfg, ev) {
     const outBat = bat(inn, outId);
     outBat.out = true; outBat.batting = false;
     const fielder = ev.fielderId || null;
+    const subName = !fielder && ev.fielderName ? String(ev.fielderName).slice(0, 40) : null;
     outBat.howOut =
       ev.kind === 'bowled' ? `b ${inn.bowlerId}` :
-      ev.kind === 'caught' ? (fielder ? `c ${fielder} b ${inn.bowlerId}` : `c & b ${inn.bowlerId}`) :
-      ev.kind === 'stumped' ? (fielder ? `st ${fielder} b ${inn.bowlerId}` : `st b ${inn.bowlerId}`) :
+      ev.kind === 'caught' ? (fielder ? `c ${fielder} b ${inn.bowlerId}` : subName ? `c sub (${subName}) b ${inn.bowlerId}` : `c & b ${inn.bowlerId}`) :
+      ev.kind === 'stumped' ? (fielder ? `st ${fielder} b ${inn.bowlerId}` : subName ? `st sub (${subName}) b ${inn.bowlerId}` : `st b ${inn.bowlerId}`) :
       ev.kind === 'lbw' ? `lbw b ${inn.bowlerId}` :
       ev.kind === 'hitwicket' ? `hit wicket b ${inn.bowlerId}` :
-      ev.kind === 'runout' ? (fielder ? `run out (${fielder})` : 'run out') : ev.kind;
+      ev.kind === 'runout' ? (fielder ? `run out (${fielder})` : subName ? `run out (sub ${subName})` : 'run out') : ev.kind;
     outBat.fielderId = fielder;
+    if (subName) outBat.subFielder = subName;
     if (ev.kind !== 'runout') bowler.wickets++;
     inn.fallOfWickets.push({ wicket: inn.wickets, runs: inn.runs + teamRuns, playerId: outId, over: oversText(inn.legalBalls + 1) });
     inn.partnership = { runs: 0, balls: 0 };
@@ -242,6 +319,11 @@ function applyEvent(state, cfg, ev) {
   } else throw new Error('Galat event');
 
   striker.runs += batRuns;
+  if (Number.isInteger(ev.zone) && ev.zone >= 0 && ev.zone <= 7 && batRuns > 0) {
+    striker.wagon ??= {};
+    const z = striker.wagon[ev.zone] ??= { runs: 0, balls: 0 };
+    z.runs += batRuns; z.balls++;
+  }
   inn.runs += teamRuns;
   bowler.runs += (ev.type === 'bye' || ev.type === 'legbye') ? 0 : teamRuns;
   bowler.overRuns += (ev.type === 'bye' || ev.type === 'legbye') ? 0 : teamRuns;
@@ -251,9 +333,10 @@ function applyEvent(state, cfg, ev) {
   if (ev.type !== 'noball' && legal) inn.freeHit = false;
   if (crossRuns % 2 === 1) swap(inn);
 
-  const allOut = inn.wickets >= teamSize - 1;
+  const allOut = inn.wickets >= (inn.maxWickets ?? (teamSize - 1));
   const oversDone = inn.legalBalls >= maxBalls;
-  const chased = state.current === 1 && state.target && inn.runs >= state.target;
+  const chaseTarget = inningsTarget(state, inn);
+  const chased = !!chaseTarget && inn.runs >= chaseTarget;
 
   if (ev.type === 'wicket' && !allOut && !oversDone && !chased) {
     inn.needBatsman = true;
@@ -278,7 +361,8 @@ function applyEvent(state, cfg, ev) {
     // isliye striker ke number se alag rakho taaki commentary galat number na bole)
     outRuns: ev.type === 'wicket' ? (inn.batting[ev.kind === 'runout' && ev.outPlayerId ? ev.outPlayerId : ballStrikerId] || {}).runs ?? null : null,
     outBalls: ev.type === 'wicket' ? (inn.batting[ev.kind === 'runout' && ev.outPlayerId ? ev.outPlayerId : ballStrikerId] || {}).balls ?? null : null,
-    fielderId: ev.fielderId || null, freeHit: wasFreeHit,
+    fielderId: ev.fielderId || null, fielderName: ev.fielderName || null,
+    zone: Number.isInteger(ev.zone) ? ev.zone : null, freeHit: wasFreeHit,
     overEnd, overRuns: overEnd ? inn.currentOverRuns : null,
     legalBalls: inn.legalBalls, teamScore: inn.runs, wicketsDown: inn.wickets,
     strikerRuns: striker.runs, strikerBalls: striker.balls,
@@ -288,7 +372,9 @@ function applyEvent(state, cfg, ev) {
     partnerId: ballStrikerId === inn.strikerId ? inn.nonStrikerId : inn.strikerId,
     partnerRuns: (inn.batting[ballStrikerId === inn.strikerId ? inn.nonStrikerId : inn.strikerId] || {}).runs ?? null,
     partnerBalls: (inn.batting[ballStrikerId === inn.strikerId ? inn.nonStrikerId : inn.strikerId] || {}).balls ?? null,
-    partnershipRuns: inn.partnership.runs });
+    partnershipRuns: inn.partnership.runs,
+    phase: inn.phase || 'main', superRound: inn.superRound || 0, superPart: inn.superPart || 0,
+    maxBalls, target: chaseTarget });
   if (legal && inn.legalBalls % 6 === 0) {
     inn.overRunsList.push(inn.currentOverRuns);
     inn.currentOverRuns = 0;
@@ -309,33 +395,100 @@ function applyEvent(state, cfg, ev) {
 function finishInnings(state, cfg) {
   const inn = state.innings[state.current];
   inn.complete = true; inn.needBatsman = false; inn.needBowler = false;
+  const name = t => t === 'A' ? cfg.teamA : cfg.teamB;
+  if (inn.phase === 'super') {
+    if (inn.superPart === 1) {
+      state.superTarget = inn.runs + 1;
+      state.status = 'super_over_break';
+      state.result = `Super Over mein ${name(inn.battingTeam)} ne ${inn.runs} run banaye — ${name(inn.bowlingTeam)} ko jeet ke liye ${state.superTarget} run chahiye`;
+      return;
+    }
+    const firstSuper = state.innings[state.current - 1];
+    if (inn.runs > firstSuper.runs) {
+      state.winner = inn.battingTeam;
+      state.result = `Match Tie ke baad ${name(inn.battingTeam)} Super Over mein jeeta`;
+      state.status = 'complete';
+    } else if (inn.runs < firstSuper.runs) {
+      state.winner = firstSuper.battingTeam;
+      state.result = `Match Tie ke baad ${name(firstSuper.battingTeam)} Super Over mein jeeta`;
+      state.status = 'complete';
+    } else {
+      state.superRound = (state.superRound || inn.superRound || 1) + 1;
+      state.superTarget = null;
+      state.winner = null;
+      state.status = 'super_over';
+      state.result = `Super Over bhi Tie ho gaya — ek aur Super Over hoga`;
+      return;
+    }
+    state.motm = pickMotm(state, cfg);
+    return;
+  }
   if (state.current === 0) {
-    state.target = inn.runs + 1;
+    state.target = state.rainOvers
+      ? Math.floor(inn.runs * state.rainOvers / cfg.overs) + 1
+      : inn.runs + 1;
     state.status = 'innings_break';
   } else {
-    state.status = 'complete';
     const first = state.innings[0], second = state.innings[1];
-    const name = t => t === 'A' ? cfg.teamA : cfg.teamB;
     if (second.runs >= state.target) {
       const wktsLeft = cfg.playersPerTeam - 1 - second.wickets;
       state.result = `${name(second.battingTeam)} ${wktsLeft} wicket se jeeta`;
       state.winner = second.battingTeam;
+      state.status = 'complete';
+      state.motm = pickMotm(state, cfg);
     } else if (second.runs === first.runs) {
-      state.result = 'Match Tie ho gaya'; state.winner = 'tie';
+      state.result = 'Match Tie ho gaya — faisla Super Over se hoga';
+      state.winner = null;
+      state.superRound = 1;
+      state.superTarget = null;
+      state.status = 'super_over';
     } else {
       state.result = `${name(first.battingTeam)} ${first.runs - second.runs} run se jeeta`;
       state.winner = first.battingTeam;
+      state.status = 'complete';
+      state.motm = pickMotm(state, cfg);
     }
-    state.motm = pickMotm(state, cfg);
   }
 }
 
 function startSecondInnings(state, cfg, openers, firstBowler) {
   if (state.status !== 'innings_break') throw new Error('Pehli innings abhi khatam nahi hui');
   const first = state.innings[0];
-  const inn = newInnings(first.bowlingTeam, first.battingTeam, openers[0], openers[1], firstBowler);
+  const inn = newInnings(first.bowlingTeam, first.battingTeam, openers[0], openers[1], firstBowler,
+    state.rainOvers ? { maxBalls: state.rainOvers * 6 } : {});
+  if (state.rainOvers) state.target = Math.floor(first.runs * state.rainOvers / cfg.overs) + 1;
   bat(inn, openers[0]); bat(inn, openers[1]); bowl(inn, firstBowler);
   state.innings.push(inn); state.current = 1; state.status = 'live';
+  return state;
+}
+
+function startSuperOver(state, cfg, openers, firstBowler) {
+  if (state.status !== 'super_over' && state.status !== 'super_over_break')
+    throw new Error('Abhi Super Over shuru nahi ho sakta');
+  const prev = state.innings[state.current];
+  let battingTeam, superPart;
+  if (state.status === 'super_over_break') {
+    battingTeam = prev.bowlingTeam;
+    superPart = 2;
+  } else {
+    // Pehle Super Over mein dusri innings wali team pehle batting karti hai.
+    // Dobara Super Over ho to pichhle Super Over mein dusri batting karne wali team pehle aati hai.
+    battingTeam = prev.phase === 'super' ? prev.battingTeam : prev.battingTeam;
+    superPart = 1;
+    state.superRound = state.superRound || 1;
+  }
+  const bowlingTeam = battingTeam === 'A' ? 'B' : 'A';
+  const inn = newInnings(battingTeam, bowlingTeam, openers[0], openers[1], firstBowler, {
+    phase: 'super', superRound: state.superRound || 1, superPart,
+    maxBalls: 6, maxWickets: Math.min(2, Math.max(1, cfg.playersPerTeam - 1)),
+  });
+  bat(inn, openers[0]); bat(inn, openers[1]); bowl(inn, firstBowler);
+  state.innings.push(inn);
+  state.current = state.innings.length - 1;
+  state.status = 'live';
+  state.result = superPart === 2
+    ? `Super Over — jeet ke liye ${state.superTarget} run chahiye`
+    : `Match Tie — Super Over ${state.superRound > 1 ? state.superRound + ' ' : ''}shuru`;
   return state;
 }
 
@@ -343,12 +496,15 @@ function startSecondInnings(state, cfg, openers, firstBowler) {
 function playerPoints(state, cfg) {
   const pts = {};
   const add = (id, p, why) => { pts[id] ??= { playerId: id, points: 0, reasons: [] }; pts[id].points += p; if (why) pts[id].reasons.push(why); };
-  state.innings.forEach(inn => {
+  state.innings.filter(inn => (inn.phase || 'main') === 'main').forEach(inn => {
     for (const [id, b] of Object.entries(inn.batting)) {
       if (b.balls === 0 && b.runs === 0) continue;
       const sr = b.balls ? b.runs / b.balls * 100 : 0;
       add(id, b.runs + b.fours * 1 + b.sixes * 2 + (sr >= 150 && b.runs >= 20 ? 10 : sr >= 120 && b.runs >= 20 ? 5 : 0),
         `${b.runs} run (${b.balls} ball, ${b.fours}x4, ${b.sixes}x6)`);
+    }
+    for (const [id, b] of Object.entries(inn.batting)) {
+      if (b.fielderId && b.out) add(b.fielderId, 10, 'catch/run-out mein madad');
     }
     for (const [id, bw] of Object.entries(inn.bowling)) {
       if (bw.balls === 0) continue;
@@ -374,6 +530,7 @@ function replay(cfg, events) {
   const state = initState(cfg);
   for (const ev of events) {
     if (ev.type === 'start_second_innings') startSecondInnings(state, cfg, ev.openers, ev.firstBowler);
+    else if (ev.type === 'start_super_over') startSuperOver(state, cfg, ev.openers, ev.firstBowler);
     else applyEvent(state, cfg, ev);
   }
   return state;
@@ -399,8 +556,8 @@ const speechComm = { on: false, matchId: null, match: null, lastCount: 0,
 // dete hain, Nafees usi haalat par expert analysis/discussion karte hain.
 // Over badalne par mukhya awaaz bhi badalti hai, jaise asal broadcast mein hota hai.
 const COMMENTATORS = [
-  { name: 'Affan Ansari', short: 'Affan', pitch: 0.92, rate: 1.02 },
-  { name: 'Mohammad Nafees', short: 'Nafees', pitch: 0.82, rate: 1.03 },
+  { name: 'Affan Ansari', short: 'Affan', pitch: 0.92, rate: 0.98 },
+  { name: 'Mohammad Nafees', short: 'Nafees', pitch: 0.82, rate: 0.99 },
 ];
 const plainName = id => (playerInfo[id] || {}).name || id;
 // Shuffle-bag picker: har category ke jumle bina dohraaye aate hain; bag
@@ -445,7 +602,7 @@ function commPick(key, ctx) {
 }
 const commReady = (async () => {
   try {
-    const res = await fetch('/commentary.xml?v=20261224-27-livestream');
+    const res = await fetch('/commentary.xml?v=20261224-30-commentary-flow');
     if (!res.ok) throw new Error('commentary.xml nahi mili');
     const doc = new DOMParser().parseFromString(await res.text(), 'application/xml');
     if (doc.querySelector('parsererror')) throw new Error('commentary.xml kharab hai');
@@ -553,8 +710,9 @@ function speakFallback(segment, done) {
   if (voice) { u.voice = voice; u.lang = voice.lang; } else u.lang = 'hi-IN';
   const energy = segment.energy === 'high' ? 1 : segment.energy === 'medium' ? 0.5 : 0;
   u.volume = 1;
-  u.pitch = Math.min(1.08, person.pitch + energy * 0.13);
-  u.rate = Math.min(1.08, person.rate + energy * 0.04);
+  u.pitch = Math.min(1.05, person.pitch + energy * 0.1);
+  // Raftaar natural rakho — train jaisi tez kabhi nahi, josh mein bhi halki si hi badhe
+  u.rate = Math.min(1.02, person.rate + energy * 0.02);
   u.onend = u.onerror = done;
   speechSynthesis.speak(u);
 }
@@ -572,16 +730,32 @@ function pumpSpeechQueue() {
   speechComm.playing = item;
   speechComm.speakingKind = item.kind;
   updateSpeechWho(item.who);
+  // Pakka niyam (Affu, 24 Dec sham): chalti line kabhi beech mein nahi
+  // kategi. Nayi ball aa jaye to woh line mein lag jayegi — 2-3 second
+  // late chalega, lekin baat poori hokar hi agli baat shuru hogi.
+  // Sirf ek suraksha hai: awaaz atak jaye (onended kabhi aaye hi nahi)
+  // to bahut lambi khamoshi ke baad hi aage badho, taaki commentary
+  // hamesha ke liye ruke nahi. Samay line ki lambai se kahin zyada rakha
+  // hai, isliye aam bolti line isse kabhi nahi kategi.
+  const watchdogMs = Math.min(60000, Math.max(15000, item.text.length * 220 + 10000));
+  item.watchdog = setTimeout(() => {
+    if (speechComm.playing !== item) return;
+    if (speechComm.audioEl) { try { speechComm.audioEl.pause(); } catch { /* atki awaaz chhodi */ } }
+    if ('speechSynthesis' in window) speechSynthesis.cancel();
+    finish();
+  }, watchdogMs);
   const finish = () => {
     if (speechComm.playing !== item) return;
+    clearTimeout(item.watchdog);
     speechComm.playing = null;
     speechComm.pending = Math.max(0, speechComm.pending - 1);
     speechComm.lastAt = Date.now();
     if (!speechComm.queue.length) { updateSpeechWho(-1); prepareFillerPrefetch(); }
-    // Bolne wala badle to halki si saans ka gap — asal baat-cheet jaisa lage,
-    // awaazein ek dusre par chadhein nahi aur shabd saaf sunai dein
+    // Asal baat-cheet jaisa saans ka gap — bolne wala badle to thoda zyada,
+    // wahi bolta rahe to thoda kam. Train jaisi raftaar nahi hogi aur
+    // awaazein ek dusre par nahi chadhengi.
     const next = speechComm.queue[0];
-    const gap = next && next.who !== item.who ? 40 : 10;
+    const gap = next ? (next.who !== item.who ? 450 : 220) : 0;
     setTimeout(pumpSpeechQueue, gap);
   };
   item.audioPromise.then(({ url, audio }) => {
@@ -590,6 +764,7 @@ function pumpSpeechQueue() {
       return finish();
     }
     speechComm.audioEl = audio;
+    try { audio.playbackRate = 1; } catch { /* asal raftaar hi chalegi */ }
     if (item.energy === 'high') crowdSwell();
     if (item.cached) { try { audio.currentTime = 0; } catch { /* shuru se chalegi */ } }
     audio.onended = () => { if (!item.cached) URL.revokeObjectURL(url); finish(); };
@@ -638,56 +813,67 @@ function prepareFillerPrefetch() {
   });
   speechComm.prefetch = { fp, items };
 }
+function dropQueuedItem(item) {
+  item.cancelled = true;
+  speechComm.pending = Math.max(0, speechComm.pending - 1);
+  if (!item.cached && item.audioPromise)
+    item.audioPromise.then(({ url }) => URL.revokeObjectURL(url)).catch(() => {});
+}
 function cancelSpeechKind(kind) {
   if (kind === 'filler') discardFillerPrefetch();
-  // Beech wali discussion (filler) kaato — ball ki charcha kabhi nahi kat-ti
+  // Sirf line mein lagi (abhi na boli gayi) baat hat-ti hai. Jo line bol
+  // rahi hai woh kabhi beech mein nahi kategi — woh poori hogi, tabhi
+  // agli baat shuru hogi. Yehi Affu ka pakka niyam hai.
   speechComm.queue = speechComm.queue.filter(item => {
     if (item.kind !== kind) return true;
-    speechComm.pending = Math.max(0, speechComm.pending - 1);
+    dropQueuedItem(item);
     return false;
   });
-  if (speechComm.playing && speechComm.playing.kind === kind) {
-    const item = speechComm.playing;
-    speechComm.playing = null;
-    speechComm.pending = Math.max(0, speechComm.pending - 1);
-    if (speechComm.audioEl) { try { speechComm.audioEl.pause(); } catch { /* ruk chuki */ } }
-    if ('speechSynthesis' in window) speechSynthesis.cancel();
-    void item;
+}
+// Nayi ball aane par chalti baat bilkul nahi kategi. Nayi ball ki khabar
+// line mein lag jayegi — 2-3 second late chalega, lekin jo baat chal
+// rahi hai woh poori hokar hi naye run/ball ki baat par jayenge, bilkul
+// asal commentary jaisa. Beech mein kai ball aa jayein to har ball ki
+// khabar aur asal baat (essential line) kram se poori boli jayegi; sirf
+// purani optional charcha (prediction, expert raay, focus, hook) backlog
+// badhne par chhoti kar di jati hai taaki commentary taaza haalat par
+// jaldi aa jaye. Boli ja rahi line par iska koi asar nahi padta.
+function compressSpeechBacklog() {
+  const queued = speechComm.queue;
+  const ballItems = queued.filter(x => x.kind === 'ball');
+  if (ballItems.length <= 7) return;
+  const ballIds = [...new Set(ballItems.map(x => x.ballIdx).filter(x => x !== undefined))];
+  const latestBall = ballIds.length ? Math.max(...ballIds) : undefined;
+  // Pehla kadam: taaza ball se pehle wali ballon ki optional charcha hatao,
+  // unki khabar aur asal baat rehne do — koi ball chhoote nahi.
+  speechComm.queue = queued.filter(item => {
+    const puraniOptional = item.kind === 'ball' && !item.essential
+      && item.ballIdx !== undefined && latestBall !== undefined && item.ballIdx < latestBall;
+    if (puraniOptional) { dropQueuedItem(item); return false; }
+    return true;
+  });
+  // Phir bhi line bahut lambi ho (tez-tez bahut ball tap ho gayi hon) to
+  // sabse purani ballon ki sirf chhoti khabar rakho, lambi charcha chhod
+  // do — run/wicket ki khabar phir bhi milegi aur taaza haalat jaldi aayegi.
+  let guard = 0;
+  while (speechComm.queue.filter(x => x.kind === 'ball').length > 10 && guard++ < 40) {
+    const idx = speechComm.queue.findIndex(x => x.kind === 'ball' && !x.headline
+      && x.ballIdx !== undefined && latestBall !== undefined && x.ballIdx < latestBall - 1);
+    if (idx < 0) break;
+    dropQueuedItem(speechComm.queue[idx]);
+    speechComm.queue.splice(idx, 1);
   }
 }
-// Nayi ball aane par itni jaldi bhi nahi ki chalti baat beech mein kat
-// jaye — commentator apni baat thodi poori kar le, 1-2 second ka natural
-// gap aaye, phir nayi ball ki khabar aur prediction shuru ho. Line mein
-// lagi purani (abhi na boli gayi) charcha phenk di jati hai taaki purani
-// baat nayi ball ke baad na bole; bolti hui line ko zyada se zyada 1.4
-// second aur bolne do, phir use mod par rok kar nayi khabar chalao.
-function gracefulTransitionForBall() {
+function prepareQueueForBall() {
   discardFillerPrefetch();
-  for (const item of speechComm.queue) {
-    item.cancelled = true;
-    if (!item.cached)
-      item.audioPromise.then(({ url }) => URL.revokeObjectURL(url)).catch(() => {});
-  }
-  speechComm.queue = [];
-  speechComm.pending = speechComm.playing ? 1 : 0;
-  clearTimeout(speechComm.transitionTimer);
-  if (speechComm.playing) {
-    const current = speechComm.playing;
-    speechComm.transitionTimer = setTimeout(() => {
-      if (speechComm.playing !== current) return; // baat khud poori ho gayi
-      current.cancelled = true;
-      speechComm.playing = null;
-      speechComm.pending = Math.max(0, speechComm.pending - 1);
-      speechComm.lastAt = Date.now();
-      if (speechComm.audioEl) { try { speechComm.audioEl.pause(); } catch { /* ruk chuki */ } }
-      if ('speechSynthesis' in window) speechSynthesis.cancel();
-      pumpSpeechQueue();
-    }, 1400);
-    return Date.now() + 1300; // khabar kam se kam 1.3 second baad
-  }
-  // Abhi chuppi hai — haal hi mein baat hui ho to 1.2 second ka gap,
+  // Khaali samay wali na boli gayi charcha hata do — ball ki baat pehle.
+  // Bolti hui filler line bhi poori hogi, kategi nahi.
+  cancelSpeechKind('filler');
+  compressSpeechBacklog();
+  if (speechComm.playing || speechComm.queue.length) return 0; // line mein lago
+  // Abhi chuppi hai — haal hi mein baat hui ho to halka saans ka gap,
   // lambi chuppi ke baad zyada intezaar nahi
-  return Date.now() + (Date.now() - speechComm.lastAt < 4000 ? 1200 : 400);
+  return Date.now() + (Date.now() - speechComm.lastAt < 4000 ? 700 : 250);
 }
 // Background mein maidan ka halka shor-gul — jaise asal match mein darshakon
 // ki awaaz peeche rehti hai, taaki sunne mein bore na lage. Ye awaaz phone
@@ -759,12 +945,12 @@ function speakSegments(segments, kind = 'ball', opts = {}) {
   if (!speechComm.on || !clean.length) return;
   const joined = clean.map(x => `${x.who}:${x.text}`).join('|');
   if (kind !== 'ball' && joined === speechComm.lastLine) return;
-  // Nayi ball aane par chalti baat thodi poori hone do, 1-2 second ke gap
-  // ke baad nayi khabar aur prediction shuru ho. Sirf tab ye gap mat lagao
-  // jab ye usi ball ki baaki charcha ho jiski khabar pehle hi bol di gayi
-  // hai (opts.keepPlaying) — woh khabar ke peeche flow mein aayegi.
+  // Nayi ball ki baat line mein lagegi — chalti line poori hogi, tabhi
+  // nayi khabar shuru hogi, beech mein awaaz kabhi nahi kategi. Sirf
+  // na boli gayi khaali-samay charcha hat-ti hai aur backlog badhne par
+  // purani optional charcha chhoti hoti hai (prepareQueueForBall).
   let notBefore = 0;
-  if (kind === 'ball' && !opts.keepPlaying) notBefore = gracefulTransitionForBall();
+  if (kind === 'ball' && !opts.keepPlaying) notBefore = prepareQueueForBall();
   speechComm.lastAt = Date.now(); speechComm.lastLine = joined;
   clean.forEach((segment, segIdx) => {
     const item = {
@@ -773,6 +959,11 @@ function speakSegments(segments, kind = 'ball', opts = {}) {
       energy: segment.energy || '',
       kind,
       cached: !!segment.headline,
+      headline: !!segment.headline,
+      // Khabar aur ball ki asal baat essential hai — backlog mein bhi
+      // poori boli jayegi. Prediction/expert/focus optional hai.
+      essential: segment.essential !== undefined ? !!segment.essential : kind === 'ball',
+      ballIdx: segment.ballIdx !== undefined ? segment.ballIdx : opts.ballIdx,
       generation: speechComm.generation,
       notBefore: segIdx === 0 ? notBefore : 0,
     };
@@ -798,8 +989,12 @@ function speakLine(text, kind = 'ball', who = 0) {
 function stopSpeechCommentary(silent) {
   speechComm.on = false; speechComm.pending = 0; speechComm.speakingKind = '';
   speechComm.generation++; speechComm.speaker = -1; speechComm.speakerName = '';
+  // Band karna sirf user ke kehne par hota hai — yahi ek jagah hai jahan
+  // chalti awaaz rukti hai. Nayi ball par kabhi nahi rukti.
+  if (speechComm.playing) clearTimeout(speechComm.playing.watchdog);
   speechComm.queue = []; speechComm.playing = null; discardFillerPrefetch();
-  clearTimeout(speechComm.transitionTimer); clearTimeout(speechComm.pumpTimer);
+  speechComm.instantQueue = 0;
+  clearTimeout(speechComm.pumpTimer);
   stopCrowdNoise();
   clearInterval(speechComm.timer); speechComm.timer = null;
   if (speechComm.audioEl) { try { speechComm.audioEl.pause(); } catch { /* ruk chuki */ } speechComm.audioEl = null; }
@@ -887,15 +1082,18 @@ function syncSpeechCommentary(m) {
     // Har nayi ball ki charcha usi ball ke record se bolo — koi ball chhodo mat,
     // warna chauke ki jagah agli ball ki baat sunai degi
     fresh.forEach((c, i) => {
-      let segs = ballSpeechSegments(m, c, speechComm.lastCount - fresh.length + i);
-      // Score dalte hi turant khabar pehle hi bol di gayi thi to use dohrao
-      // mat — prediction aur charcha usi ke peeche flow mein jod do
-      if (i === 0 && speechComm.instantCount === speechComm.lastCount - fresh.length
-          && Date.now() - (speechComm.instantAt || 0) < 30000) {
-        speechComm.instantCount = -1;
+      const ballIdx = speechComm.lastCount - fresh.length + i;
+      let segs = ballSpeechSegments(m, c, ballIdx);
+      // Score dalte hi turant khabar line mein lag chuki thi to use dohrao
+      // mat — prediction aur charcha usi ke peeche flow mein jod do.
+      // Tez-tez kai ball tap hui hon to har ball ki khabar ek baar hi
+      // boli jayegi, dohra khabar nahi aayegi.
+      if ((speechComm.instantQueue || 0) > 0
+          && Date.now() - (speechComm.instantAt || 0) < 60000) {
+        speechComm.instantQueue--;
         segs = segs.filter(x => !x.headline);
-        speakSegments(segs, 'ball', { keepPlaying: true });
-      } else speakSegments(segs, 'ball');
+        speakSegments(segs, 'ball', { keepPlaying: true, ballIdx });
+      } else speakSegments(segs, 'ball', { ballIdx });
     });
   }
   if (m.status === 'innings_break' && !speechComm.announced.break) {
@@ -1471,16 +1669,20 @@ function ballSpeechSegments(m, c, idx) {
         .replace(/^./, ch => ch.toUpperCase())
     : event;
   const segments = [];
-  if (headline) segments.push({ who: mainWho, text: headline.text, energy: headline.energy, headline: true });
-  if (prediction) segments.push({ who: expertWho, text: prediction, energy: 'medium' });
-  segments.push({ who: mainWho, text: eventText, energy: exciting ? 'high' : 'normal' });
+  // Khabar aur ball ki asal baat essential hai — tez-tez ball aa jayein
+  // to bhi ye dono kram se poori boli jayengi, kabhi kategi nahi.
+  // Prediction, expert raay, focus aur hook optional hain — backlog
+  // badhne par purani ball ki ye charcha chhoti ho sakti hai.
+  if (headline) segments.push({ who: mainWho, text: headline.text, energy: headline.energy, headline: true, essential: true });
+  if (prediction) segments.push({ who: expertWho, text: prediction, energy: 'medium', essential: false });
+  segments.push({ who: mainWho, text: eventText, energy: exciting ? 'high' : 'normal', essential: true });
   const sayScore = style => {
     segments.push({ who: 1 - segments[segments.length - 1].who,
-      text: scorePictureLine(m, c, style), energy: chaseTense ? 'medium' : 'normal' });
+      text: scorePictureLine(m, c, style), energy: chaseTense ? 'medium' : 'normal', essential: false });
     speechComm.lastScoreIdx = idx;
   };
   const sayExpert = () => segments.push({ who: expertWho,
-    text: expertBallLine(m, c, idx, mainWho), energy: exciting ? 'medium' : 'normal' });
+    text: expertBallLine(m, c, idx, mainWho), energy: exciting ? 'medium' : 'normal', essential: false });
   if (exciting) {
     // Bada pal: josh + prediction pehli line mein ho gaya, ab expert ki
     // charcha. Wicket par kabhi-kabhi poori tasveer bhi, taaki naya
@@ -1497,7 +1699,7 @@ function ballSpeechSegments(m, c, idx) {
     if (Math.random() < 0.55) sayExpert();
     else {
       const f = focusLine(m, c, idx, pickFresh('focus-bag', ['batsman', 'bowler', 'prevball', 'situation']));
-      if (f) segments.push({ who: expertWho, text: f, energy: 'medium' });
+      if (f) segments.push({ who: expertWho, text: f, energy: 'medium', essential: false });
     }
   } else {
     // Aam ball: prediction pehli line mein aa gaya, focus kabhi-kabhi
@@ -1507,7 +1709,7 @@ function ballSpeechSegments(m, c, idx) {
       'prevball', 'pitch', 'shayari', 'none', 'none', 'none']);
     if (focus !== 'none') {
       const f = focusLine(m, c, idx, focus);
-      if (f) segments.push({ who: Math.random() < 0.7 ? expertWho : mainWho, text: f, energy: 'normal' });
+      if (f) segments.push({ who: Math.random() < 0.7 ? expertWho : mainWho, text: f, energy: 'normal', essential: false });
       else if (Math.random() < 0.5) sayExpert();
     } else if (Math.random() < 0.35) {
       sayExpert();
@@ -1517,8 +1719,8 @@ function ballSpeechSegments(m, c, idx) {
       const q = commPick('ball-ask');
       const a = focusLine(m, c, idx, pickFresh('focus-bag2', ['situation', 'pitch', 'batsman', 'bowler']))
         || scorePictureLine(m, c, 'short');
-      segments.push({ who: expertWho, text: q, energy: 'normal' });
-      segments.push({ who: mainWho, text: a, energy: 'normal' });
+      segments.push({ who: expertWho, text: q, energy: 'normal', essential: false });
+      segments.push({ who: mainWho, text: a, energy: 'normal', essential: false });
       if (/^Score|^Scoreboard|^Team |^Haalat|^Poori tasveer/.test(a)) speechComm.lastScoreIdx = idx;
     }
   }
@@ -1528,9 +1730,9 @@ function ballSpeechSegments(m, c, idx) {
     || c.wicketsDown >= m.config.playersPerTeam - 1
     || (need !== null && need <= 0);
   if (!inningsOver && c.overEnd && Math.random() < 0.7)
-    segments.push({ who: expertWho, text: commPick('hook-over-shuruaat'), energy: 'medium' });
+    segments.push({ who: expertWho, text: commPick('hook-over-shuruaat'), energy: 'medium', essential: false });
   else if (!inningsOver && c.type === 'wicket' && Math.random() < 0.7)
-    segments.push({ who: expertWho, text: commPick('hook-naya-khiladi'), energy: 'medium' });
+    segments.push({ who: expertWho, text: commPick('hook-naya-khiladi'), energy: 'medium', essential: false });
   return segments.filter(x => x.text && x.text.trim());
 }
 
