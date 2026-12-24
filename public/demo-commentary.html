@@ -1478,6 +1478,47 @@ function expertBallLine(m, c, idx, mainWho) {
     line += ' ' + pickFresh('nafees-muhavara', NAFEES_MUHAVARE);
   return line;
 }
+// Score prediction — score dalte hi, usi pehli line ke saath, chhoti si
+// prediction turant bole. Number hamesha is ball ke asal record se:
+// pehli innings mein run rate + bache over + wicket dekh kar andaaz score,
+// dusri innings mein jeet ke liye chahiye run, bachi ball aur chahiye
+// raftaar. Line chhoti hai taaki awaaz jaldi bane aur baat jald shuru ho.
+function predictionLine(m, c) {
+  const totalBalls = m.config.overs * 6;
+  const ballsLeft = totalBalls - c.legalBalls;
+  const wicketsLeft = Math.max(0, m.config.playersPerTeam - 1 - c.wicketsDown);
+  if (ballsLeft <= 0 || wicketsLeft <= 0) return '';
+  if (c.innings === 1 && m.state.target) {
+    const need = m.state.target - c.teamScore;
+    if (need <= 0) return '';
+    const rrr = (need / (ballsLeft / 6)).toFixed(1);
+    const haal = Number(rrr) <= 6 ? 'batting team aage hai'
+      : Number(rrr) <= 9 ? 'match barabari par hai'
+      : Number(rrr) <= 12 ? 'dabav batting team par hai'
+      : 'jeet mushkil lag rahi hai';
+    return pickFresh('prediction-chase', [
+      `Prediction: ${need} run, ${ballsLeft} ball. Chahiye ${rrr} ki raftaar, ${haal}.`,
+      `Jeet ka hisaab turant suniye, ${need} run chahiye, ${ballsLeft} ball bachi hain. Raftaar ${rrr} ki chahiye, ${haal}.`,
+      `Prediction ye hai, ${ballsLeft} ball mein ${need} run. ${rrr} ki raftaar chahiye, is waqt ${haal}.`,
+      `Score ${c.teamScore} run, ${c.wicketsDown} wicket. Prediction: ${need} run aur chahiye, ${ballsLeft} ball mein, ${haal}.`,
+    ]);
+  }
+  if (!c.legalBalls) return '';
+  const rr = c.teamScore / (c.legalBalls / 6);
+  // Wicket zyada gire hon to aage ki raftaar thodi kam rakho, aakhri overon
+  // mein wicket bache hon to raftaar thodi badh sakti hai — andaaz asal
+  // haalat ke hisaab se, badha-chadha kar nahi
+  const wicketFactor = 0.75 + 0.25 * (wicketsLeft / Math.max(1, m.config.playersPerTeam - 1));
+  const lateBoost = ballsLeft <= 18 && wicketsLeft >= 4 ? 1.12 : 1;
+  const projected = Math.max(c.teamScore,
+    Math.round((c.teamScore + rr * wicketFactor * lateBoost * (ballsLeft / 6)) / 5) * 5);
+  return pickFresh('prediction-first', [
+    `Prediction: score ${c.teamScore} run, ${c.wicketsDown} wicket. Is raftaar se score ${projected} ke aas-paas ja sakta hai.`,
+    `Mera andaaz hai, yahi raftaar rahi to score ${projected} tak pahunch sakta hai. Abhi ${ballsLeft} ball baaki hain.`,
+    `Prediction suniye, run rate ${rr.toFixed(1)} hai. Score ${projected} ke aas-paas jaane ka andaaz hai.`,
+    `Score ${c.teamScore} run hai. Prediction ye hai ki innings ${projected} ke aas-paas ruk sakti hai, agar wicket bache rahe.`,
+  ]);
+}
 function ballSpeechSegments(m, c, idx) {
   // Director: har ball ka pattern alag. Bade pal (boundary, wicket,
   // milestone) par josh + score + expert charcha; aam ball par kabhi sirf
@@ -1493,7 +1534,15 @@ function ballSpeechSegments(m, c, idx) {
   const chaseTense = need !== null && need > 0 && (ballsLeft <= 18 || need <= 15);
   if (idx < speechComm.lastScoreIdx) speechComm.lastScoreIdx = -99; // undo / naya match
   const sinceScore = idx - speechComm.lastScoreIdx;
+  // Prediction score dalte hi turant shuru ho — ball ki line ke theek
+  // baad, dusre commentator ki chhoti si line mein. Dono line ki awaaz
+  // ek saath banti hai, isliye ball ki baat bina deri shuru hogi aur
+  // prediction uske theek peeche, bina gap ke aa jayegi. Isi liye aage
+  // score ki tasveer dohraane ki zaroorat kam ho gayi hai.
+  const prediction = predictionLine(m, c);
+  if (prediction) speechComm.lastScoreIdx = idx;
   const segments = [{ who: mainWho, text: event, energy: exciting ? 'high' : 'normal' }];
+  if (prediction) segments.push({ who: expertWho, text: prediction, energy: 'medium' });
   const sayScore = style => {
     segments.push({ who: 1 - segments[segments.length - 1].who,
       text: scorePictureLine(m, c, style), energy: chaseTense ? 'medium' : 'normal' });
@@ -1502,32 +1551,30 @@ function ballSpeechSegments(m, c, idx) {
   const sayExpert = () => segments.push({ who: expertWho,
     text: expertBallLine(m, c, idx, mainWho), energy: exciting ? 'medium' : 'normal' });
   if (exciting) {
-    // Bada pal: pehle josh, phir expert ki charcha, score chhota sa —
-    // kram bhi kabhi-kabhi badalta hai taaki pattern ek jaisa na lage
-    if (Math.random() < 0.5) { sayExpert(); sayScore(c.type === 'wicket' ? 'full' : 'short'); }
-    else { sayScore(c.type === 'wicket' ? 'full' : 'short'); sayExpert(); }
+    // Bada pal: josh + prediction pehli line mein ho gaya, ab expert ki
+    // charcha. Wicket par kabhi-kabhi poori tasveer bhi, taaki naya
+    // batsman aur bacha hua khiladi sunne wale ko pata chale.
+    if (c.type === 'wicket' && Math.random() < 0.5) sayScore('full');
+    else sayExpert();
   } else if (c.overEnd) {
-    // Over khatam: score ki tasveer sahi pal hai, expert kabhi-kabhi
-    sayScore('full');
-    if (Math.random() < 0.65) sayExpert();
+    // Over khatam: prediction pehli line mein aa gaya, expert kabhi-kabhi
+    if (Math.random() < 0.6) sayExpert();
+    else sayScore('short');
   } else if (chaseTense) {
-    // Chase ka romanch: jeet ka hisaab har kuch ball par, beech mein charcha
-    if (ballsLeft <= 6 || sinceScore >= 2) sayScore('short');
-    else if (Math.random() < 0.6) sayExpert();
+    // Chase ka romanch: jeet ka hisaab prediction mein turant aa gaya,
+    // beech mein expert ya focus charcha
+    if (Math.random() < 0.55) sayExpert();
     else {
       const f = focusLine(m, c, idx, pickFresh('focus-bag', ['batsman', 'bowler', 'prevball', 'situation']));
       if (f) segments.push({ who: expertWho, text: f, energy: 'medium' });
     }
   } else {
-    // Aam ball: focus ghumta rahega — khiladi, bowler, partnership, pichhli
-    // ball, pitch, haalat, shayari, ya score. Score 6 ball se na bola gaya
-    // ho to is baar pakka bolo, taaki sunne wale ko pata chalta rahe.
-    const focus = sinceScore >= 6 ? 'score'
-      : pickFresh('focus-bag', ['batsman', 'bowler', 'partnership', 'prevball',
-          'pitch', 'situation', 'shayari', 'score', 'none', 'none']);
-    if (focus === 'score') {
-      sayScore(Math.random() < 0.4 ? 'full' : 'short');
-    } else if (focus !== 'none') {
+    // Aam ball: prediction pehli line mein aa gaya, focus kabhi-kabhi
+    // ghumta rahega — khiladi, bowler, partnership, pichhli ball, pitch,
+    // shayari. Har ball lambi charcha nahi, flow tez rahega.
+    const focus = pickFresh('focus-bag', ['batsman', 'bowler', 'partnership',
+      'prevball', 'pitch', 'shayari', 'none', 'none', 'none']);
+    if (focus !== 'none') {
       const f = focusLine(m, c, idx, focus);
       if (f) segments.push({ who: Math.random() < 0.7 ? expertWho : mainWho, text: f, energy: 'normal' });
       else if (Math.random() < 0.5) sayExpert();
