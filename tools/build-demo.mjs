@@ -10,12 +10,12 @@ const read = p => fs.readFileSync(path.join(root, p), 'utf8');
 
 const engine = read('src/engine.js').replace(/^export /gm, '');
 
-const appJs = read('public/app.js');
+const appJs = read('public/commentary.js');
 const startMark = '// ---------- Bolti commentary (speaking commentary) ----------';
-const endMark = '// Ball-by-ball commentary — aakhri ball sabse upar';
+const endMark = null;
 const start = appJs.indexOf(startMark);
-const end = appJs.indexOf(endMark);
-if (start < 0 || end < 0 || end <= start) throw new Error('Commentary wala hissa app.js mein nahi mila');
+const end = appJs.length;
+if (start < 0 || end <= start) throw new Error('Commentary wala hissa app.js mein nahi mila');
 const commentary = appJs.slice(start, end).trimEnd();
 
 const html = read('tools/demo-template.html')
