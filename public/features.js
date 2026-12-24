@@ -49,7 +49,7 @@ function wagonHtml(m) {
       const zones = Object.entries(b.wagon).filter(([, z]) => z.runs > 0)
         .map(([zone, z]) => `${WAGON_ZONES[zone]}: ${z.runs} run`).join(' • ');
       blocks.push(`<div class="wagonrow">${wagonWheelSvg(b.wagon)}
-        <div class="grow"><strong>${pname(pid)}</strong> <span class="muted">${b.runs} run (${b.balls} ball)</span>
+        <div class="grow"><strong>${pnameCap(m, pid)}</strong> <span class="muted">${b.runs} run (${b.balls} ball)</span>
         <div class="muted" style="font-size:12px">${esc(zones)}</div></div></div>`);
     }
   });
@@ -98,7 +98,7 @@ function mvpHtml(m) {
   if (!list.length) return '';
   return `<div class="card"><h3>🏅 MVP Points — Match Ka Sabse Bada Khiladi</h3>
     ${list.map((x, i) => `<div class="rankrow"><span class="ranknum">${i + 1}</span>${pavatar(x.playerId)}
-      <span class="grow"><a href="#/player/${x.playerId}">${pname(x.playerId)}</a><br>
+      <span class="grow"><a href="#/player/${x.playerId}">${pname(x.playerId)}</a>${matchCaptainMark(m, x.playerId)}<br>
       <span class="muted" style="font-size:12px">${esc((x.reasons || []).join(' + '))}</span></span>
       <strong style="color:var(--yellow)">${x.points} pts</strong></div>`).join('')}
     <p class="muted" style="font-size:12px;margin:6px 0 0">Run, wicket, chauka-chhakka, catch aur jeet — sabse points bante hain. Har ball par badalta hai.</p></div>`;

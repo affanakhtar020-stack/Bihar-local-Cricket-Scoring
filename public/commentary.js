@@ -65,7 +65,7 @@ function commPick(key, ctx) {
 }
 const commReady = (async () => {
   try {
-    const res = await fetch('/commentary.xml?v=20261224-31-commentary-turant');
+    const res = await fetch('/commentary.xml?v=20261225-32-captain');
     if (!res.ok) throw new Error('commentary.xml nahi mili');
     const doc = new DOMParser().parseFromString(await res.text(), 'application/xml');
     if (doc.querySelector('parsererror')) throw new Error('commentary.xml kharab hai');
@@ -606,11 +606,15 @@ function welcomeSpeechSegments(m) {
     { who: 0, text: commPick('innings-break-welcome') },
     { who: 1, text: commPick('innings-break-nafees') },
   ];
-  return [
+  const segs = [
     { who: 0, text: commPick('welcome-shuruaat') },
     { who: 0, text: commPick('welcome-affan') },
     { who: 1, text: commPick('welcome-nafees') },
   ];
+  // Dono team ke captain ka naam swagat mein — toss wali pehchan saaf rahe
+  if (m.config.teamACaptain && m.config.teamBCaptain)
+    segs.push({ who: 1, text: `Dono team ke captain hain, ${m.config.teamA} ke ${plainName(m.config.teamACaptain)} aur ${m.config.teamB} ke ${plainName(m.config.teamBCaptain)}.` });
+  return segs;
 }
 function welcomeSpeechLine(m) {
   return welcomeSpeechSegments(m).map(x => `${COMMENTATORS[x.who].name}: ${x.text}`).join(' ');

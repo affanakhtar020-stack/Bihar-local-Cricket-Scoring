@@ -68,7 +68,8 @@ CREATE TABLE IF NOT EXISTS tournaments (
 CREATE TABLE IF NOT EXISTS tournament_teams (
   id TEXT PRIMARY KEY,
   tournament_id TEXT NOT NULL,
-  captain_id TEXT NOT NULL,
+  captain_id TEXT NOT NULL,          -- team ka captain (khiladiyon mein se chuna hua)
+  created_by TEXT,                   -- team jodne wala (purani table mein migration se judta hai)
   team_name TEXT NOT NULL,
   player_ids TEXT NOT NULL,          -- JSON array
   approvals TEXT NOT NULL DEFAULT '{}',
@@ -88,6 +89,7 @@ CREATE INDEX IF NOT EXISTS idx_otps_ref ON otps(ref_id, player_id);
 CREATE TABLE IF NOT EXISTS teams (
   id TEXT PRIMARY KEY,
   owner_id TEXT NOT NULL,            -- team banane wala player
+  captain_id TEXT,                   -- team ka captain (migration se judta hai, khiladiyon mein se)
   name TEXT NOT NULL,
   logo_id TEXT NOT NULL DEFAULT 'logo-01', -- website ke andar ka sticker design (gallery upload nahi)
   player_ids TEXT NOT NULL DEFAULT '[]',   -- JSON array of Player ID

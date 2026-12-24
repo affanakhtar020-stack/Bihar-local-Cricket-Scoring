@@ -1,7 +1,7 @@
 // Bihar Local Cricket Scoring — service worker
 // Kaam: app shell cache taaki net na ho to bhi website khule aur scoring queue chale.
 // API kabhi cache nahi hoti — live score hamesha asal server se aayega.
-const CACHE = 'blcs-shell-v26';
+const CACHE = 'blcs-shell-v27';
 const SHELL = ['/', '/index.html', '/styles.css', '/app.js', '/livestream.js', '/pages.js', '/commentary.js', '/commentary.xml', '/features.js', '/favicon.svg',
   '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png', '/apple-touch-icon.png', '/favicon.png', '/logo.png', '/manifest.webmanifest', '/demo-commentary.html', '/overlay.html'];
 

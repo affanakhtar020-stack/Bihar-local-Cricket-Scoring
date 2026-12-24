@@ -43,9 +43,15 @@ async function ensureSchema(env) {
     await env.DB.prepare('ALTER TABLE teams ADD COLUMN logo_photo TEXT').run();
   if (!teamCols.results.map(c => c.name).includes('city'))
     await env.DB.prepare("ALTER TABLE teams ADD COLUMN city TEXT DEFAULT ''").run();
+  // Captain — team banate waqt khiladiyon mein se ek captain chuna jata hai
+  if (!teamCols.results.map(c => c.name).includes('captain_id'))
+    await env.DB.prepare('ALTER TABLE teams ADD COLUMN captain_id TEXT').run();
   const ttCols = await env.DB.prepare('PRAGMA table_info(tournament_teams)').all();
   if (!ttCols.results.map(c => c.name).includes('logo_id'))
     await env.DB.prepare('ALTER TABLE tournament_teams ADD COLUMN logo_id TEXT').run();
+  // Tournament team mein captain_id asal captain hai; team jodne wala created_by mein
+  if (!ttCols.results.map(c => c.name).includes('created_by'))
+    await env.DB.prepare('ALTER TABLE tournament_teams ADD COLUMN created_by TEXT').run();
   // Tournament fixtures (round-robin + semi/final bracket)
   await env.DB.prepare(`CREATE TABLE IF NOT EXISTS tournament_fixtures (
     id TEXT PRIMARY KEY, tournament_id TEXT NOT NULL,
@@ -160,6 +166,15 @@ function battingFirstFromToss(cfg) {
   if (t.winner && t.decision) return t.decision === 'bat' ? t.winner : (t.winner === 'A' ? 'B' : 'A');
   return null;
 }
+// Captain hamesha usi team ke khiladiyon mein se hoga. Chuna na ho to pehla
+// khiladi captain ban jayega, taaki har team/match mein captain pakka rahe.
+function cleanCaptain(v, playerIds, teamLabel) {
+  const id = cleanText(v, 30);
+  if (!id) return playerIds[0] || null;
+  if (!playerIds.includes(id))
+    throw new Error(`${teamLabel} ka captain usi team ke khiladiyon mein se chuno`);
+  return id;
+}
 function cleanMatchConfig(c) {
   if (!c || typeof c !== 'object') throw new Error('Match ki jaankari chahiye');
   const teamA = cleanText(c.teamA, 40), teamB = cleanText(c.teamB, 40);
@@ -179,6 +194,8 @@ function cleanMatchConfig(c) {
     teamA, teamB, overs, playersPerTeam,
     ball: ['Tennis', 'Leather'].includes(c.ball) ? c.ball : 'Tennis',
     teamAPlayers, teamBPlayers,
+    teamACaptain: cleanCaptain(c.teamACaptain, teamAPlayers, 'Team A'),
+    teamBCaptain: cleanCaptain(c.teamBCaptain, teamBPlayers, 'Team B'),
     teamALogo: cleanLogo(c.teamALogo), teamBLogo: cleanLogo(c.teamBLogo),
     venue: cleanText(c.venue, 80), matchDateTime,
     toss: cleanToss(c.toss),
@@ -224,7 +241,12 @@ async function teamView(env, row) {
     if (u) players.push({ ...publicUser(u), career: careers[pid] });
   }
   const ownerRow = await env.DB.prepare('SELECT id,name,city,batting_hand,bowling_hand,bowling_style,role,batting_position,jersey_number,(photo IS NOT NULL) AS has_photo FROM users WHERE id=?').bind(row.owner_id).first();
-  return { id: row.id, ownerId: row.owner_id, name: row.name, logoId: row.logo_id || 'logo-01',
+  // Captain: save kiya hua captain team mein ho to wahi, warna team banane wala
+  const captainId = ids.includes(row.captain_id) ? row.captain_id
+    : (ids.includes(row.owner_id) ? row.owner_id : (players[0]?.id || null));
+  return { id: row.id, ownerId: row.owner_id, captainId,
+    captain: players.find(pl => pl.id === captainId) || null,
+    name: row.name, logoId: row.logo_id || 'logo-01',
     hasLogoPhoto: !!row.logo_photo,
     // Team ka gaon/sheher: team mein likha ho to wahi, warna team banane wale ka gaon/sheher
     city: (row.city || '').trim() || (ownerRow?.city || ''),
@@ -497,7 +519,8 @@ async function scorecardPdf(env, row) {
     const rows = await env.DB.prepare(`SELECT id,name,jersey_number FROM users WHERE id IN (${ph})`).bind(...ids).all();
     for (const u of rows.results) names[u.id] = u.name + (u.jersey_number ? ` #${u.jersey_number}` : '');
   }
-  const nameOf = id => names[id] || id;
+  const nameOf = id => (names[id] || id)
+    + (id && (id === cfg.teamACaptain || id === cfg.teamBCaptain) ? ' (C)' : '');
   const named = text => String(text || '').replace(/BLCS-[A-Z0-9]+/g, id => nameOf(id));
   const lines = [
     { text: `${cfg.teamA} vs ${cfg.teamB}`, size: 18, bold: true, color: '1 0.8 0.145' },
@@ -507,6 +530,8 @@ async function scorecardPdf(env, row) {
   if (cfg.matchDateTime) lines.push({ text: `Tareekh aur Samay: ${formatMatchDateTime(cfg.matchDateTime)}`, size: 10 });
   const toss = tossText(cfg);
   if (toss) lines.push({ text: toss, size: 10 });
+  if (cfg.teamACaptain || cfg.teamBCaptain)
+    lines.push({ text: `Captain: ${cfg.teamA} - ${nameOf(cfg.teamACaptain)}, ${cfg.teamB} - ${nameOf(cfg.teamBCaptain)}`, size: 10 });
   if (row.result) lines.push({ text: `Result: ${row.result}`, size: 12, bold: true, color: '0.49 0.94 0.72' });
   if (state?.motm) lines.push({ text: `Man of the Match: ${nameOf(state.motm.playerId)} - ${state.motm.reason}`, size: 10, bold: true });
   lines.push({ text: '', size: 10 });
@@ -939,7 +964,7 @@ export default {
           'cache-control': 'no-cache, must-revalidate',
         } });
       }
-      const mRoute = path.match(/^\/api\/matches\/([\w-]+)(\/(approve|approve-self|start|ball|undo|second-innings|super-over|scorer|youtube|resend-otp|band|cancel))?$/);
+      const mRoute = path.match(/^\/api\/matches\/([\w-]+)(\/(approve|approve-self|start|ball|undo|second-innings|super-over|scorer|youtube|captains|resend-otp|band|cancel))?$/);
       if (mRoute) {
         const row = await env.DB.prepare('SELECT * FROM matches WHERE id=?').bind(mRoute[1]).first();
         if (!row) return err('Match nahi mila', 404);
@@ -995,6 +1020,18 @@ export default {
           await env.DB.prepare('UPDATE matches SET scorer_id=NULL,updated_at=? WHERE id=?').bind(now(), row.id).run();
           const fresh = await env.DB.prepare('SELECT * FROM matches WHERE id=?').bind(row.id).first();
           return json({ ok: true, match: matchView(fresh), message: 'Dusra scorer hata diya gaya hai' });
+        }
+        // Dono team ke captain badalna — match shuru hone se pehle, sirf banane wala
+        if (action === 'captains') {
+          if (!isCreator) return err('Captain sirf match banane wala badal sakta hai', 403);
+          if (row.status !== 'pending_approval')
+            return err('Match shuru ho chuka hai, ab captain nahi badla ja sakta');
+          cfg.teamACaptain = cleanCaptain(body.teamACaptain, cfg.teamAPlayers, 'Team A');
+          cfg.teamBCaptain = cleanCaptain(body.teamBCaptain, cfg.teamBPlayers, 'Team B');
+          await env.DB.prepare('UPDATE matches SET config=?,updated_at=? WHERE id=?')
+            .bind(JSON.stringify(cfg), now(), row.id).run();
+          const freshCap = await env.DB.prepare('SELECT * FROM matches WHERE id=?').bind(row.id).first();
+          return json({ ok: true, match: matchView(freshCap), message: 'Dono team ke captain tay ho gaye hain' });
         }
         // YouTube live link lagana/hatana — sirf match banane wala ya tay dusra scorer.
         if (action === 'youtube') {
@@ -1118,7 +1155,7 @@ export default {
           .bind(id, me.id, body.name, body.city || '', body.overs || 10, now()).run();
         return json({ ok: true, tournamentId: id });
       }
-      const tRoute = path.match(/^\/api\/tournaments\/([\w-]+)(\/(teams|approve-team|approve-team-self|resend-team-otp|fixtures|bracket|finish))?$/);
+      const tRoute = path.match(/^\/api\/tournaments\/([\w-]+)(\/(teams|approve-team|approve-team-self|resend-team-otp|captain|fixtures|bracket|finish))?$/);
       if (tRoute) {
         const t = await env.DB.prepare('SELECT * FROM tournaments WHERE id=?').bind(tRoute[1]).first();
         if (!t) return err('Tournament nahi mila', 404);
@@ -1138,8 +1175,8 @@ export default {
           const matchById = {}; for (const r of ms.results) matchById[r.id] = r;
           const teamById = {}; for (const tm of teams.results) teamById[tm.id] = tm;
           const fixtures = fx.results.map(f => ({ id: f.id, stage: f.stage, matchId: f.match_id,
-            teamA: teamById[f.team_a_id] ? { id: f.team_a_id, name: teamById[f.team_a_id].team_name, logoId: teamById[f.team_a_id].logo_id, playerIds: JSON.parse(teamById[f.team_a_id].player_ids) } : null,
-            teamB: teamById[f.team_b_id] ? { id: f.team_b_id, name: teamById[f.team_b_id].team_name, logoId: teamById[f.team_b_id].logo_id, playerIds: JSON.parse(teamById[f.team_b_id].player_ids) } : null,
+            teamA: teamById[f.team_a_id] ? { id: f.team_a_id, name: teamById[f.team_a_id].team_name, logoId: teamById[f.team_a_id].logo_id, captainId: teamById[f.team_a_id].captain_id, playerIds: JSON.parse(teamById[f.team_a_id].player_ids) } : null,
+            teamB: teamById[f.team_b_id] ? { id: f.team_b_id, name: teamById[f.team_b_id].team_name, logoId: teamById[f.team_b_id].logo_id, captainId: teamById[f.team_b_id].captain_id, playerIds: JSON.parse(teamById[f.team_b_id].player_ids) } : null,
             matchStatus: f.match_id && matchById[f.match_id] ? matchById[f.match_id].status : null,
             result: f.match_id && matchById[f.match_id] ? matchById[f.match_id].result : '' }));
           // Tournament MVP points — har complete match ke points jod kar
@@ -1162,12 +1199,14 @@ export default {
         }
         if (action === 'teams') {
           if (!me) return err('Pehle login karo', 401);
-          const ids = body.playerIds || [];
+          const ids = [...new Set((body.playerIds || []).map(String))];
+          if (!ids.length) return err('Team mein kam se kam 1 khiladi jodo — captain usi mein se hoga');
           for (const pid of ids) if (!(await env.DB.prepare('SELECT id FROM users WHERE id=?').bind(pid).first()))
             return err(`Player ID ${pid} nahi mili. Bina Player ID koi team mein add nahi hoga.`);
+          const captainId = cleanCaptain(body.captainId, ids, 'Team');
           const id = uid('tt_');
-          await env.DB.prepare(`INSERT INTO tournament_teams (id,tournament_id,captain_id,team_name,player_ids,approvals,created_at,logo_id)
-            VALUES (?,?,?,?,?,?,?,?)`).bind(id, t.id, me.id, body.teamName, JSON.stringify(ids), JSON.stringify({ [me.id]: 1 }), now(), cleanLogo(body.logoId)).run();
+          await env.DB.prepare(`INSERT INTO tournament_teams (id,tournament_id,captain_id,created_by,team_name,player_ids,approvals,created_at,logo_id)
+            VALUES (?,?,?,?,?,?,?,?,?)`).bind(id, t.id, captainId, me.id, body.teamName, JSON.stringify(ids), JSON.stringify({ [me.id]: 1 }), now(), cleanLogo(body.logoId)).run();
           await createApprovalOtps(env, 'team_approval', id, ids.filter(pid => pid !== me.id),
             `${me.name} ne aapko tournament "${t.name}" ki team "${body.teamName}" mein add karna chaha hai.`);
           return json({ ok: true, teamId: id });
@@ -1199,8 +1238,8 @@ export default {
           const team = await env.DB.prepare('SELECT * FROM tournament_teams WHERE id=? AND tournament_id=?').bind(body.teamId, t.id).first();
           if (!team) return err('Team nahi mili', 404);
           const pid = body.playerId;
-          if (!me || (me.id !== team.captain_id && me.id !== pid))
-            return err('OTP sirf team banane wala ya khiladi khud dobara manga sakta hai', 403);
+          if (!me || (me.id !== team.captain_id && me.id !== (team.created_by || team.captain_id) && me.id !== pid))
+            return err('OTP sirf team banane wala, captain ya khiladi khud dobara manga sakta hai', 403);
           const approvals = JSON.parse(team.approvals);
           if (approvals[pid]) return err('Ye khiladi pehle se approve kar chuka hai');
           const recent = await env.DB.prepare('SELECT created_at FROM otps WHERE ref_id=? AND player_id=? ORDER BY created_at DESC').bind(team.id, pid).first();
@@ -1208,6 +1247,17 @@ export default {
           await createApprovalOtps(env, 'team_approval', team.id, [pid],
             `Tournament "${t.name}" ki team "${team.team_name}" ke liye approval OTP dobara bheja gaya hai.`);
           return json({ ok: true, message: 'OTP dobara bhej diya gaya hai' });
+        }
+        // Tournament team ka captain badalna — team jodne wala ya maujooda captain
+        if (action === 'captain') {
+          if (!me) return err('Pehle login karo', 401);
+          const team = await env.DB.prepare('SELECT * FROM tournament_teams WHERE id=? AND tournament_id=?').bind(body.teamId, t.id).first();
+          if (!team) return err('Team nahi mili', 404);
+          if (me.id !== (team.created_by || team.captain_id) && me.id !== team.captain_id)
+            return err('Captain sirf team jodne wala ya maujooda captain badal sakta hai', 403);
+          const captainId = cleanCaptain(body.captainId, JSON.parse(team.player_ids), 'Team');
+          await env.DB.prepare('UPDATE tournament_teams SET captain_id=? WHERE id=?').bind(captainId, team.id).run();
+          return json({ ok: true, captainId, message: 'Captain badal gaya hai' });
         }
         // Fixtures apne aap — round robin, har team har team se ek match
         if (action === 'fixtures') {
@@ -1289,9 +1339,10 @@ export default {
         const count = await env.DB.prepare('SELECT COUNT(*) c FROM teams WHERE owner_id=?').bind(me.id).first();
         if (count.c >= 10) return err('Zyada se zyada 10 team save ho sakti hain, purani team mitao');
         const playerIds = await cleanTeamPlayers(env, me.id, body.playerIds || []);
+        const captainId = cleanCaptain(body.captainId, playerIds, 'Team');
         const id = uid('team_');
-        await env.DB.prepare('INSERT INTO teams (id,owner_id,name,city,logo_id,logo_photo,player_ids,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?)')
-          .bind(id, me.id, name, String(body.city || '').trim().slice(0, 40), cleanLogo(body.logoId) || 'logo-01', cleanPhoto(body.logoPhoto), JSON.stringify(playerIds), now(), now()).run();
+        await env.DB.prepare('INSERT INTO teams (id,owner_id,captain_id,name,city,logo_id,logo_photo,player_ids,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)')
+          .bind(id, me.id, captainId, name, String(body.city || '').trim().slice(0, 40), cleanLogo(body.logoId) || 'logo-01', cleanPhoto(body.logoPhoto), JSON.stringify(playerIds), now(), now()).run();
         const row = await env.DB.prepare('SELECT * FROM teams WHERE id=?').bind(id).first();
         return json({ ok: true, team: await teamView(env, row) });
       }
@@ -1308,10 +1359,14 @@ export default {
         const name = String(body.name || row.name).trim().slice(0, 40);
         if (name.length < 2) return err('Team ka naam likho (kam se kam 2 akshar)');
         const playerIds = await cleanTeamPlayers(env, me.id, body.playerIds || JSON.parse(row.player_ids));
+        // Captain badalna team malik ke haath mein hai; purana captain team se
+        // hat gaya ho to naya captain pehla khiladi ban jayega
+        const captainId = cleanCaptain('captainId' in body ? body.captainId
+          : (playerIds.includes(row.captain_id) ? row.captain_id : ''), playerIds, 'Team');
         const logoPhoto = 'logoPhoto' in body ? cleanPhoto(body.logoPhoto) : row.logo_photo;
         const city = 'city' in body ? String(body.city || '').trim().slice(0, 40) : (row.city || '');
-        await env.DB.prepare('UPDATE teams SET name=?,city=?,logo_id=?,logo_photo=?,player_ids=?,updated_at=? WHERE id=?')
-          .bind(name, city, cleanLogo(body.logoId) || row.logo_id, logoPhoto, JSON.stringify(playerIds), now(), row.id).run();
+        await env.DB.prepare('UPDATE teams SET name=?,city=?,logo_id=?,logo_photo=?,player_ids=?,captain_id=?,updated_at=? WHERE id=?')
+          .bind(name, city, cleanLogo(body.logoId) || row.logo_id, logoPhoto, JSON.stringify(playerIds), captainId, now(), row.id).run();
         const fresh = await env.DB.prepare('SELECT * FROM teams WHERE id=?').bind(row.id).first();
         return json({ ok: true, team: await teamView(env, fresh) });
       }
@@ -1386,7 +1441,7 @@ export default {
           exportDate: new Date(now()).toISOString(),
           profile: { ...publicUser(me), email: me.email },
           career: await career(env, me.id),
-          myTeams: myTeams.results.map(r => ({ id: r.id, name: r.name, city: r.city || '', logoId: r.logo_id, playerIds: JSON.parse(r.player_ids || '[]') })),
+          myTeams: myTeams.results.map(r => ({ id: r.id, name: r.name, city: r.city || '', logoId: r.logo_id, captainId: r.captain_id || null, playerIds: JSON.parse(r.player_ids || '[]') })),
           myMatches: myMatches.results.map(r => { let c = {}; try { c = JSON.parse(r.config); } catch {}
             return { id: r.id, status: r.status, result: r.result, teamA: c.teamA, teamB: c.teamB, venue: c.venue || '', matchDateTime: c.matchDateTime || '' }; }),
           matchStats: myStats.results,

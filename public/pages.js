@@ -77,6 +77,7 @@ function viewPrivacyHelp() {
       <li><strong>Free account banao:</strong> naam aur email dalo, email par aaya OTP dal kar account pakka karo. Tumhe apni Player ID milegi.</li>
       <li><strong>Profile sajao:</strong> DP photo, jersey number (ek baar choose karne ke baad pakka), batting/bowling style dalo.</li>
       <li><strong>Team banao:</strong> Meri Team mein khiladiyon ko naam ya Player ID se dhundh kar jodo. Ek sticker logo kitni bhi team laga sakti hai.</li>
+      <li><strong>Captain chuno:</strong> team banate waqt aur har match mein dono team ka captain khiladiyon mein se chuno — captain ke naam ke paas sunehra gol C badge dikhega. Team malik baad mein captain badal bhi sakta hai.</li>
       <li><strong>Match banao:</strong> dono team, overs, ground, tareekh-samay aur rules chuno. Toss teen tareeke se ho sakta hai — website mein coin toss, bahar hue toss ka result dalna, ya toss skip karke batting team chunna.</li>
       <li><strong>Approval:</strong> har khiladi email OTP ya login karke ek tap mein approve karega, tab match shuru hoga.</li>
       <li><strong>Scoring:</strong> bade button dabao ya bol kar score karo. Wide, no-ball, bye, wicket, catch/run-out sab hai. Net chala jaye to ball phone mein save ho jati hai aur net aate hi jud jati hai.</li>
@@ -371,11 +372,11 @@ function howOutText(b) {
 function scorecardHtml(m) {
   return matchMetaHtml(m.config) + m.state.innings.map((inn, i) => `<div class="card"><h3>${inn.phase === 'super' ? `Super Over ${inn.superRound || 1} — ${inn.superPart === 2 ? 'Dusri' : 'Pehli'} Batting` : (i === 0 ? 'Pehli' : 'Dusri') + ' Innings'} — ${teamLogo(inn.battingTeam === 'A' ? m.config.teamALogo : m.config.teamBLogo, 'small')} ${esc(inn.battingTeam === 'A' ? m.config.teamA : m.config.teamB)} ${inn.runs}/${inn.wickets} (${overs(inn.legalBalls)} over)</h3>
   <table><tr><th>Batsman</th><th>R</th><th>B</th><th>4s</th><th>6s</th><th>SR</th></tr>
-  ${Object.entries(inn.batting).map(([pid, b]) => `<tr><td>${pavatar(pid)} ${pname(pid)}<br><span class="muted" style="font-size:12px">${howOutText(b)}</span></td><td>${b.runs}</td><td>${b.balls}</td><td>${b.fours}</td><td>${b.sixes}</td><td>${b.balls ? (b.runs / b.balls * 100).toFixed(0) : 0}</td></tr>`).join('')}</table>
+  ${Object.entries(inn.batting).map(([pid, b]) => `<tr><td>${pavatar(pid)} ${pnameCap(m, pid)}<br><span class="muted" style="font-size:12px">${howOutText(b)}</span></td><td>${b.runs}</td><td>${b.balls}</td><td>${b.fours}</td><td>${b.sixes}</td><td>${b.balls ? (b.runs / b.balls * 100).toFixed(0) : 0}</td></tr>`).join('')}</table>
   <table style="margin-top:8px"><tr><th>Bowler</th><th>O</th><th>M</th><th>R</th><th>W</th></tr>
-  ${Object.entries(inn.bowling).map(([pid, bw]) => `<tr><td>${pavatar(pid)} ${pname(pid)}</td><td>${overs(bw.balls)}</td><td>${bw.maidens}</td><td>${bw.runs}</td><td>${bw.wickets}</td></tr>`).join('')}</table>
+  ${Object.entries(inn.bowling).map(([pid, bw]) => `<tr><td>${pavatar(pid)} ${pnameCap(m, pid)}</td><td>${overs(bw.balls)}</td><td>${bw.maidens}</td><td>${bw.runs}</td><td>${bw.wickets}</td></tr>`).join('')}</table>
   <p class="muted">Extras: Wide ${inn.extras.wide}, No Ball ${inn.extras.noball}, Bye ${inn.extras.bye}, Leg Bye ${inn.extras.legbye}</p>
-  ${inn.fallOfWickets.length ? `<p class="muted">Fall of Wickets: ${inn.fallOfWickets.map(f => `${f.runs}/${f.wicket} (${pname(f.playerId)}, ${f.over} ov)`).join('; ')}</p>` : ''}
+  ${inn.fallOfWickets.length ? `<p class="muted">Fall of Wickets: ${inn.fallOfWickets.map(f => `${f.runs}/${f.wicket} (${pnameCap(m, f.playerId)}, ${f.over} ov)`).join('; ')}</p>` : ''}
   </div>`).join('');
 }
 
@@ -389,7 +390,7 @@ const capBadge = type => {
   const label = orange ? 'Orange Cap — sabse zyada run' : 'Purple Cap — sabse zyada wicket';
   return `<span class="capbadge" title="${label}" aria-label="${label}"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 15a8 8 0 0 1 16 0z" fill="${color}"/><rect x="2.5" y="15" width="19" height="2.6" rx="1.3" fill="${color}"/><circle cx="12" cy="6.4" r="1.6" fill="${color}"/></svg><small>${orange ? 'Orange Cap' : 'Purple Cap'}</small></span>`;
 };
-function bestPlayersHtml(players) {
+function bestPlayersHtml(players, captainId = null) {
   const list = (players || []).map(pl => ({ ...pl, c: pl.career || { matches: 0, runs: 0, wickets: 0, motm: 0 } }));
   const played = list.filter(pl => pl.c.matches > 0);
   const notPlayed = list.filter(pl => !(pl.c.matches > 0));
@@ -400,13 +401,13 @@ function bestPlayersHtml(players) {
   const topBowl = [...played].sort((a, b) => b.c.wickets - a.c.wickets)[0];
   const row = (pl, i) => `<div class="rankrow">
     <span class="ranknum">${i + 1}</span>${avatar(pl, 'small')}
-    <span class="grow"><a href="#/player/${pl.id}">${nameJersey(pl)}</a>
+    <span class="grow"><a href="#/player/${pl.id}">${nameJersey(pl)}</a>${captainMark(captainId, pl.id)}
     ${topBat && topBat.c.runs > 0 && pl.id === topBat.id ? capBadge('orange') : ''}
     ${topBowl && topBowl.c.wickets > 0 && pl.id === topBowl.id ? capBadge('purple') : ''}
     <br><span class="muted">${pl.c.matches} match • ${pl.c.runs} run • ${pl.c.wickets} wicket • ${pl.c.motm} Man of the Match</span></span></div>`;
   return `<div class="bestplayers"><h4>⭐ Best Players — Performance Ranking</h4>
     ${ranked.map(row).join('')}
-    ${notPlayed.length ? `<p class="muted" style="margin:8px 0 0">Abhi match nahi khela: ${notPlayed.map(pl => esc(pl.name)).join(', ')}</p>` : ''}
+    ${notPlayed.length ? `<p class="muted" style="margin:8px 0 0">Abhi match nahi khela: ${notPlayed.map(pl => esc(pl.name) + captainMark(captainId, pl.id)).join(', ')}</p>` : ''}
   </div>`;
 }
 
@@ -433,13 +434,15 @@ async function viewMyTeams() {
   const editing = editTeamId ? myTeams.find(t => t.id === editTeamId) : null;
   chosen.myTeam = editing ? editing.players.map(pl => ({ id: pl.id, name: pl.name }))
     : [{ id: me.id, name: me.name }];
+  captainChoice.myTeam = editing ? (editing.captainId || me.id) : me.id;
   chosenLogo = editing ? editing.logoId : 'logo-01';
   chosenLogoPhoto = undefined; // undefined = purana gallery logo waisa hi rahe
   app.innerHTML = `<h2>🛡️ Meri Team</h2>
   ${myTeams.length ? myTeams.map(t => `<div class="card"><div class="playerline">${teamLogo(t, 'big')}
     <span class="grow"><strong style="font-size:18px">${esc(t.name)}</strong><br>
-    <span class="muted">${t.city ? esc(t.city) + ' • ' : ''}${t.players.length} khiladi: ${t.players.map(pl => esc(pl.name)).join(', ')}</span></span></div>
-    ${bestPlayersHtml(t.players)}
+    <span class="muted">${t.city ? esc(t.city) + ' • ' : ''}${t.players.length} khiladi: ${t.players.map(pl => esc(pl.name) + captainMark(t.captainId, pl.id)).join(', ')}</span>
+    ${t.captain ? `<br><span class="muted">👑 Captain: <strong>${esc(t.captain.name)}</strong>${captainBadge}</span>` : ''}</span></div>
+    ${bestPlayersHtml(t.players, t.captainId)}
     <div class="row" style="margin-top:10px">
       <button class="btn ghost" onclick="editTeamId='${t.id}';viewMyTeams()">✏️ Badlo</button>
       <button class="btn danger" onclick="deleteTeam('${t.id}')">🗑️ Mitao</button>
@@ -475,7 +478,7 @@ async function saveTeam() {
   try {
     const body = { name: document.getElementById('myteamname').value,
       city: document.getElementById('myteamcity').value,
-      logoId: chosenLogo, playerIds: chosen.myTeam.map(p => p.id) };
+      logoId: chosenLogo, playerIds: chosen.myTeam.map(p => p.id), captainId: captainOf('myTeam') };
     if (chosenLogoPhoto !== undefined) body.logoPhoto = chosenLogoPhoto;
     if (editTeamId) await post('/api/my/teams/' + editTeamId, body);
     else await post('/api/my/teams', body);
@@ -505,7 +508,7 @@ function teamCard(t) {
   const bp = t.bestPlayer;
   return `<a class="teamcard" href="#/team/${esc(t.id)}">${teamLogo(t, 'big')}
     <span class="grow"><strong class="teamname">${esc(t.name)}</strong><br>
-    <span class="muted">${t.city ? esc(t.city) + ' • ' : ''}${t.players.length} Khiladi</span><br>
+    <span class="muted">${t.city ? esc(t.city) + ' • ' : ''}${t.players.length} Khiladi${t.captain ? ` • 👑 ${esc(t.captain.name)}${captainBadge}` : ''}</span><br>
     ${teamRecordPill(t)}</span>
     <span class="teambest">${bp ? `<span class="muted">Best Player</span><br><strong>${esc(bp.name)}</strong>${(bp.caps || []).map(capBadge).join('')}`
       : '<span class="muted">Best Player<br>match ke baad</span>'}
@@ -540,15 +543,16 @@ async function viewPublicTeam(id) {
     <h2 style="margin:8px 0 4px">${esc(t.name)}</h2>
     <p class="muted" style="margin:0">${t.city ? esc(t.city) + ' • ' : ''}${t.players.length} Khiladi</p>
     <p style="margin:10px 0 0">${teamRecordPill(t)}</p>
+    ${t.captain ? `<p class="muted">👑 Captain: <a href="#/player/${esc(t.captain.id)}"><strong>${nameJersey(t.captain)}</strong></a>${captainBadge}</p>` : ''}
     ${t.owner ? `<p class="muted">Team banane wala: <a href="#/player/${esc(t.owner.id)}">${nameJersey(t.owner)}</a></p>` : ''}
     <p style="margin:10px 0 0">${followBtn('team', t.id, t.following, t.followers)}</p>
     <p class="muted" style="font-size:12px">Follow karoge to is team ke match ki khabar ghanti mein milegi</p>
   </div>
-  <div class="card">${bestPlayersHtml(t.players)}
+  <div class="card">${bestPlayersHtml(t.players, t.captainId)}
     <p class="muted" style="margin:8px 0 0">Orange Cap sabse zyada run wale ko, Purple Cap sabse zyada wicket wale ko — asal record se.</p></div>
   <div class="card"><h3>Team ke Khiladi (${t.players.length})</h3>
     ${t.players.map(pl => `<a class="searchresult" href="#/player/${esc(pl.id)}">${avatar(pl)}
-      <span class="grow"><strong>${nameJersey(pl)}</strong> <span class="chip">${esc(pl.id)}</span><br>
+      <span class="grow"><strong>${nameJersey(pl)}</strong>${captainMark(t.captainId, pl.id)} <span class="chip">${esc(pl.id)}</span><br>
       <span class="muted">${esc(pl.style)}${pl.city ? ' • ' + esc(pl.city) : ''}</span><br>
       <span class="muted">${pl.career.matches} match • ${pl.career.runs} run • ${pl.career.wickets} wicket • ${pl.career.motm} Man of the Match</span></span>
       <span class="go">›</span></a>`).join('') || '<p class="muted">Is team mein abhi koi khiladi nahi hai.</p>'}
@@ -581,6 +585,7 @@ async function viewTournament(id) {
   await loadMyTeams(); tourneyLogo = null;
   for (const team of d.teams) await loadNames(JSON.parse(team.player_ids));
   chosen.tourney = me ? [{ id: me.id, name: me.name }] : [];
+  captainChoice.tourney = me ? me.id : null;
   app.innerHTML = `<div class="card"><h2>🏆 ${esc(t.name)}</h2>
     <p class="muted">${esc(t.city)} • ${t.overs} over • ${esc(t.status)}</p>
     ${t.mots_player_id ? `<p>🌟 <strong>Man of the Series: ${pname(t.mots_player_id)}</strong></p>` : ''}
@@ -598,14 +603,18 @@ async function viewTournament(id) {
     <p class="muted" style="margin:8px 0 0">Orange Cap sabse zyada run wale ko, Purple Cap sabse zyada wicket wale ko — is tournament ke asal record se.</p></div>
   <div class="card"><h3>Teams</h3>
     ${d.teams.map(team => { const approvals = JSON.parse(team.approvals || '{}');
+      const canChangeCap = me && (me.id === (team.created_by || team.captain_id) || me.id === team.captain_id);
       return `<div style="padding:10px 0;border-bottom:1px solid var(--border)"><span>${teamLogo(team.logo_id)} <strong>${esc(team.team_name)}</strong> <span class="chip">${team.status === 'approved' ? '✓ Pakki Team' : 'Approval Baaki'}</span></span>
-      ${JSON.parse(team.player_ids).map(pid => `<div class="switch"><span class="playerline">${pavatar(pid)}<span>${pname(pid)}</span></span>
+      <div class="muted">👑 Captain: <strong>${pname(team.captain_id)}</strong>${captainBadge}</div>
+      ${canChangeCap ? `<div class="row" style="margin:6px 0"><select id="tcap-${team.id}" style="margin:0">${JSON.parse(team.player_ids).map(pid => `<option value="${pid}"${pid === team.captain_id ? ' selected' : ''}>${esc((playerInfo[pid] || {}).name || pid)}</option>`).join('')}</select>
+      <button class="btn ghost" style="flex:0" onclick="changeTournamentCaptain('${t.id}','${team.id}')">Captain Badlo</button></div>` : ''}
+      ${JSON.parse(team.player_ids).map(pid => `<div class="switch"><span class="playerline">${pavatar(pid)}<span>${pname(pid)}${captainMark(team.captain_id, pid)}</span></span>
         ${approvals[pid] ? '<span style="color:var(--ok);font-weight:800">✓ Approved</span>'
           : `<span style="flex:0;text-align:right">
              ${me && me.id === pid ? `<button class="btn ok" onclick="approveTeamSelf('${t.id}','${team.id}')">✓ Ek Tap Approve</button><br>` : ''}
              <span class="row" style="flex:0;margin-top:6px"><input id="totp-${team.id}-${pid}" placeholder="OTP" maxlength="6" style="width:90px;margin:0">
              <button class="btn" onclick="approveTeamOtp('${t.id}','${team.id}','${pid}')">Approve</button></span>
-             ${me && (me.id === team.captain_id || me.id === pid) ? `<button class="btn ghost" style="margin-top:6px" onclick="resendTeamOtp('${t.id}','${team.id}','${pid}')">OTP Dobara Bhejo</button>` : ''}
+             ${me && (me.id === team.captain_id || me.id === (team.created_by || team.captain_id) || me.id === pid) ? `<button class="btn ghost" style="margin-top:6px" onclick="resendTeamOtp('${t.id}','${team.id}','${pid}')">OTP Dobara Bhejo</button>` : ''}
              </span>`}</div>`).join('')}</div>`; }).join('') || '<p class="muted">Abhi koi team nahi judi.</p>'}
     ${me ? `<hr><h3>Apni Team Jodo</h3>${savedTeamSelect('savedTourney', 'useSavedTeamTourney()')}
       <div class="center" id="logoTprev"></div>
@@ -622,6 +631,7 @@ function useSavedTeamTourney() {
   if (!team) { tourneyLogo = null; document.getElementById('logoTprev').innerHTML = ''; return; }
   document.getElementById('teamname').value = team.name;
   chosen.tourney = team.players.map(pl => ({ id: pl.id, name: pl.name }));
+  captainChoice.tourney = team.captainId || null;
   tourneyLogo = teamLogoRef(team);
   document.getElementById('logoTprev').innerHTML = teamLogo(team) + `<div class="muted">${esc(team.name)}</div>`;
   renderChosen('tourney');
@@ -635,8 +645,15 @@ async function approveTeamOtp(tournamentId, teamId, pid) {
 }
 async function joinTeam(tid) {
   try {
-    await post(`/api/tournaments/${tid}/teams`, { teamName: document.getElementById('teamname').value, playerIds: chosen.tourney.map(p => p.id), logoId: tourneyLogo });
+    await post(`/api/tournaments/${tid}/teams`, { teamName: document.getElementById('teamname').value, playerIds: chosen.tourney.map(p => p.id), captainId: captainOf('tourney'), logoId: tourneyLogo });
     toast('Team jud gayi, khiladiyon ko OTP gaya hai'); viewTournament(tid);
+  } catch (e) { toast(e.message); }
+}
+async function changeTournamentCaptain(tid, teamId) {
+  try {
+    await post(`/api/tournaments/${tid}/captain`,
+      { teamId, captainId: document.getElementById('tcap-' + teamId).value });
+    toast('Captain badal gaya'); viewTournament(tid);
   } catch (e) { toast(e.message); }
 }
 // Fixtures + Semi/Final bracket

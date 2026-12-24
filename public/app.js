@@ -114,6 +114,28 @@ function teamLogo(logo, cls = '') {
 const teamLogoRef = team => team.hasLogoPhoto ? 'photo:' + team.id : team.logoId;
 
 const nameJersey = player => esc(player.name) + (player.jerseyNumber ? ` <span class="jersey">#${player.jerseyNumber}</span>` : '');
+// Captain ka sunehra gol C badge — naam ke saath chipka hua, har jagah wahi
+const captainBadge = '<span class="captainbadge" title="Captain" aria-label="Captain">C</span>';
+const captainMark = (captainId, pid) => captainId && pid === captainId ? captainBadge : '';
+// Match mein dono team ke captain — naam ke aage badge lagane ke liye
+const matchCaptainMark = (m, pid) => captainMark(m?.config?.teamACaptain, pid) || captainMark(m?.config?.teamBCaptain, pid);
+const pnameCap = (m, pid) => pname(pid) + matchCaptainMark(m, pid);
+// Captain chunne ki haalat har picker ke liye (teamA/teamB/myTeam/tourney)
+const captainChoice = { teamA: null, teamB: null, tourney: null, myTeam: null };
+function captainOf(id) {
+  const list = chosen[id] || [];
+  if (!list.length) return null;
+  return list.some(p => p.id === captainChoice[id]) ? captainChoice[id] : list[0].id;
+}
+function captainSelectHtml(id) {
+  const list = chosen[id] || [];
+  if (!list.length) return '<p class="muted" style="margin:8px 0 0">Pehle khiladi jodo — phir unhi mein se captain chuna jayega.</p>';
+  const cap = captainOf(id);
+  return `<div class="captainpick"><label for="${id}-captain">👑 Captain chuno — is team ka captain kaun rahega?</label>
+  <select id="${id}-captain" onchange="captainChoice['${id}']=this.value;renderChosen('${id}')">
+  ${list.map(p => `<option value="${esc(p.id)}"${p.id === cap ? ' selected' : ''}>${esc(p.name)} (${esc(p.id)})</option>`).join('')}
+  </select></div>`;
+}
 // Photo ko browser mein chhota karo (512px, JPEG) taaki lagbhag 200KB ke andar rahe
 function compressPhoto(file) {
   return new Promise((resolve, reject) => {
@@ -605,7 +627,7 @@ async function setJersey() {
 function playerPicker(id, label) {
   return `<label>${label} — Player ID se khiladi jodo</label>
   <div class="row"><input id="${id}-search" placeholder="Naam ya Player ID dhundho"><button type="button" class="btn ghost" style="flex:0" onclick="searchPick('${id}')">Dhundho</button></div>
-  <div id="${id}-results"></div><div id="${id}-chosen"></div>`;
+  <div id="${id}-results"></div><div id="${id}-chosen"></div><div id="${id}-captainbox"></div>`;
 }
 // Normal Match page — Affu ke screenshot jaisa design
 const nmPeople = '<svg viewBox="0 0 64 44" aria-hidden="true"><circle cx="32" cy="13" r="9"/><path d="M14 42c1-11 8-17 18-17s17 6 18 17z"/><circle cx="11" cy="18" r="7"/><path d="M0 40c1-8 5-13 12-14 2 3 3 7 3 14z"/><circle cx="53" cy="18" r="7"/><path d="M52 26c7 1 11 6 12 14H49c0-7 1-11 3-14z"/></svg>';
@@ -621,7 +643,7 @@ function nmPlayerPicker(id, label) {
   return `<section class="nm-pickercard"><div class="nm-pickerhead"><span class="nm-people small">${nmPeople}</span><strong>${label} — Player ID se khiladi jodo</strong></div>
   <div class="nm-searchrow"><span class="nm-inputwrap"><span class="nm-person">${nmPerson}</span><input id="${id}-search" placeholder="Naam ya Player ID dhundo!" aria-label="${label} dhundo"></span>
   <button type="button" class="nm-dhundo" onclick="searchPick('${id}')">Dhundo</button></div>
-  <div id="${id}-results"></div><div id="${id}-chosen" class="nm-chosen"></div></section>`;
+  <div id="${id}-results"></div><div id="${id}-chosen" class="nm-chosen"></div><div id="${id}-captainbox"></div></section>`;
 }
 function nmRule(name, label) {
   return `<label class="nm-rule"><span>${label}</span><input type="checkbox" name="${name}" checked><span class="nm-tick" aria-hidden="true">✓</span></label>`;
@@ -640,8 +662,11 @@ function pickPlayer(id, pid, name) {
   renderChosen(id);
 }
 function renderChosen(id) {
+  const cap = captainOf(id);
   document.getElementById(id + '-chosen').innerHTML = chosen[id].map((p, i) =>
-    `<span class="chip">${i + 1}. ${esc(p.name)} (${esc(p.id)}) <a href="javascript:void(0)" onclick="chosen['${id}'].splice(${i},1);renderChosen('${id}')">✕</a></span>`).join('');
+    `<span class="chip">${i + 1}. ${esc(p.name)}${captainMark(cap, p.id)} (${esc(p.id)}) <a href="javascript:void(0)" onclick="chosen['${id}'].splice(${i},1);renderChosen('${id}')">✕</a></span>`).join('');
+  const box = document.getElementById(id + '-captainbox');
+  if (box) box.innerHTML = captainSelectHtml(id);
 }
 let matchLogos = { A: null, B: null }, tourneyLogo = null;
 function useSavedTeam(side) {
@@ -651,6 +676,7 @@ function useSavedTeam(side) {
   if (!team) { matchLogos[side] = null; document.getElementById('logo' + side + 'prev').innerHTML = ''; return; }
   document.getElementById(key + 'name').value = team.name;
   chosen[key] = team.players.map(pl => ({ id: pl.id, name: pl.name }));
+  captainChoice[key] = team.captainId || null;
   matchLogos[side] = teamLogoRef(team);
   document.getElementById('logo' + side + 'prev').innerHTML = teamLogo(team) + `<div class="muted">${esc(team.name)}</div>`;
   renderChosen(key); updateTossTeamLabels();
@@ -755,6 +781,7 @@ function nmMatchDetails() {
 async function viewNewMatch(tournamentId = null, fixtureId = null) {
   if (!me) { app.innerHTML = '<div class="card">Match karwane ke liye pehle <a href="#/login">login</a> karo. Account nahi hai to <a href="#/register">free account banao</a>.</div>'; return; }
   chosen.teamA = [{ id: me.id, name: me.name }]; chosen.teamB = [];
+  captainChoice.teamA = me.id; captainChoice.teamB = null;
   matchLogos = { A: null, B: null };
   tossChoice = { mode: 'website', winner: null, callingTeam: 'A', call: 'heads', coinResult: null };
   await loadMyTeams();
@@ -767,6 +794,8 @@ async function viewNewMatch(tournamentId = null, fixtureId = null) {
         await loadNames([...fixture.teamA.playerIds, ...fixture.teamB.playerIds]);
         chosen.teamA = fixture.teamA.playerIds.map(pid => ({ id: pid, name: (playerInfo[pid] || {}).name || pid }));
         chosen.teamB = fixture.teamB.playerIds.map(pid => ({ id: pid, name: (playerInfo[pid] || {}).name || pid }));
+        captainChoice.teamA = fixture.teamA.captainId || null;
+        captainChoice.teamB = fixture.teamB.captainId || null;
         matchLogos = { A: fixture.teamA.logoId, B: fixture.teamB.logoId };
       }
     } catch { fixture = null; }
@@ -833,6 +862,7 @@ async function viewNewMatch(tournamentId = null, fixtureId = null) {
       playersPerTeam: +fd.get('playersPerTeam'), ball: fd.get('ball'),
       venue: fd.get('venue'), matchDateTime: fd.get('matchDateTime'), toss,
       teamAPlayers: chosen.teamA.map(p => p.id), teamBPlayers: chosen.teamB.map(p => p.id),
+      teamACaptain: captainOf('teamA'), teamBCaptain: captainOf('teamB'),
       teamALogo: matchLogos.A, teamBLogo: matchLogos.B,
       rules: { bye: !!fd.get('bye'), noBallRun: !!fd.get('noBallRun'), freeHit: !!fd.get('freeHit'), wideRun: !!fd.get('wideRun') } };
     try {
@@ -865,8 +895,9 @@ async function viewMatch(id) {
     const fixedFirst = battingFirstFromToss(m.config);
     app.innerHTML = `<div class="card"><h2>${teamLogo(m.config.teamALogo)} ${esc(m.config.teamA)} vs ${teamLogo(m.config.teamBLogo)} ${esc(m.config.teamB)}</h2>
     ${matchMetaHtml(m.config)}
+    ${captainsLineHtml(m)}
     <p>Har khiladi ko approve karna hai — login karke <strong>ek tap mein</strong>, ya email par aaya OTP dal kar. Sab approve karein tab match shuru hoga.</p>
-    ${all.map(pid => `<div class="switch"><span class="playerline">${pavatar(pid)}<span>${pname(pid)} <span class="chip">${esc(pid)}</span></span></span>
+    ${all.map(pid => `<div class="switch"><span class="playerline">${pavatar(pid)}<span>${pnameCap(m, pid)} <span class="chip">${esc(pid)}</span></span></span>
       ${m.approvals[pid] ? '<span style="color:var(--ok);font-weight:800">✓ Approved</span>'
         : `<span style="flex:0;text-align:right">
            ${me && me.id === pid ? `<button class="btn ok" onclick="approveMatchSelf('${m.id}')">✓ Ek Tap Approve</button><br>` : ''}
@@ -876,6 +907,7 @@ async function viewMatch(id) {
            </span>`}</div>`).join('')}
     ${youtubeBlockHtml(m)}
     ${youtubePanel(m, canScore)}
+    ${isCreator ? captainsPanel(m) : ''}
     ${scorerPanel(m, isCreator)}
     ${canScore ? `<hr><h3>Match Shuru Karo</h3>
       ${fixedFirst ? `<p class="matchmeta">🏏 Toss ke hisaab se pehle batting: <strong>${esc(fixedFirst === 'A' ? m.config.teamA : m.config.teamB)}</strong></p>` : ''}
@@ -896,6 +928,27 @@ async function viewMatch(id) {
       const fresh = (await api('/api/matches/' + id)).match;
       if (fresh.updatedAt !== m.updatedAt && document.activeElement?.id !== 'yt-url-input') viewMatch(id);
     }, 1500);
+}
+function captainsLineHtml(m) {
+  const a = m.config.teamACaptain, b = m.config.teamBCaptain;
+  if (!a && !b) return '';
+  return `<p class="matchmeta">👑 Captain: ${esc(m.config.teamA)} — <strong>${pname(a)}</strong>${captainBadge} • ${esc(m.config.teamB)} — <strong>${pname(b)}</strong>${captainBadge}</p>`;
+}
+function captainsPanel(m) {
+  const opts = (ids, cap) => ids.map(pid => `<option value="${pid}"${pid === cap ? ' selected' : ''}>${esc((playerInfo[pid] || {}).name || pid)}</option>`).join('');
+  return `<hr><h3>👑 Dono Team ke Captain</h3>
+  <div class="row"><div><label>${esc(m.config.teamA)} ka Captain</label>
+  <select id="cap-a">${opts(m.config.teamAPlayers, m.config.teamACaptain)}</select></div>
+  <div><label>${esc(m.config.teamB)} ka Captain</label>
+  <select id="cap-b">${opts(m.config.teamBPlayers, m.config.teamBCaptain)}</select></div></div>
+  <button class="btn ghost" onclick="saveCaptains('${m.id}')">Captain Tay Karo</button>`;
+}
+async function saveCaptains(id) {
+  try {
+    await post(`/api/matches/${id}/captains`, { teamACaptain: document.getElementById('cap-a').value,
+      teamBCaptain: document.getElementById('cap-b').value });
+    toast('Dono team ke captain tay ho gaye'); viewMatch(id);
+  } catch (e) { toast(e.message); }
 }
 function fillStartSelects(m) {
   const fill = (el, ids) => document.getElementById(el).innerHTML = ids.map(pid => `<option value="${pid}">${pname(pid)}</option>`).join('');
@@ -928,7 +981,7 @@ function renderMatch(m, canScore, isCreator = false) {
   const st = m.state, inn = st.innings[st.current];
   const teamName = inn.battingTeam === 'A' ? m.config.teamA : m.config.teamB;
   const batRow = pid => { const b = inn.batting[pid] || { runs: 0, balls: 0 };
-    return `<div class="${pid === inn.strikerId ? 'striker' : ''}">${pavatar(pid)} ${pid === inn.strikerId ? '🏏 ' : ''}${pname(pid)}<br><strong>${b.runs}</strong> <span class="muted">(${b.balls})</span></div>`; };
+    return `<div class="${pid === inn.strikerId ? 'striker' : ''}">${pavatar(pid)} ${pid === inn.strikerId ? '🏏 ' : ''}${pnameCap(m, pid)}<br><strong>${b.runs}</strong> <span class="muted">(${b.balls})</span></div>`; };
   const bw = inn.bowling[inn.bowlerId] || { balls: 0, maidens: 0, runs: 0, wickets: 0 };
   const chaseTarget = inn.phase === 'super'
     ? (inn.superPart === 2 ? st.superTarget : null)
@@ -949,6 +1002,7 @@ function renderMatch(m, canScore, isCreator = false) {
     ${m.status === 'live' ? `<span class="livebadge">${inn.phase === 'super' ? 'SUPER OVER LIVE' : 'LIVE'}</span>` : ['super_over','super_over_break'].includes(m.status) ? '<span class="livebadge">SUPER OVER</span>' : ''}
     <div class="scorebig ${scoreSmall ? 'small' : ''}">${inn.runs}/${inn.wickets} <span class="muted" style="font-size:.45em">(${overs(inn.legalBalls)}/${maxBalls / 6})</span></div>
     ${matchMetaHtml(m.config)}
+    ${captainsLineHtml(m)}
     <div class="muted">${teamLogo(m.config.teamALogo, 'small')} ${esc(m.config.teamA)} vs ${teamLogo(m.config.teamBLogo, 'small')} ${esc(m.config.teamB)}${inn.freeHit ? ' • <strong style="color:var(--warn)">FREE HIT</strong>' : ''}
     ${needRun !== null && st.status === 'live' ? ` • Jeetne ke liye ${needRun} run, ${ballsLeft} ball baaki` : ''}</div>
     <div class="muted" style="font-size:13px;margin-top:4px">Run Rate <strong style="color:var(--text)">${inn.legalBalls ? (inn.runs / (inn.legalBalls / 6)).toFixed(2) : '0.00'}</strong>
@@ -957,7 +1011,7 @@ function renderMatch(m, canScore, isCreator = false) {
     ${m.status === 'band' ? `<div class="card" style="border-color:var(--live)"><h3 style="color:var(--live);margin:0">⛔ Match band ho gaya hai</h3><p class="muted" style="margin:6px 0 0">Live scoring band kar di gayi hai. Scorecard neeche waisa hi hai jaisa band hone par tha.</p></div>` : ''}
     ${m.result ? `<h3 style="color:var(--ok)">${esc(m.result)}</h3>` : ''}
     ${st.motm ? `<div class="card" style="border-color:var(--warn)"><div style="font-size:34px">🏆</div>
-      <strong>Man of the Match: ${pname(st.motm.playerId)}</strong><div class="muted">${esc(st.motm.reason)}</div></div>` : ''}
+      <strong>Man of the Match: ${pnameCap(m, st.motm.playerId)}</strong><div class="muted">${esc(st.motm.reason)}</div></div>` : ''}
     <div class="row" style="margin-top:10px;justify-content:center">
       <button class="btn" style="flex:0" onclick="sharePoster('${m.id}')">🖼️ ${m.status === 'complete' ? 'Result Poster' : 'Live Poster'} WhatsApp Par Bhejo</button>
       <a class="btn ghost" style="flex:0" href="/api/matches/${m.id}/scorecard.pdf" download>⬇️ Scorecard PDF</a>
@@ -974,7 +1028,7 @@ function renderMatch(m, canScore, isCreator = false) {
   ${youtubeBlockHtml(m)}
   <div id="queuebadge" class="queuebadge" hidden></div>
   <div class="batsmen">${batRow(inn.strikerId)}${batRow(inn.nonStrikerId)}</div>
-  <div class="bowlerline"><span>${pavatar(inn.bowlerId)} ⚾ ${pname(inn.bowlerId)}</span><strong>${overs(bw.balls)}-${bw.maidens}-${bw.runs}-${bw.wickets}</strong></div>
+  <div class="bowlerline"><span>${pavatar(inn.bowlerId)} ⚾ ${pnameCap(m, inn.bowlerId)}</span><strong>${overs(bw.balls)}-${bw.maidens}-${bw.runs}-${bw.wickets}</strong></div>
   <div class="center">${(inn.overBalls.length ? inn.overBalls : inn.lastOverBalls).map(ballChip).join('') || '<span class="muted">Over shuru hone wala hai</span>'}</div>
   ${youtubePanel(m, canScore)}
   ${scorerPanel(m, isCreator)}
@@ -1270,4 +1324,4 @@ if ('serviceWorker' in navigator) {
 }
 (async () => { me = (await api('/api/me').catch(() => ({}))).user || null; route(); flushQueue(); })();
 
-// version: 20261224-31-commentary-turant
+// version: 20261225-32-captain
