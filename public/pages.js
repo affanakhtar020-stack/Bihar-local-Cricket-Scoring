@@ -43,9 +43,9 @@ async function searchScorer(matchId) {
 
 
 // Privacy/Help page
-function viewPrivacyHelp() {
+function viewPrivacyHelp(section) {
   app.innerHTML = `<div class="privacyhelp">
-  <section class="card">
+  <section class="card" id="privacy-section">
     <h2>🔒 Privacy — Tumhara Data Surakshit Hai</h2>
     <p>Bihar Local Cricket Scoring par tumhara data sirf cricket scoring, khiladi profile aur match record ke liye rakha jata hai. Data becha nahi jata.</p>
     <h3>Hum kya jaankari rakhte hain?</h3>
@@ -72,7 +72,7 @@ function viewPrivacyHelp() {
     </ul>
     <p class="muted">Founder &amp; Owner: Affan Ansari, Gaya (Bihar). Ye seva abhi sabke liye FREE hai.</p>
   </section>
-  <section class="card">
+  <section class="card" id="help-section">
     <h2>❓ Help — Website Kaise Use Karein?</h2>
     <ol>
       <li><strong>Free account banao:</strong> naam aur email dalo, email par aaya OTP dal kar account pakka karo. Tumhe apni Player ID milegi.</li>
@@ -98,6 +98,9 @@ function viewPrivacyHelp() {
     </div>
   </section>
   </div>`;
+  // 3 dot menu se Help/Privacy dabaye to seedha wahi hissa dikhe
+  if (section === 'help' || section === 'privacy')
+    document.getElementById(section + '-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 async function viewNotifications() {

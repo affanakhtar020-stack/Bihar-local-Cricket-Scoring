@@ -911,3 +911,42 @@ body{padding-bottom:calc(76px + var(--sab))}
 .mymatchrow .grow{flex:1;min-width:0}
 .dangerbtn{color:#FF8A9A;border-color:rgba(255,83,100,.55);flex:0 0 auto}
 @media(max-width:560px){.approverow{flex-direction:column}.approvebox{width:100%;min-width:0}.approvedbox{text-align:left}}
+
+/* 3 dot menu — header ke kone mein gol button, side se slide hokar khulne wala drawer.
+   Baaki design bilkul same hai, sirf ye menu add hua hai. */
+.dotmenu-btn{border:2px solid rgba(255,204,37,.65);border-radius:50%;background:rgba(255,204,37,.12);
+  color:var(--yellow);font:inherit;font-size:24px;font-weight:900;line-height:1;cursor:pointer;padding:0}
+.dotmenu-btn:active{transform:scale(.96)}
+.dotmenu-btn:focus-visible,.dotmenu-close:focus-visible,.dotmenu-item:focus-visible{
+  outline:2px solid var(--yellow);outline-offset:2px}
+#dotmenu{position:fixed;inset:0;z-index:70}
+#dotmenu[hidden]{display:none}
+.dotmenu-backdrop{position:absolute;inset:0;background:rgba(2,6,16,.72);backdrop-filter:blur(3px);
+  animation:dotmenufade .2s ease-out}
+.dotmenu-panel{position:absolute;top:0;right:0;bottom:0;width:min(340px,88vw);overflow:auto;
+  background:linear-gradient(180deg,var(--elev),var(--surface));
+  border-left:2px solid rgba(255,204,37,.65);
+  box-shadow:-18px 0 50px rgba(0,0,0,.55);
+  padding:calc(14px + var(--sat,0px)) calc(14px + var(--sar,0px)) calc(18px + env(safe-area-inset-bottom,0px)) 14px;
+  animation:dotmenuslide .24s ease-out}
+@keyframes dotmenuslide{from{transform:translateX(40px);opacity:.35}}
+@keyframes dotmenufade{from{opacity:0}}
+.dotmenu-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.dotmenu-head strong{font-size:17px;color:var(--yellow)}
+.dotmenu-close{width:36px;height:36px;border-radius:50%;border:1px solid var(--border);
+  background:var(--elev);color:var(--muted);font-size:15px;cursor:pointer}
+.dotmenu-list{display:flex;flex-direction:column;gap:6px}
+.dotmenu-item{display:flex;align-items:center;gap:11px;width:100%;text-align:left;
+  padding:11px 12px;border-radius:14px;border:1px solid var(--border);
+  background:rgba(255,255,255,.03);color:var(--text);font:inherit;font-size:14.5px;cursor:pointer}
+.dotmenu-item:active{transform:scale(.99)}
+.dotmenu-item .dotmenu-ic{flex:0 0 auto;width:30px;text-align:center;font-size:19px;line-height:1}
+.dotmenu-item .dotmenu-label{flex:1;min-width:0;overflow-wrap:break-word}
+.dotmenu-item .dotmenu-label small{display:block;color:var(--muted);font-size:11.5px;margin-top:1px}
+.dotmenu-item .dotmenu-go{flex:0 0 auto;color:var(--yellow);font-weight:800}
+.dotmenu-item.highlight{border-color:rgba(255,204,37,.75);
+  background:linear-gradient(165deg,rgba(255,204,37,.22),rgba(255,184,0,.08))}
+.dotmenu-item.highlight .dotmenu-label{color:#FFE45C;font-weight:800}
+.dotmenu-note{color:var(--muted);font-size:12px;margin:12px 2px 0}
+body.dotmenu-open{overflow:hidden}
+@media(max-width:640px){.dotmenu-btn{font-size:20px}}

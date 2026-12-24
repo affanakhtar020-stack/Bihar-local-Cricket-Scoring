@@ -618,7 +618,60 @@ function openPlayerSearch() {
   setTimeout(() => input.focus(), 60);
 }
 function closePlayerSearch() { document.getElementById('searchsheet').hidden = true; }
-document.addEventListener('keydown', e => { if (e.key === 'Escape') closePlayerSearch(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { closePlayerSearch(); closeDotMenu(); } });
+
+// ---------- 3 dot menu (⋮) — saare feature ek jagah ----------
+// Aage nayi cheez add karni ho to bas is list mein ek line aur jod do:
+// { icon: '🏏', label: 'Naam', small: 'chhoti jaankari', href: '#/page' }
+// Search jaisi cheez ke liye href ki jagah action: 'search' rakho.
+const DOT_MENU_ITEMS = [
+  { icon: '🏆', label: 'BLC Award', small: 'Website ka Number 1 khiladi', href: '#/blc-award', highlight: true },
+  { icon: '⭐', label: 'Top Ranking Player', small: 'Rank 1 par kaun, aap kitne rank par', href: '#/top-ranking' },
+  { icon: '🟠', label: 'Orange Cap Race', small: 'Sabse zyada run wale khiladi', href: '#/players?cap=orange' },
+  { icon: '🟣', label: 'Purple Cap Race', small: 'Sabse zyada wicket wale khiladi', href: '#/players?cap=purple' },
+  { icon: '👑', label: 'Captain Wale Khiladi', small: 'Teamon ke captain, asal record se', href: '#/captains' },
+  { icon: '🏏', label: 'Tournament', small: 'Points table, fixtures, final', href: '#/tournament' },
+  { icon: '👥', label: 'Saari Team', small: 'Sab team aur unke khiladi', href: '#/teams' },
+  { icon: '🔍', label: 'Khiladi Search', small: 'Naam ya Player ID se dhundho', action: 'search' },
+  { icon: '📺', label: 'YouTube Live', small: 'Live video wale match', href: '#/youtube-live' },
+  { icon: '❓', label: 'Help / Madad', small: 'Website kaise use karein', href: '#/privacy-help?section=help' },
+  { icon: '🔒', label: 'Privacy', small: 'Tumhara data surakshit hai', href: '#/privacy-help?section=privacy' },
+];
+function renderDotMenu() {
+  const list = document.getElementById('dotmenulist');
+  if (!list) return;
+  list.innerHTML = DOT_MENU_ITEMS.map((item, i) =>
+    `<button type="button" class="dotmenu-item${item.highlight ? ' highlight' : ''}" onclick="dotMenuGo(${i})">
+      <span class="dotmenu-ic" aria-hidden="true">${item.icon}</span>
+      <span class="dotmenu-label">${esc(item.label)}${item.small ? `<small>${esc(item.small)}</small>` : ''}</span>
+      <span class="dotmenu-go" aria-hidden="true">›</span></button>`).join('');
+}
+function openDotMenu() {
+  renderDotMenu();
+  document.getElementById('dotmenu').hidden = false;
+  document.body.classList.add('dotmenu-open');
+  document.getElementById('dotmenubtn')?.setAttribute('aria-expanded', 'true');
+}
+function closeDotMenu() {
+  const menu = document.getElementById('dotmenu');
+  if (!menu || menu.hidden) return;
+  menu.hidden = true;
+  document.body.classList.remove('dotmenu-open');
+  document.getElementById('dotmenubtn')?.setAttribute('aria-expanded', 'false');
+}
+function toggleDotMenu() {
+  document.getElementById('dotmenu').hidden ? openDotMenu() : closeDotMenu();
+}
+function dotMenuGo(i) {
+  const item = DOT_MENU_ITEMS[i];
+  closeDotMenu();
+  if (!item) return;
+  if (item.action === 'search') { openPlayerSearch(); return; }
+  if (!item.href) return;
+  if (location.hash === item.href) route();
+  else location.hash = item.href;
+}
+renderDotMenu();
 
 // Top Ranking Player ka saaf option — homepage aur Khiladi page dono par
 const topRankingBtn = `<a class="toprankbtn" href="#/top-ranking"><span class="toprankbtn-ic">🏆</span>
@@ -712,7 +765,60 @@ async function viewTopRanking() {
     box.innerHTML = '<div class="card muted">Ranking abhi load nahi ho payi. Thodi der mein phir try karo.</div>';
   }
 }
-async function viewPlayers() {
+// Captain Wale Khiladi — save ki hui teamon ke captain, asal record se (nakli naam nahi)
+async function viewCaptains() {
+  app.innerHTML = `<div class="card"><h2>👑 Captain Wale Khiladi</h2>
+    <p class="muted" style="margin:4px 0 0">Website par bani teamon ke captain — asal record se. Team bante hi captain ka naam yahan apne aap aa jayega.</p></div>
+    <div id="captainlist"><div class="card muted">Captain load ho rahe hain…</div></div>`;
+  const box = document.getElementById('captainlist');
+  try {
+    const { teams } = await api('/api/teams');
+    const byCaptain = new Map();
+    for (const t of teams) {
+      if (!t.captain) continue;
+      if (!byCaptain.has(t.captain.id)) byCaptain.set(t.captain.id, { captain: t.captain, teams: [] });
+      byCaptain.get(t.captain.id).teams.push(t);
+    }
+    const list = [...byCaptain.values()];
+    box.innerHTML = list.length
+      ? `<div class="card">${list.map(({ captain, teams: capTeams }) =>
+          `<a class="searchresult" href="#/player/${esc(captain.id)}">${avatar(captain)}
+            <span class="grow"><strong>${nameJersey(captain)}</strong>${captainBadge} <span class="chip">${esc(captain.id)}</span><br>
+            <span class="muted">👑 Captain: ${capTeams.map(t => esc(t.name) + (t.city ? ' (' + esc(t.city) + ')' : '')).join(', ')}</span></span>
+            <span class="go">›</span></a>`).join('')}</div>`
+      : `<div class="card center"><div style="font-size:40px">👑</div>
+         <h3>Abhi koi team nahi bani hai</h3>
+         <p class="muted">Pehli team bante hi uske captain ka naam yahan dikhega.</p>
+         <a class="btn" href="#/my-teams">Apni Team Banao</a></div>`;
+  } catch {
+    box.innerHTML = '<div class="card muted">Captain abhi load nahi ho paye. Thodi der mein phir try karo.</div>';
+  }
+}
+// YouTube Live — jin matchon par live video ka link laga hai, woh yahan dikhenge
+async function viewYoutubeLive() {
+  app.innerHTML = `<div class="card"><h2>📺 YouTube Live</h2>
+    <p class="muted" style="margin:4px 0 0">Jis match par YouTube live ka link laga hoga, woh match yahan dikhega — dabate hi score ke saath live video khulega.</p>
+    <p class="muted" style="margin:6px 0 0;font-size:12.5px">Apne match par live link lagana ho to match page kholo — match banane wala ya dusra scorer wahan YouTube Live panel mein link laga sakta hai.</p></div>
+    <div id="ytlivelist"><div class="card muted">Live match load ho rahe hain…</div></div>`;
+  const box = document.getElementById('ytlivelist');
+  try {
+    const { matches } = await api('/api/matches');
+    const live = (matches || []).filter(m => m.youtubeUrl);
+    box.innerHTML = live.length
+      ? live.map(m => `<a class="card searchresult" href="#/match/${esc(m.id)}" style="margin-bottom:14px">
+          <span style="font-size:26px">📺</span>
+          <span class="grow"><strong>${esc(m.config?.teamA || 'Team A')} vs ${esc(m.config?.teamB || 'Team B')}</strong><br>
+          <span class="muted">${m.status === 'live' ? '🔴 Live chal raha hai' : esc(m.result || 'Match dekho')}</span></span>
+          <span class="go">›</span></a>`).join('')
+      : `<div class="card center"><div style="font-size:40px">📺</div>
+         <h3>Abhi kisi match par YouTube live nahi hai</h3>
+         <p class="muted">Match banane wala match page par live link lagayega to woh match yahan dikhega.</p>
+         <a class="btn" href="#/live">Live Match Dekho</a></div>`;
+  } catch {
+    box.innerHTML = '<div class="card muted">Live match abhi load nahi ho paye. Thodi der mein phir try karo.</div>';
+  }
+}
+async function viewPlayers(cap) {
   app.innerHTML = topRankingBtn + blcAwardCardHtml() + `<button type="button" class="btn newplayerbtn big" onclick="openPlayerBanao(null)">➕ Naya Player Banao — Photo, Mobile, Role sab ek page par</button>` + `<div class="card"><h2>Khiladi Dhundho</h2>
     <input id="q" type="search" autocomplete="off" placeholder="Naam ya Player ID likho (jaise BLCS-XXXX)">
     <div id="results"><p class="muted">Player ka naam ya Player ID likho, profile yahin aa jayegi.</p></div></div>
@@ -726,10 +832,13 @@ async function viewPlayers() {
       <strong style="color:var(--yellow)">${val} ${label}</strong></div>`;
     const box = document.getElementById('leaderboard');
     if (box) box.innerHTML =
-      `<div class="card"><h3>🧢 Orange Cap Race — Sabse Zyada Run</h3>
+      `<div class="card" id="orange-cap-race"><h3>🧢 Orange Cap Race — Sabse Zyada Run</h3>
        ${topRuns.length ? topRuns.map((p, i) => row(p, i, p.career.runs, 'run')).join('') : '<p class="muted">Abhi koi match nahi hua — pehla match hote hi yahan naam aayega.</p>'}</div>
-       <div class="card"><h3>🧢 Purple Cap Race — Sabse Zyada Wicket</h3>
+       <div class="card" id="purple-cap-race"><h3>🧢 Purple Cap Race — Sabse Zyada Wicket</h3>
        ${topWickets.length ? topWickets.map((p, i) => row(p, i, p.career.wickets, 'wicket')).join('') : '<p class="muted">Abhi kisi ne wicket nahi liya hai.</p>'}</div>`;
+    // 3 dot menu se Orange/Purple Cap dabaye to seedha wahi card dikhe
+    if (cap === 'orange' || cap === 'purple')
+      document.getElementById(cap + '-cap-race')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   } catch { /* leaderboard na aaye to kuch mat dikhao */ }
 }
 const pfCam = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3.5 7.2 6H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-3.2L15 3.5H9zm3 4a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9zm0 2a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z"/></svg>';
@@ -1534,20 +1643,23 @@ async function route() {
   if (speechComm.on && !(parts[0] === 'match' && parts[1] === speechComm.matchId)) stopSpeechCommentary(true);
   nav();
   closePlayerSearch();
+  closeDotMenu();
   await loadBlcAward();
   try {
     if (!parts.length) return await viewHome();
     if (parts[0] === 'live') return await viewLive();
-    if (parts[0] === 'privacy-help') return viewPrivacyHelp();
+    if (parts[0] === 'privacy-help') return viewPrivacyHelp(new URLSearchParams(query || '').get('section'));
     if (parts[0] === 'notifications') return await viewNotifications();
     if (parts[0] === 'announce') return viewAnnounce();
     if (parts[0] === 'admin') return await viewAdmin();
     if (parts[0] === 'login') return authForm(false);
     if (parts[0] === 'forgot-password') return viewForgot();
     if (parts[0] === 'register' || parts[0] === 'player-banao') return viewPlayerBanao();
-    if (parts[0] === 'players') return await viewPlayers();
+    if (parts[0] === 'players') return await viewPlayers(new URLSearchParams(query || '').get('cap'));
     if (parts[0] === 'top-ranking') return await viewTopRanking();
     if (parts[0] === 'blc-award') return await viewBlcAward();
+    if (parts[0] === 'captains') return await viewCaptains();
+    if (parts[0] === 'youtube-live') return await viewYoutubeLive();
     if (parts[0] === 'player') return await viewPlayer(parts[1]);
     if (parts[0] === 'profile') return me ? await viewPlayer(me.id) : authForm(false);
     if (parts[0] === 'new-match') { const q = new URLSearchParams(query || ''); return await viewNewMatch(q.get('t'), q.get('fx')); }
@@ -1587,4 +1699,4 @@ if ('serviceWorker' in navigator) {
 }
 (async () => { me = (await api('/api/me').catch(() => ({}))).user || null; route(); flushQueue(); })();
 
-// version: 20261225-37-blc-award
+// version: 20261225-39-3dot-menu

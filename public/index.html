@@ -22,10 +22,10 @@
 <meta name="twitter:image" content="https://bihar-local-cricket-scoring.affanakhtar020.workers.dev/icon-512.png">
 <meta name="twitter:description" content="Bol kar score karo, live link share karo, tournament aur player profile dekho — sab free. Founder & Owner: Affan Ansari, Gaya (Bihar).">
 <meta name="theme-color" content="#070D1B">
-<link rel="icon" type="image/png" sizes="64x64" href="/favicon.png?v=20261225-38-pin-approval">
-<link rel="icon" type="image/svg+xml" href="/favicon.svg?v=20261225-38-pin-approval">
+<link rel="icon" type="image/png" sizes="64x64" href="/favicon.png?v=20261225-39-3dot-menu">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg?v=20261225-39-3dot-menu">
 <link rel="manifest" href="/manifest.webmanifest">
-<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=20261225-38-pin-approval">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=20261225-39-3dot-menu">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -42,7 +42,7 @@ footer{text-align:center;color:#7183A3;font-size:12px;padding:18px}
 .ownerchip{flex:0 0 auto;white-space:nowrap;background:rgba(255,204,37,.14);border:1px solid rgba(255,204,37,.75);color:#FFCC25;font-size:11px;font-weight:800;padding:5px 10px;border-radius:999px}
 .topbar{flex-wrap:wrap}
 </style>
-<link rel="stylesheet" href="/styles.css?v=20261225-38-pin-approval">
+<link rel="stylesheet" href="/styles.css?v=20261225-39-3dot-menu">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -74,13 +74,14 @@ footer{text-align:center;color:#7183A3;font-size:12px;padding:18px}
 <header class="topbar">
   <div class="topbar-row">
     <a class="brand" href="#/">
-      <span class="brand-logo"><img src="/logo.png?v=20261225-38-pin-approval" alt="Bihar Local Cricket logo" width="58" height="58"></span>
+      <span class="brand-logo"><img src="/logo.png?v=20261225-39-3dot-menu" alt="Bihar Local Cricket logo" width="58" height="58"></span>
       <span class="brand-text"><strong>Bihar Local<br><span>Cricket Scoring</span></strong>
       <span class="ownerchip">👑 Owner: Affan Ansari</span></span>
     </a>
     <span class="topicons">
       <a class="topicon" href="#/notifications" aria-label="Notification dekho"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a6 6 0 0 1 6 6c0 5 2 6 2 6H4s2-1 2-6a6 6 0 0 1 6-6z" fill="#F4F7FF"/><circle cx="12" cy="18.5" r="2.2" fill="#F4F7FF"/></svg><i class="bellbadge" id="bellbadge" hidden></i></a>
       <a class="topicon profile" id="topprofile" href="#/login" aria-label="Profile"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="4" fill="#F4F7FF"/><path d="M4.5 20c.8-3.8 3.8-5.6 7.5-5.6s6.7 1.8 7.5 5.6z" fill="#F4F7FF"/></svg></a>
+      <button type="button" class="topicon dotmenu-btn" id="dotmenubtn" aria-label="Menu kholo — saare feature" aria-haspopup="true" aria-expanded="false" aria-controls="dotmenu" onclick="toggleDotMenu()"><span aria-hidden="true">⋮</span></button>
     </span>
   </div>
   <nav id="topnav"></nav>
@@ -111,6 +112,17 @@ footer{text-align:center;color:#7183A3;font-size:12px;padding:18px}
     <div id="globalsearchresults"><p class="muted">Player ka naam ya Player ID likho, profile yahin aa jayegi.</p></div>
   </div>
 </div>
+<!-- 3 dot menu — side se khulne wala drawer. List app.js ke DOT_MENU_ITEMS se banti hai,
+     aage nayi cheez add karni ho to wahi ek line aur jod do. -->
+<div id="dotmenu" hidden>
+  <div class="dotmenu-backdrop" onclick="closeDotMenu()"></div>
+  <aside class="dotmenu-panel" role="dialog" aria-modal="true" aria-label="Menu — saare feature">
+    <div class="dotmenu-head"><strong>Menu</strong>
+      <button type="button" class="dotmenu-close" aria-label="Menu band karo" onclick="closeDotMenu()">✕</button></div>
+    <nav class="dotmenu-list" id="dotmenulist" aria-label="Saare feature"></nav>
+    <p class="dotmenu-note">Aage aur bhi cheezein isi menu mein add hoti rahengi.</p>
+  </aside>
+</div>
 <div id="toast"></div>
 <script>
 /* Self-heal: purane phone cache mein kharab livestream.js ho to bhi page khule.
@@ -124,21 +136,21 @@ var youtubePanel = function () { return ''; };
   navigator.serviceWorker.addEventListener('controllerchange', function () {
     if (!hadController) return;
     try {
-      if (sessionStorage.getItem('blcs-sw-reloaded-20261225-38-pin-approval')) return;
-      sessionStorage.setItem('blcs-sw-reloaded-20261225-38-pin-approval', '1');
+      if (sessionStorage.getItem('blcs-sw-reloaded-20261225-39-3dot-menu')) return;
+      sessionStorage.setItem('blcs-sw-reloaded-20261225-39-3dot-menu', '1');
     } catch (e) {}
     location.reload();
   });
-  navigator.serviceWorker.register('/sw.js?v=20261225-38-pin-approval', { updateViaCache: 'none' })
+  navigator.serviceWorker.register('/sw.js?v=20261225-39-3dot-menu', { updateViaCache: 'none' })
     .then(function (reg) { return reg.update(); })
     .catch(function () {});
 })();
 </script>
-<script src="/commentary.js?v=20261225-38-pin-approval"></script>
-<script src="/livestream.js?v=20261225-38-pin-approval"></script>
-<script src="/pages.js?v=20261225-38-pin-approval"></script>
-<script src="/features.js?v=20261225-38-pin-approval"></script>
-<script src="/matchflow.js?v=20261225-38-pin-approval"></script>
-<script src="/app.js?v=20261225-38-pin-approval"></script>
+<script src="/commentary.js?v=20261225-39-3dot-menu"></script>
+<script src="/livestream.js?v=20261225-39-3dot-menu"></script>
+<script src="/pages.js?v=20261225-39-3dot-menu"></script>
+<script src="/features.js?v=20261225-39-3dot-menu"></script>
+<script src="/matchflow.js?v=20261225-39-3dot-menu"></script>
+<script src="/app.js?v=20261225-39-3dot-menu"></script>
 </body>
 </html>
