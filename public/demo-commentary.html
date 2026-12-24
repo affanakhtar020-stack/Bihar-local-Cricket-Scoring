@@ -392,13 +392,14 @@ function replay(cfg, events) {
 // ke paas) beech-beech mein cricket ki chhoti shayari bhi aati hai.
 const speechComm = { on: false, matchId: null, match: null, lastCount: 0,
   lastAt: 0, fillerIdx: 0, timer: null, pending: 0, speakingKind: '',
-  lastLine: '', announced: {}, speaker: -1, speakerName: '', generation: 0 };
+  lastLine: '', announced: {}, speaker: -1, speakerName: '', generation: 0,
+  lastScoreIdx: -99, lastSpeaker: -1 };
 // Do tay commentator: Affan ball-by-ball ki taaza khabar aur radio tasveer
 // dete hain, Nafees usi haalat par expert analysis/discussion karte hain.
 // Over badalne par mukhya awaaz bhi badalti hai, jaise asal broadcast mein hota hai.
 const COMMENTATORS = [
-  { name: 'Affan Ansari', short: 'Affan', pitch: 0.78, rate: 0.90 },
-  { name: 'Mohammad Nafees', short: 'Nafees', pitch: 0.95, rate: 0.94 },
+  { name: 'Affan Ansari', short: 'Affan', pitch: 0.92, rate: 0.96 },
+  { name: 'Mohammad Nafees', short: 'Nafees', pitch: 0.82, rate: 0.97 },
 ];
 const plainName = id => (playerInfo[id] || {}).name || id;
 // Shuffle-bag picker: har category ke jumle bina dohraaye aate hain; bag
@@ -464,6 +465,26 @@ const SHAYARI = {
     'Arz hai — match khatam, kahani tamam, jeetne walon ke naam salaam, haarne walon ne bhi dil jeeta, cricket ka yahi hai paigaam!',
   ],
 };
+
+// Aam pal ki shayari aur Nafees ke muhavare — bade commentator wala andaaz:
+// shayari, muhavara aur josh bhari charcha. Ye aam baatein hain, score ka
+// number inmein nahi hota, isliye asal ball se kabhi takraati nahi.
+SHAYARI.aam = [
+  'Arz hai — cricket ka khel hai nirala, kabhi dhoop kabhi ujala, jo aakhir tak ladta raha, usi ka hua bolbala!',
+  'Suniye — ball aur bat ki ye kahani, kabhi raja kabhi raani, ek pal mein palte baazi, yehi hai cricket ki rawaani!',
+  'Shayari hai — hausla rakho, khel bada hai, har khiladi yahan khada hai, jo dabav mein muskuraya, wahi sabse bada hai!',
+  'Arz kiya hai — maidan mein jo jama raha, wahi aakhir mein kama raha, waqt sabka aata hai doston, bas sabr se kaam raha!',
+];
+const NAFEES_MUHAVARE = [
+  'Guru, cricket mein ek ball hi raja ko rank aur rank ko raja bana deti hai!',
+  'Guru, ye khel dil walon ka hai, jo dil se khela wahi maidan jeeta!',
+  'Guru, dabav mein jo muskuraye, wahi asal khiladi kehlaye!',
+  'Guru, pitch par sher wahi, jo sahi waqt par dahaade!',
+  'Guru, cricket mein sabr ka phal meetha hota hai, aur jaldbazi ka kadwa!',
+  'Guru, mauka baar-baar nahi aata, jo aaya use lapakna padta hai!',
+  'Guru, ye maidan hai, yahan kismat bhi mehnat walon ka saath deti hai!',
+  'Guru, bat bolta hai to bowler ke paseene chhoot-te hain, aur ball bolti hai to batsman ke!',
+];
 let lastShayariIdx = -99;
 function shayariLine(kind, idx, force) {
   // Shayari har ball par nahi — sahi pal par aur beech mein gap ke saath,
@@ -549,13 +570,18 @@ function pumpSpeechQueue() {
     speechComm.pending = Math.max(0, speechComm.pending - 1);
     speechComm.lastAt = Date.now();
     if (!speechComm.queue.length) updateSpeechWho(-1);
-    pumpSpeechQueue();
+    // Bolne wala badle to halki si saans ka gap — asal baat-cheet jaisa lage,
+    // awaazein ek dusre par chadhein nahi aur shabd saaf sunai dein
+    const next = speechComm.queue[0];
+    const gap = next && next.who !== item.who ? 220 : 70;
+    setTimeout(pumpSpeechQueue, gap);
   };
   item.audioPromise.then(url => {
     if (!speechComm.on || item.generation !== speechComm.generation) {
       URL.revokeObjectURL(url); return finish();
     }
     const audio = new Audio(url);
+    audio.volume = 1;
     speechComm.audioEl = audio;
     audio.onended = () => { URL.revokeObjectURL(url); finish(); };
     audio.onerror = () => { URL.revokeObjectURL(url); speakFallback(item, finish); };
@@ -625,7 +651,7 @@ function toggleSpeechCommentary(matchId) {
   if (speechComm.on && speechComm.matchId === matchId) return stopSpeechCommentary(false);
   stopSpeechCommentary(true);
   speechComm.on = true; speechComm.matchId = matchId;
-  speechComm.announced = {};
+  speechComm.announced = {}; speechComm.lastScoreIdx = -99;
   lastShayariIdx = -99;
   const m = speechComm.match;
   speechComm.lastCount = m && m.id === matchId ? (m.state.commentary || []).length : 0;
@@ -654,10 +680,11 @@ function welcomeSpeechSegments(m) {
     { who: 1, text: `Dhanyavaad Affan. Pitch aur target dono ko dekhte hue dusri innings mein har over ahem hoga. Shuruaat mein wicket bachana aur run rate par nazar rakhna, yahi jeet ki kunji hogi.` },
   ];
   return [
+    { who: 0, text: 'Doston, Bihar Local Cricket Scoring ki bolti commentary mein aapka swagat hai. Main hoon Affan Ansari, aur mere saath hain Mohammad Nafees.' },
     { who: 0, text: pickFresh('welcome-armaan', [
-      `Doston, Bihar Local Cricket Scoring ki bolti commentary mein aapka swagat hai. Main hoon Affan Ansari, aur mere saath hain Mohammad Nafees. Nafees, swagat hai aapka, ab is charcha par hum dono milkar discuss karte hain. ${m.config.teamA} aur ${m.config.teamB} ke beech mukabla chal raha hai. ${score}`,
-      `Namaskar doston, cricket ka romanch jaari hai. Main Affan Ansari, mere saath hain Mohammad Nafees. Nafees, swagat hai aapka, aaiye is match ki har baat par hum dono milkar discuss karte hain. ${m.config.teamA} banaam ${m.config.teamB}. ${score}`,
-      `Swagat hai aap sabka is shandaar mukable mein. Affan Ansari aapke saath hai, aur expert charcha ke liye Mohammad Nafees bhi jud gaye hain. Nafees, swagat hai aapka, ab khiladiyon aur pitch par hum dono milkar discuss karte hain. ${score}`,
+      `Doston, Bihar Local Cricket Scoring ki bolti commentary mein aapka swagat hai. Main hoon Affan Ansari, aur mere saath hain Mohammad Nafees. Nafees, swagat hai aapka, ab is charcha par hum dono milkar discuss karte hain. ${m.config.teamA} aur ${m.config.teamB} ke beech mukabla chal raha hai.${score}`,
+      `Namaskar doston, cricket ka romanch jaari hai. Main Affan Ansari, mere saath hain Mohammad Nafees. Nafees, swagat hai aapka, aaiye is match ki har baat par hum dono milkar discuss karte hain. ${m.config.teamA} banaam ${m.config.teamB}.${score}`,
+      `Swagat hai aap sabka is shandaar mukable mein. Affan Ansari aapke saath hai, aur expert charcha ke liye Mohammad Nafees bhi jud gaye hain. Nafees, swagat hai aapka, ab khiladiyon aur pitch par hum dono milkar discuss karte hain.${score}`,
     ]) },
     { who: 1, text: pickFresh('welcome-vikram', [
       `Dhanyavaad Affan. ${crease} Pitch ka mizaaj aur dono teamon ki chaal par meri nazar rahegi, har ball ke baad hum haalat ko samjhenge.`,
@@ -746,25 +773,25 @@ function pitchReading(m, inn) {
 }
 // Pichhli ball par abhi-abhi kya hua — khaali samay ki charcha yahin se shuru
 // hogi, taaki sunne wale ko pehle taaza baat mile, purani charcha baad mein.
-function lastBallSummary(m) {
+function lastBallSummary(m, withScore = true) {
   const list = m.state.commentary || [];
   const c = list[list.length - 1];
   if (!c) return 'Abhi match ki shuruaat hai, pehli ball ka intezaar hai.';
   const S = plainName(c.strikerId), B = plainName(c.bowlerId);
-  const score = `Score ${c.teamScore} run, ${c.wicketsDown} wicket par, ${overs(c.legalBalls)} over mein hai.`;
+  const score = withScore ? ` Score ${c.teamScore} run, ${c.wicketsDown} wicket par, ${overs(c.legalBalls)} over mein hai.` : '';
   if (c.type === 'wicket')
-    return `Taaza haalat ye hai ki pichhli ball par ${plainName(c.outId || c.strikerId)} out hue, ${B} ne ye safalta dilayi. ${score}`;
+    return `Taaza haalat ye hai ki pichhli ball par ${plainName(c.outId || c.strikerId)} out hue, ${B} ne ye safalta dilayi.${score}`;
   if ((c.type === 'run' || c.type === 'noball') && c.runs === 6)
-    return `Taaza haalat ye hai ki pichhli ball par ${S} ne chhakka jada tha, mahaul abhi tak garam hai. ${score}`;
+    return `Taaza haalat ye hai ki pichhli ball par ${S} ne chhakka jada tha, mahaul abhi tak garam hai.${score}`;
   if ((c.type === 'run' || c.type === 'noball') && c.runs === 4)
-    return `Taaza haalat ye hai ki pichhli ball par ${S} ne chauka maara tha. ${score}`;
-  if (c.type === 'wide') return `Taaza haalat ye hai ki pichhli ball wide gayi thi, ${B} ko line sudharni hogi. ${score}`;
-  if (c.type === 'noball') return `Taaza haalat ye hai ki pichhli ball No Ball thi, is ball par kul ${c.teamRuns} run bane the. ${score}`;
+    return `Taaza haalat ye hai ki pichhli ball par ${S} ne chauka maara tha.${score}`;
+  if (c.type === 'wide') return `Taaza haalat ye hai ki pichhli ball wide gayi thi, ${B} ko line sudharni hogi.${score}`;
+  if (c.type === 'noball') return `Taaza haalat ye hai ki pichhli ball No Ball thi, is ball par kul ${c.teamRuns} run bane the.${score}`;
   if (c.type === 'bye' || c.type === 'legbye')
-    return `Taaza haalat ye hai ki pichhli ball par ${c.type === 'bye' ? 'Bye' : 'Leg Bye'} ke ${c.runs} run bane the. ${score}`;
+    return `Taaza haalat ye hai ki pichhli ball par ${c.type === 'bye' ? 'Bye' : 'Leg Bye'} ke ${c.runs} run bane the.${score}`;
   if (c.type === 'run' && c.runs === 0)
-    return `Taaza haalat ye hai ki pichhli ball dot gayi, ${B} ne ${S} ko baandh kar rakha hai. ${score}`;
-  return `Taaza haalat ye hai ki pichhli ball par ${S} ne ${c.runs} run liya tha. ${score}`;
+    return `Taaza haalat ye hai ki pichhli ball dot gayi, ${B} ne ${S} ko baandh kar rakha hai.${score}`;
+  return `Taaza haalat ye hai ki pichhli ball par ${S} ne ${c.runs} run liya tha.${score}`;
 }
 function situationSpeechLine(m, idx) {
   const st = m.state, inn = st.innings[st.current];
@@ -858,15 +885,47 @@ function situationSpeechLine(m, idx) {
 // rakh kar dusre se sawaal karta hai, dusra pitch/khiladi/match par jawab deta
 // hai. Baari har baar badalti hai, number hamesha taaza score se aate hain.
 function situationSpeechSegments(m, idx) {
+  // Khaali samay ki charcha ka pattern bhi ghumta rahega: kabhi sawaal-jawaab,
+  // kabhi seedhi charcha aur dusre ki chhoti raay, kabhi shayari se shuruaat.
+  // Score har baar nahi — kabhi-kabhi, taaki sunne wale ko pata bhi chale
+  // aur baat dohraayi bhi na lage.
   const first = idx % 2, second = 1 - first;
-  const summary = lastBallSummary(m);
+  const withScore = idx % 3 === 0;
+  const summary = lastBallSummary(m, withScore);
   const full = situationSpeechLine(m, idx);
-  const topic = full.startsWith(summary) ? full.slice(summary.length).trim() : full;
+  const topic = full.startsWith(lastBallSummary(m, true))
+    ? full.slice(lastBallSummary(m, true).length).trim()
+    : full.startsWith(summary) ? full.slice(summary.length).trim() : full;
+  const pattern = pickFresh('filler-pattern', ['qa', 'qa', 'direct', 'shayari', 'direct']);
+  if (pattern === 'shayari') {
+    const sh = shayariLine('aam', idx + 1000, false).trim();
+    if (sh) return [
+      { who: 1, text: sh, energy: 'medium' },
+      { who: 0, text: pickFresh('filler-shayari-jawab', [
+        `Wah Nafees, kya baat kahi hai. ${summary}`,
+        `Kya kehne Nafees! ${summary}`,
+        `Bahut khoob Nafees. ${summary}`,
+      ]) },
+      { who: 1, text: topic },
+    ];
+  }
+  if (pattern === 'direct') {
+    return [
+      { who: first, text: `${summary} ${topic}` },
+      { who: second, text: pickFresh('filler-direct-raay-' + second, [
+        `Bilkul sahi kaha ${COMMENTATORS[first].short}. Agla over hi asal pariksha hoga.`,
+        `Main is baat se poori tarah sehmat hoon ${COMMENTATORS[first].short}. Jo dabav mein shaant raha, wahi aage niklega.`,
+        `Sahi pakde hain ${COMMENTATORS[first].short}. Yahi chhoti-chhoti baatein bada match jeetati hain.`,
+        `Kya baat hai ${COMMENTATORS[first].short}, aapne to match ki nabz pakad li hai.`,
+      ]) },
+    ];
+  }
   const ask = pickFresh('discussion-ask-' + first, [
     `${COMMENTATORS[second].short}, taaza haalat par aapki raay kya hai? ${summary}`,
     `${COMMENTATORS[second].short}, match yahan se kis ore ja raha hai? ${summary}`,
     `${COMMENTATORS[second].short}, pitch aur khiladiyon ko dekhte hue aap kya kahenge? ${summary}`,
     `${COMMENTATORS[second].short}, is samay sabse badi baat kya hai? ${summary}`,
+    `${COMMENTATORS[second].short}, guru, aapki nazar mein agla mod kab aayega? ${summary}`,
   ]);
   const answer = pickFresh('discussion-answer-' + second, [
     `Bilkul ${COMMENTATORS[first].short}, ${topic.charAt(0).toLowerCase()}${topic.slice(1)}`,
@@ -874,7 +933,10 @@ function situationSpeechSegments(m, idx) {
     `Sahi kaha ${COMMENTATORS[first].short}. ${topic}`,
     `${COMMENTATORS[first].short}, meri nazar mein baat saaf hai. ${topic}`,
   ]);
-  return [{ who: first, text: ask }, { who: second, text: answer }];
+  const segs = [{ who: first, text: ask }, { who: second, text: answer }];
+  if (second === 1 && Math.random() < 0.35)
+    segs[1].text += ' ' + pickFresh('nafees-muhavara', NAFEES_MUHAVARE);
+  return segs;
 }
 
 // Khaas haalatein pehchano: hat-trick, lagatar boundary/dot, milestone ke paas
@@ -913,6 +975,10 @@ function ballSpeechLine(m, c, idx) {
     `Aankhon ko sukoon dene wala shot ${S} ka, chauka! Timing aur jagah dono ekdam sahi theen.`,
     `Chauka, chaar run! ${S} ne mauka dekha aur ball ko khaali jagah mein dhakel diya. Bowler soch mein pad gaya hai.`,
     `CHAUKA! ${S} aaj poori lay mein hain, ball bat se lagte hi seema ki ore daud gayi.`,
+    `Chauka! ${S} ne ball ko raasta dikhaya, fielder peeche reh gaya. Ye shot dekh kar maidan jhoom utha hai.`,
+    `CHAUKA doston! ${B} ki ek galti aur ${S} ne sazaa de di. Chaar run aur dabav bowler par.`,
+    `Kya baat hai ${S} ki! Halke haathon se chauka, jaise ball ko seema tak chhod aaye hon.`,
+    `Chauka lag gaya! ${S} ki aankh ball par jami thi, shot ekdam saaf tha. ${B} ko ab kuch naya karna hoga.`,
   ]);
   else if (c.type === 'run' && c.runs === 6) line = pickFresh('chhakka', [
     `CHHAKKA! ${S} ne lamba chhakka jada, ball hawa mein aur seedha boundary ke paar!`,
@@ -925,6 +991,10 @@ function ballSpeechLine(m, c, idx) {
     `Lamba, bahut lamba chhakka ${S} ka! Ye shot aaj ke match ki sabse badi baaton mein gina jayega.`,
     `Chhakka, chhah run! ${S} ne bina dare bada shot khela aur ball boundary ke paar ja giri. Captain ko field badalna hoga.`,
     `CHHAKKA! ${S} ka bat ghuma aur ball hawa se baatein karti hui seema paar. Kya nazara tha doston!`,
+    `Chhakka! ${S} ne ball ko seema ke bahut bahar bheja. Ye taakat bhi hai aur timing bhi.`,
+    `CHHAKKA doston! ${B} ki ball aur ${S} ka jawab aasmaan mein. Darshak khade hokar taaliyan baja rahe hain.`,
+    `Kya lamba chhakka hai ${S} ka! Ball dikhi hi nahi, seedha bahar. Bowler ke chehre par hairaani hai.`,
+    `Chhakka, chhah run! ${S} ne maidan ke sabse lambe hisse ki ore ball bheji. Kya shot tha ye!`,
   ]);
   else if (c.type === 'wicket') {
     const O = plainName(c.outId || c.strikerId), F = c.fielderId ? plainName(c.fielderId) : '';
@@ -961,6 +1031,10 @@ function ballSpeechLine(m, c, idx) {
     `Koi run nahi bana. ${B} ki line-length ekdam sahi hai, batsman par dabav saaf hai.`,
     `${S} ne defend kiya, dot ball. Yahi woh pal hai jahan sabr ki pariksha hoti hai.`,
     `Dot ball! ${B} ne ${S} ko khulne nahi diya. Agli ball par batsman kuch karne ki koshish karega.`,
+    `Koi run nahi. ${B} ne ball sahi jagah rakhi, ${S} ko sirf rokna pada.`,
+    `Dot ball doston. Batsman raasta dhoondh raha hai, bowler raasta band kiye khada hai.`,
+    `${S} ne ball ko izzat di, run koi nahi. ${B} ki ye kasawat hi unki pehchaan hai.`,
+    `Ek aur dot ball. Scoreboard ruka hai aur dabav batsman ke kandhon par badh raha hai.`,
   ]);
   else if (c.type === 'wide') line = c.teamRuns === 0 ? pickFresh('wide0', [
     `Wide ball! ${B} line se bhatke, lekin is match ke niyam se wide ka run nahi mila. Bowler ko disha sudharni hogi.`,
@@ -1008,6 +1082,10 @@ function ballSpeechLine(m, c, idx) {
     `${S} ne ${c.runs} run daud kar liye, ab woh ${bat.runs} run par hain. Paari aaram se aage badh rahi hai.`,
     `Achha placement ${S} ka, ${c.runs} run mile. ${B} ko field mein badlaav sochna hoga.`,
     `${c.runs} run jud gaye. Dono batsman ke beech taal-mel dekhne layak hai, daud mein koi hichak nahi.`,
+    `${S} ne naram haathon se khela, ${c.runs} run aaram se ban gaya. Yahi samajhdari paari banati hai.`,
+    `Daud lag gayi, ${c.runs} run poora. ${S} strike par nazar rakhe hue hain, khel unke hisaab se chal raha hai.`,
+    `${c.runs} run aur jud gaye doston. Chhote-chhote run hi bade score ki neev rakhte hain.`,
+    `Gap dhoondha ${S} ne, ${c.runs} run mile. ${B} field sajane mein lage hain, lekin run ruk nahi rahe.`,
   ]);
   else line = (c.text || '').replace(/BLCS-[A-Z0-9]+/g, id => plainName(id));
   // Khaas haalat / milestone / over khatam — sabse badi baat pehle bolo
@@ -1118,39 +1196,170 @@ function ballSpeechLine(m, c, idx) {
       ` Over poora hua doston, is over se ${c.overRuns} run aaye.`,
       ` Over ki aakhri ball ho gayi, is over mein kul ${c.overRuns} run bane.`,
     ]);
-  // Radio commentary: har ball ke baad poori tasveer bolo taaki sunne wale ko
-  // score dekhna na pade — kul score, wicket, over, dono batsman, bowler,
-  // aur chase ho to kitne run chahiye kitni ball bachi. Sab asal record se.
+  // Score ki poori tasveer ab har ball par nahi boli jati — director
+  // (ballSpeechSegments) tay karta hai kab score bolna hai, kab sirf ball
+  // ki charcha, kab khiladi/pitch/shayari. Sunne wale ko score ka pata
+  // sahi pal par milta rahega, har baar dohra kar bore nahi karega.
+  return line;
+}
+// ---------- Commentary director ----------
+// Har ball par ek hi pattern nahi chalega. Director tay karta hai is ball
+// par kya bolna hai: kabhi sirf ball ki charcha, kabhi khiladi ki baat,
+// kabhi bowler, kabhi partnership, kabhi pichhli ball se jod, kabhi pitch,
+// kabhi shayari — aur score ki tasveer sahi pal par (over khatam, wicket,
+// milestone, chase ka romanch, ya kuch ball se score na bola gaya ho).
+// Number hamesha is ball ke asal record se aate hain.
+function scorePictureLine(m, c, style) {
+  const inn = m.state.innings[c.innings] || m.state.innings[m.state.current];
+  const S = plainName(c.strikerId), B = plainName(c.bowlerId);
+  const batRuns = c.strikerRuns ?? (inn.batting[c.strikerId] || {}).runs ?? 0;
+  const bwRuns = c.bowlerRuns ?? (inn.bowling[c.bowlerId] || {}).runs ?? 0;
+  const bwWkts = c.bowlerWickets ?? (inn.bowling[c.bowlerId] || {}).wickets ?? 0;
+  const bowlerOvers = overs(c.bowlerBalls ?? (inn.bowling[c.bowlerId] || {}).balls ?? 0);
+  const ballsLeft = m.config.overs * 6 - c.legalBalls;
+  const need = c.innings === 1 && m.state.target ? m.state.target - c.teamScore : null;
   const inningsOver = c.legalBalls >= m.config.overs * 6
-    || c.wicketsDown >= m.config.playersPerTeam - 1
-    || (need !== null && need <= 0);
+    || c.wicketsDown >= m.config.playersPerTeam - 1 || (need !== null && need <= 0);
   const partnerId = c.partnerId || null;
   const P = partnerId ? plainName(partnerId) : '';
   const partnerRuns = c.partnerRuns ?? (partnerId ? (inn.batting[partnerId] || {}).runs : null);
-  const bowlerOvers = overs(c.bowlerBalls ?? (inn.bowling[c.bowlerId] || {}).balls ?? 0);
-  line += ` Score ab ${c.teamScore} run, ${c.wicketsDown} wicket par, ${overs(c.legalBalls)} over mein.`;
-  if (c.type === 'wicket') {
-    const outIsStriker = (c.outId || c.strikerId) === c.strikerId;
-    const survivorName = outIsStriker ? P : S;
-    const survivorRuns = outIsStriker ? partnerRuns : bat.runs;
-    if (!inningsOver && survivorName)
-      line += ` ${survivorName} ${survivorRuns} run par crease par hain, naya batsman aayega.`;
-  } else if (P && partnerRuns !== null && partnerRuns !== undefined) {
-    line += ` ${S} ${bat.runs} run par hain, dusre chhor par ${P} ${partnerRuns} run par.`;
+  let line = '';
+  if (style === 'short') {
+    line = pickFresh('score-short', [
+      `Score ${c.teamScore} run, ${c.wicketsDown} wicket par hai.`,
+      `Scoreboard par ${c.teamScore} run, ${c.wicketsDown} wicket.`,
+      `${c.teamScore} run ban gaye hain, ${c.wicketsDown} wicket gire hain, ${overs(c.legalBalls)} over ho gaye hain.`,
+      `Haalat ye hai, ${c.teamScore} run ban gaye hain, ${c.wicketsDown} wicket gire hain.`,
+      `${overs(c.legalBalls)} over ke baad score ${c.teamScore} run, ${c.wicketsDown} wicket par hai.`,
+    ]);
   } else {
-    line += ` ${S} ${bat.runs} run par khel rahe hain.`;
+    line = pickFresh('score-full', [
+      `Score ab ${c.teamScore} run, ${c.wicketsDown} wicket par, ${overs(c.legalBalls)} over mein.`,
+      `Poori tasveer ye hai doston, score ${c.teamScore} run, ${c.wicketsDown} wicket gir chuke hain, ${overs(c.legalBalls)} over ho gaye hain.`,
+      `Scoreboard bol raha hai, ${c.teamScore} run, ${c.wicketsDown} wicket, ${overs(c.legalBalls)} over.`,
+    ]);
+    if (c.type === 'wicket') {
+      const outIsStriker = (c.outId || c.strikerId) === c.strikerId;
+      const survivorName = outIsStriker ? P : S;
+      const survivorRuns = outIsStriker ? partnerRuns : batRuns;
+      if (!inningsOver && survivorName)
+        line += ` ${survivorName} ${survivorRuns} run par crease par hain, naya batsman aayega.`;
+    } else if (P && partnerRuns !== null && partnerRuns !== undefined && style === 'full') {
+      line += pickFresh('score-crease', [
+        ` ${S} ${batRuns} run par hain, dusre chhor par ${P} ${partnerRuns} run par.`,
+        ` Crease par ${S} ${batRuns} run bana chuke hain, saathi ${P} ${partnerRuns} run par hain.`,
+      ]);
+    }
+    if (style === 'full' && Math.random() < 0.6)
+      line += c.overEnd && !inningsOver
+        ? ` Pichhla over ${B} ne dala, unke figures hain ${bowlerOvers} over mein ${bwRuns} run dekar ${bwWkts} wicket, ab naya bowler aayega.`
+        : ` Gendbaazi ${B} kar rahe hain, ${bowlerOvers} over mein ${bwRuns} run dekar ${bwWkts} wicket liye hain.`;
   }
-  line += c.overEnd && !inningsOver
-    ? ` Pichhla over ${B} ne dala, unke figures hain ${bowlerOvers} over mein ${bw.runs} run dekar ${bw.wickets} wicket, ab naya bowler aayega.`
-    : ` Gendbaazi ${B} kar rahe hain, ${bowlerOvers} over mein ${bw.runs} run dekar ${bw.wickets} wicket liye hain.`;
   if (need !== null && need > 0 && ballsLeft > 0)
     line += ballsLeft <= 6
       ? ` Aakhri over chal raha hai! Jeet ke liye ${need} run chahiye, ${ballsLeft} ball baaki hain. Har ball par dil ki dhadkan badh rahi hai!`
-      : ` Jeet ke liye ${need} run chahiye, ${ballsLeft} ball baaki hain.`;
-  else if (c.innings === 0 && ballsLeft <= 6 && ballsLeft > 0 && !inningsOver)
+      : pickFresh('score-need', [
+        ` Jeet ke liye ${need} run chahiye, ${ballsLeft} ball baaki hain.`,
+        ` Target se ${need} run door hai team, haath mein ${ballsLeft} ball hain.`,
+        ` ${ballsLeft} ball mein ${need} run, yahi hai jeet ka hisaab.`,
+      ]);
+  else if (c.innings === 0 && ballsLeft <= 6 && ballsLeft > 0 && !inningsOver && style !== 'short')
     line += ` Innings ki aakhri ${ballsLeft} ball baaki hain, batsman bade shot ki koshish karega.`;
   return line;
 }
+// Ball ke alawa kisi ek topic par chhoti charcha — focus ghumta rehta hai
+function focusLine(m, c, idx, focus) {
+  const inn = m.state.innings[c.innings] || m.state.innings[m.state.current];
+  const S = plainName(c.strikerId), B = plainName(c.bowlerId);
+  const batRuns = c.strikerRuns ?? (inn.batting[c.strikerId] || {}).runs ?? 0;
+  const batBalls = c.strikerBalls ?? (inn.batting[c.strikerId] || {}).balls ?? 0;
+  const bwRuns = c.bowlerRuns ?? (inn.bowling[c.bowlerId] || {}).runs ?? 0;
+  const bwWkts = c.bowlerWickets ?? (inn.bowling[c.bowlerId] || {}).wickets ?? 0;
+  const bowlerOvers = overs(c.bowlerBalls ?? (inn.bowling[c.bowlerId] || {}).balls ?? 0);
+  const history = (m.state.commentary || []).slice(0, Math.max(0, idx)).map(commKind);
+  const prev = history[history.length - 1];
+  const rr = c.legalBalls ? (c.teamScore / (c.legalBalls / 6)).toFixed(1) : '0.0';
+  if (focus === 'batsman') return pickFresh('focus-batsman', [
+    `${S} ki paari ${batRuns} run tak pahunch gayi hai, ${batBalls} ball mein. Unke khel mein aaj thahraav bhi hai aur shot bhi.`,
+    `${S} crease par jamte ja rahe hain, ${batRuns} run bana chuke hain. Ye paari team ke liye sone jaisi hai.`,
+    `Batsman ki baat karein to ${S} ${batRuns} run par hain, ${batBalls} ball kheli hain. Nazar unki ball par jami hui hai.`,
+    `${S} ka andaaz dekhiye, bina jaldbazi kiye ${batRuns} run bana liye hain. Yahi asal batting hai.`,
+  ]);
+  if (focus === 'bowler') return pickFresh('focus-bowler', [
+    `${B} ke figures hain ${bowlerOvers} over mein ${bwRuns} run, ${bwWkts} wicket. ${bwWkts >= 2 ? 'Aaj ye bowler poori lay mein hai.' : 'Ek wicket aur mil jaye to unka hausla aasmaan chhooyega.'}`,
+    `Bowler ${B} par nazar rakhiye, ${bwWkts} wicket le chuke hain, ${bwRuns} run diye hain. Har ball par woh kuch naya soch rahe hain.`,
+    `${B} ki gendbaazi mein kasawat hai, ${bowlerOvers} over mein sirf ${bwRuns} run diye hain. Batsman ko har run ke liye mehnat karni pad rahi hai.`,
+  ]);
+  if (focus === 'partnership') {
+    if ((c.partnershipRuns || 0) >= 20) return pickFresh('focus-partnership', [
+      `Dono ke beech ${c.partnershipRuns} run ki partnership jam chuki hai. Ye jodi match ka rukh badal sakti hai.`,
+      `Partnership ${c.partnershipRuns} run ki ho gayi hai doston. Bowling team ko ye jodi todni hi hogi.`,
+      `${c.partnershipRuns} run ki saajhedaari, dono batsman ek dusre ko achhe se samajh rahe hain.`,
+    ]);
+    return pickFresh('focus-jodi', [
+      `Nayi jodi crease par hai, yahan ek achhi partnership match bana sakti hai.`,
+      `Dono batsman ko ab jodi jamani hogi, wicket bachana is samay sabse badi baat hai.`,
+    ]);
+  }
+  if (focus === 'prevball' && prev) {
+    if (isDot(prev) && (c.type === 'run' && c.runs > 0)) return pickFresh('focus-prev-dot', [
+      `Pichhli ball par dabav tha, is baar ${S} ne raasta nikaal liya. Yahi samajhdari hai.`,
+      `Dot ball ke baad run aaya, batsman ne dabav ko hara diya hai.`,
+    ]);
+    if (isBoundary(prev) && isDot(c)) return pickFresh('focus-prev-boundary', [
+      `Boundary ke baad bowler ki wapsi, ${B} ne kas kar ball daali.`,
+      `Pichhli ball par boundary lagi thi, is baar ${B} ne jawab diya. Yahi cricket hai.`,
+    ]);
+    if (prev.type === 'wicket') return pickFresh('focus-prev-wicket', [
+      `Wicket ke baad sambhal kar khelna hi samajhdari hai, team wahi kar rahi hai.`,
+      `Wicket girne ke baad paari ko sambhalna sabse badi pariksha hoti hai.`,
+    ]);
+    if (prev.type === 'wide' || prev.type === 'noball') return pickFresh('focus-prev-extra', [
+      `Extra ball ke baad bowler ko line pakadni hogi, warna dabav badhta jayega.`,
+      `Pichhli galti ke baad ${B} par sabki nazar hai, ek aur galti mehngi padegi.`,
+    ]);
+    return pickFresh('focus-prev-aam', [
+      `Ball dar ball khel aage badh raha hai, har ball apni kahani keh rahi hai.`,
+      `Match apni raftaar se chal raha hai, dono team mauke ki talaash mein hain.`,
+    ]);
+  }
+  if (focus === 'pitch') {
+    const bounds = history.concat([commKind(c)]).filter(x => isBoundary(x)).length;
+    if (c.legalBalls >= 12 && Number(rr) >= 9) return pickFresh('focus-pitch-bat', [
+      `Pitch batting ke paksh mein lag rahi hai, run rate ${rr} ka hai aur ab tak ${bounds} boundary lag chuki hain.`,
+      `Pitch par ball bat par khoob aa rahi hai, ${bounds} boundary is baat ka saboot hain. Bowleron ke liye pariksha ki ghadi hai.`,
+    ]);
+    if (c.legalBalls >= 12 && (Number(rr) <= 6 || c.wicketsDown >= 3)) return pickFresh('focus-pitch-bowl', [
+      `Pitch par bowleron ko madad mil rahi hai, run banana aasaan nahi hai. Sabr hi sabse bada hathiyaar hai yahan.`,
+      `Pitch thodi do-raah wali lag rahi hai, ball ruk kar aa rahi hai. Hawa mein shot khelna khatarnaak ho sakta hai.`,
+    ]);
+    return pickFresh('focus-pitch-barabar', [
+      `Pitch abhi barabar ka khel dikha rahi hai, jo dabav mein shaant raha wahi aage niklega.`,
+      `Pitch ka mizaaj abhi saaf nahi hua hai doston, agle kuch over tasveer saaf kar denge.`,
+      `Field ki sajawat dekhiye, captain har gap band karne ki koshish mein hai.`,
+    ]);
+  }
+  if (focus === 'situation') {
+    const ballsLeft = m.config.overs * 6 - c.legalBalls;
+    const need = c.innings === 1 && m.state.target ? m.state.target - c.teamScore : null;
+    if (need !== null && need > 0) return pickFresh('focus-chase', [
+      `Jeet ka hisaab ye hai, ${need} run chahiye aur ${ballsLeft} ball haath mein hain. Har dot ball dabav badhayegi.`,
+      `Target se ${need} run door, ${ballsLeft} ball baaki. Ek bada over aur match mutthi mein aa sakta hai.`,
+    ]);
+    return pickFresh('focus-situation', [
+      `Run rate ${rr} chal raha hai, ${ballsLeft} ball baaki hain. Aakhri overon mein raftaar badhi to score bada ho sakta hai.`,
+      `Match ki surat-e-haal ye hai, run rate ${rr} ka hai. Ek badi partnership ya do bade over, khel badal sakta hai.`,
+      `Dono team barabari par khadi hain, agle kuch over match ki disha tay karenge.`,
+    ]);
+  }
+  if (focus === 'shayari') return shayariLine('aam', idx, false).trim()
+    || pickFresh('focus-mahaul', [
+      `Maidan ka mahaul dekhne layak hai doston, har ball par taaliyan goonj rahi hain.`,
+      `Darshakon ka josh badhta ja raha hai, yehi local cricket ki asal shaan hai.`,
+    ]);
+  return '';
+}
+
 // Dusre commentator ki expert raay — hamesha usi ball aur taaza score par.
 // Mukhya commentator pehle ball ki khabar aur radio tasveer deta hai, phir
 // dusra usi haalat par analysis karke discussion ko aage badhata hai.
@@ -1166,19 +1375,19 @@ function expertBallLine(m, c, idx, mainWho) {
   const main = COMMENTATORS[mainWho].short;
   let line = '';
   if ((c.type === 'run' || c.type === 'noball') && c.runs === 6) line = pickFresh('expert-chhakka', [
-    `${main}, ye sirf chhakka nahi tha, ye bowler par seedha hamla tha. ${S} ab ${batRuns} run par hain aur score ${c.teamScore} tak pahunch gaya hai. ${B} ko ab line badalni hogi.`,
+    `${main}, ye sirf chhakka nahi tha, ye bowler par seedha hamla tha. ${B} ko ab line badalni hogi, warna ye over bahut mehenga padega.`,
     `Bilkul ${main}, is chhakka shot mein ${S} ne ball ki lambai pehle hi padh li thi. Pitch par shot khelna aasaan lag raha hai, captain ko boundary par suraksha badhani hogi.`,
     `${main}, is chhakka shot se mahaul badal gaya hai. ${B} ke figures ab ${bowlerRuns} run aur ${bowlerWickets} wicket hain, agali ball par dabav unhi par hoga.`,
   ]);
   else if ((c.type === 'run' || c.type === 'noball') && c.runs === 4) line = pickFresh('expert-chauka', [
-    `${main}, timing aur placement dono kamaal ke the. ${S} ${batRuns} run par hain, aur ye chauka batata hai ki pitch batting ke paksh mein hai.`,
+    `${main}, timing aur placement dono kamaal ke the. Ye chauka batata hai ki pitch batting ke paksh mein hai aur ${S} poori lay mein hain.`,
     `Sahi kaha ${main}, ye chauka hai. ${B} ne thodi si jagah di aur ${S} ne turant sazaa di. Field mein badlaav ki zaroorat saaf dikh rahi hai.`,
-    `${main}, ye chauka sirf chaar run nahi hai, ye bowler ke hausle par chot hai. Score ${c.teamScore} hai, run rate ${rr} chal raha hai.`,
+    `${main}, ye chauka sirf chaar run nahi hai, ye bowler ke hausle par chot hai. Run rate ${rr} chal raha hai, captain ko field sajana hoga.`,
   ]);
   else if (c.type === 'wicket') {
     const O = plainName(c.outId || c.strikerId);
     line = pickFresh('expert-wicket', [
-      `${main}, ye wicket match ka mod ho sakta hai. ${O} ke jaane se score ${c.teamScore} par ${c.wicketsDown} wicket gir gaye hain. Naye batsman ko pitch samajhne ka samay chahiye hoga.`,
+      `${main}, ye wicket match ka mod ho sakta hai. Naye batsman ko pitch samajhne ka samay chahiye hoga, yahi bowler ke liye mauka hai.`,
       `Bilkul ${main}, ${B} ne sahi samay par safalta dilayi. Unke ${bowlerWickets} wicket ho gaye hain. Ab batting team ko partnership banana hi hoga.`,
       `${main}, yahi woh pal hai jahan match palat sakta hai. Ek aur wicket gira to dabav dugna ho jayega, isliye agle kuch over bahut ahem hain.`,
     ]);
@@ -1186,16 +1395,16 @@ function expertBallLine(m, c, idx, mainWho) {
   else if (c.type === 'run' && c.runs === 0) line = pickFresh('expert-dot', [
     `${main}, dot ball ka matlab hai dabav badha. Run rate ${rr} hai, ${S} ko strike ghumane ka raasta dhoondhna hoga, warna bada shot khelne ki majboori galti kara sakti hai.`,
     `Sahi baat ${main}. ${B} ne sahi jagah ball daali. Pitch par sabr hi sabse bada hathiyaar hai, ek galat shot aur wicket ja sakta hai.`,
-    `${main}, bowler is samay haavi hai. Score ${c.teamScore} hai aur har dot ball batting team par bojh badha rahi hai.`,
+    `${main}, bowler is samay haavi hai. Har dot ball batting team par bojh badha rahi hai, bada shot khelne ki majboori galti kara sakti hai.`,
   ]);
   else if (c.type === 'wide' || c.type === 'noball') line = pickFresh('expert-extra', [
     `${main}, extra run hamesha mehenga padta hai. ${B} ko apni line aur pair dono par kaabu paana hoga, warna batsman iska poora fayda uthayega.`,
-    `Bilkul ${main}, aisi galti match mein bhaari pad sakti hai. Score ${c.teamScore} ho gaya hai, bowler ko shaant reh kar agli ball sahi jagah daalni hogi.`,
+    `Bilkul ${main}, aisi galti match mein bhaari pad sakti hai. Bowler ko shaant reh kar agli ball sahi jagah daalni hogi.`,
     `${main}, discipline yahan sabse badi baat hai. Ek extra ball matlab batsman ko ek aur mauka, aur is pitch par mauka mehenga padta hai.`,
   ]);
   else if (c.type === 'bye' || c.type === 'legbye') line = pickFresh('expert-bye', [
     `${main}, ye chhote run aakhir mein bade saabit hote hain. Fielding team ko keeper aur fielder dono ko chaukanna rehna hoga.`,
-    `Sahi kaha ${main}. Bina bat lage run banna bowling team ko khalta hai. Score ${c.teamScore} hai, har run ki keemat hai.`,
+    `Sahi kaha ${main}. Bina bat lage run banna bowling team ko khalta hai, har run ki keemat hai is match mein.`,
   ]);
   else line = pickFresh('expert-run', [
     `${main}, strike ghumana is samay samajhdari hai. ${S} ${batRuns} run par hain, partnership ${c.partnershipRuns || 0} run ki ho chuki hai. Yahi jodi match ko aage le ja sakti hai.`,
@@ -1204,25 +1413,84 @@ function expertBallLine(m, c, idx, mainWho) {
   ]);
   if (need !== null && need > 0 && ballsLeft > 0 && ballsLeft <= 18)
     line += ` Jeet ke liye ${need} run chahiye aur ${ballsLeft} ball baaki hain, isliye har ball ab final jaisi hai.`;
-  else if (c.overEnd)
-    line += ` Over khatam ho gaya hai, agla over match ki disha aur saaf karega.`;
+  // Nafees ka andaaz: kabhi-kabhi muhavara, bade commentator wali shaan ke
+  // saath — har baar nahi, sahi pal par, taaki khaas lage
+  const expertWho = 1 - mainWho;
+  if (expertWho === 1 && Math.random() < 0.4)
+    line += ' ' + pickFresh('nafees-muhavara', NAFEES_MUHAVARE);
   return line;
 }
 function ballSpeechSegments(m, c, idx) {
-  // Har over mein mukhya awaaz badalti hai: ek over Affan, agla Nafees.
+  // Director: har ball ka pattern alag. Bade pal (boundary, wicket,
+  // milestone) par josh + score + expert charcha; aam ball par kabhi sirf
+  // ball ki baat, kabhi khiladi/bowler/partnership/pitch/shayari, score
+  // sirf sahi pal par. Har over mein mukhya awaaz badalti hai.
   const overNo = parseInt(String(c.ball || '0').split('.')[0], 10) || 0;
-  const mainWho = overNo % 2;
-  const full = ballSpeechLine(m, c, idx);
+  const mainWho = overNo % 2, expertWho = 1 - mainWho;
+  const event = ballSpeechLine(m, c, idx);
   const exciting = isBoundary(c) || c.type === 'wicket' ||
-    /HAT-TRICK|SHATAK|ardhashatak poora|Sau run poore|Pachaas run poore/i.test(full);
-  const cut = exciting ? full.indexOf(' Score ab ') : -1;
-  const segments = cut > 0
-    ? [{ who: mainWho, text: full.slice(0, cut), energy: 'high' },
-       { who: mainWho, text: full.slice(cut + 1), energy: 'medium' }]
-    : [{ who: mainWho, text: full, energy: exciting ? 'high' : 'normal' }];
-  segments.push({ who: 1 - mainWho, text: expertBallLine(m, c, idx, mainWho),
-    energy: exciting ? 'medium' : 'normal' });
-  return segments;
+    /HAT-TRICK|SHATAK|ardhashatak poora|Sau run poore|Pachaas run poore/i.test(event);
+  const ballsLeft = m.config.overs * 6 - c.legalBalls;
+  const need = c.innings === 1 && m.state.target ? m.state.target - c.teamScore : null;
+  const chaseTense = need !== null && need > 0 && (ballsLeft <= 18 || need <= 15);
+  if (idx < speechComm.lastScoreIdx) speechComm.lastScoreIdx = -99; // undo / naya match
+  const sinceScore = idx - speechComm.lastScoreIdx;
+  const segments = [{ who: mainWho, text: event, energy: exciting ? 'high' : 'normal' }];
+  const sayScore = style => {
+    segments.push({ who: 1 - segments[segments.length - 1].who,
+      text: scorePictureLine(m, c, style), energy: chaseTense ? 'medium' : 'normal' });
+    speechComm.lastScoreIdx = idx;
+  };
+  const sayExpert = () => segments.push({ who: expertWho,
+    text: expertBallLine(m, c, idx, mainWho), energy: exciting ? 'medium' : 'normal' });
+  if (exciting) {
+    // Bada pal: pehle josh, phir expert ki charcha, score chhota sa —
+    // kram bhi kabhi-kabhi badalta hai taaki pattern ek jaisa na lage
+    if (Math.random() < 0.5) { sayExpert(); sayScore(c.type === 'wicket' ? 'full' : 'short'); }
+    else { sayScore(c.type === 'wicket' ? 'full' : 'short'); sayExpert(); }
+  } else if (c.overEnd) {
+    // Over khatam: score ki tasveer sahi pal hai, expert kabhi-kabhi
+    sayScore('full');
+    if (Math.random() < 0.65) sayExpert();
+  } else if (chaseTense) {
+    // Chase ka romanch: jeet ka hisaab har kuch ball par, beech mein charcha
+    if (ballsLeft <= 6 || sinceScore >= 2) sayScore('short');
+    else if (Math.random() < 0.6) sayExpert();
+    else {
+      const f = focusLine(m, c, idx, pickFresh('focus-bag', ['batsman', 'bowler', 'prevball', 'situation']));
+      if (f) segments.push({ who: expertWho, text: f, energy: 'medium' });
+    }
+  } else {
+    // Aam ball: focus ghumta rahega — khiladi, bowler, partnership, pichhli
+    // ball, pitch, haalat, shayari, ya score. Score 6 ball se na bola gaya
+    // ho to is baar pakka bolo, taaki sunne wale ko pata chalta rahe.
+    const focus = sinceScore >= 6 ? 'score'
+      : pickFresh('focus-bag', ['batsman', 'bowler', 'partnership', 'prevball',
+          'pitch', 'situation', 'shayari', 'score', 'none', 'none']);
+    if (focus === 'score') {
+      sayScore(Math.random() < 0.4 ? 'full' : 'short');
+    } else if (focus !== 'none') {
+      const f = focusLine(m, c, idx, focus);
+      if (f) segments.push({ who: Math.random() < 0.7 ? expertWho : mainWho, text: f, energy: 'normal' });
+      else if (Math.random() < 0.5) sayExpert();
+    } else if (Math.random() < 0.35) {
+      sayExpert();
+    }
+    // Kabhi-kabhi sawaal-jawaab wala andaaz: expert poochhe, mukhya jawab de
+    if (segments.length === 1 && Math.random() < 0.3) {
+      const q = pickFresh('ball-ask', [
+        `${COMMENTATORS[mainWho].short}, is samay match kis ore ja raha hai?`,
+        `${COMMENTATORS[mainWho].short}, aapko kya lagta hai, agla over kiske naam rahega?`,
+        `${COMMENTATORS[mainWho].short}, pitch par aapki nazar mein sabse badi baat kya hai?`,
+      ]);
+      const a = focusLine(m, c, idx, pickFresh('focus-bag2', ['situation', 'pitch', 'batsman', 'bowler']))
+        || scorePictureLine(m, c, 'short');
+      segments.push({ who: expertWho, text: q, energy: 'normal' });
+      segments.push({ who: mainWho, text: a, energy: 'normal' });
+      if (/^Score|^Scoreboard|^Team |^Haalat|^Poori tasveer/.test(a)) speechComm.lastScoreIdx = idx;
+    }
+  }
+  return segments.filter(x => x.text && x.text.trim());
 }
 
 /* ===== Demo match ka UI ===== */

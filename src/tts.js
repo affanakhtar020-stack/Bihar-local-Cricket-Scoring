@@ -183,6 +183,27 @@ const DICT = {
   shankar: 'शंकर', kunal: 'कुणाल', abhikush: 'अभिकुश', raja: 'राजा',
   raju: 'राजू', manish: 'मनीष', sandeep: 'संदीप', ankit: 'अंकित',
   sachin: 'सचिन', virat: 'विराट', dhoni: 'धोनी', kapil: 'कपिल',
+  guru: 'गुरु', daud: 'दौड़', aaram: 'आराम', ghumana: 'घुमाना',
+  bhaag: 'भाग', sajana: 'सजाना', sajani: 'सजानी', lapak: 'लपक', dhoondha: 'ढूंढा', dhoondh: 'ढूंढ', dhoondhna: 'ढूंढना',
+  scoreboard: 'स्कोरबोर्ड', kho: 'खो', chuki: 'चुकी', chuke: 'चुके', rank: 'रैंक', dahaade: 'दहाड़े', lapakna: 'लपकना',
+  paseene: 'पसीने', chhoot: 'छूट', sehmat: 'सहमत', nabz: 'नब्ज़',
+  jhoom: 'झूम', hairaani: 'हैरानी', kasawat: 'कसावट', mutthi: 'मुट्ठी',
+  pariksha: 'परीक्षा', jaldbazi: 'जल्दबाज़ी', kadwa: 'कड़वा', nirala: 'निराला',
+  ujala: 'उजाला', bolbala: 'बोलबाला', raani: 'रानी', baazi: 'बाज़ी',
+  jama: 'जमा', kama: 'कमा', khoob: 'ख़ूब', kehne: 'कहने', wah: 'वाह',
+  chhod: 'छोड़', hon: 'हों', rekha: 'रेखा', sazaa: 'सज़ा', naram: 'नरम',
+  hichak: 'हिचक', taal: 'ताल', kandhon: 'कंधों', bojh: 'बोझ',
+  raasta: 'रास्ता', sajawat: 'सजावट', sajane: 'सजाने', sair: 'सैर',
+  nazara: 'नज़ारा', dhajjiyan: 'धज्जियाँ', charam: 'चरम', saansein: 'साँसें',
+  phool: 'फूल', hongi: 'होंगी', darwaze: 'दरवाज़े', chook: 'चूक',
+  chooka: 'चूका', nirash: 'निराश', viraam: 'विराम', lehar: 'लहर',
+  shikaar: 'शिकार', keeper: 'कीपर', chaukanna: 'चौकन्ना', khalta: 'खलता',
+  mehenga: 'महँगा', mehngi: 'महँगी', pair: 'पैर', elaan: 'ऐलान',
+  toofaan: 'तूफ़ान', bauchhaar: 'बौछार', yaadgaar: 'यादगार', kamaan: 'कमान',
+  teer: 'तीर', sukoon: 'सुकून', aankhon: 'आँखों', lay: 'लय', jami: 'जमी',
+  jamti: 'जमती', gehra: 'गहरा', gehri: 'गहरी', bold: 'बोल्ड',
+  clarity: 'क्लैरिटी', perfection: 'परफ़ेक्शन', andaaz: 'अंदाज़',
+  muhavara: 'मुहावरा', muhavare: 'मुहावरे', shaan2: 'शान',
 };
 
 const CONS = {
@@ -234,7 +255,9 @@ function wordToDevanagari(raw) {
 
 export function romanHindiToDevanagari(text) {
   let t = String(text || '');
-  t = t.replace(/(\d+)\.(\d+)/g, '$1 point $2');       // 12.3 over -> 12 point 3 over
+  t = t.replace(/(\d+)\.(\d+)\s*over/g, (m, o, b) =>
+    b === '0' ? `${o} over` : o === '0' ? `${b} ball` : `${o} over ${b} ball`);
+  t = t.replace(/(\d+)\.(\d+)/g, '$1 point $2');       // 12.3 -> 12 point 3
   t = t.replace(/(\d+)\s*\/\s*(\d+)/g, '$1 par $2');   // 128/4 -> 128 par 4
   t = t.replace(/%/g, ' percent ');
   t = t.replace(/[₹]/g, ' rupaye ');
@@ -382,7 +405,7 @@ export function secMsGecV2(unixSeconds = Date.now() / 1000) {
 const xmlEsc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
   .replace(/"/g, '&quot;').replace(/'/g, '&apos;');
 
-async function edgeSynthesize(devText, voice, pitchHz, ratePct, version) {
+async function edgeSynthesize(devText, voice, pitchHz, ratePct, volumePct, version, format, rich) {
   const gec = secMsGecV2();
   const url = 'https://speech.platform.bing.com/consumer/speech/synthesize/readaloud/edge/v1'
     + `?TrustedClientToken=${EDGE_TOKEN}&Sec-MS-GEC=${gec}&Sec-MS-GEC-Version=${version}`;
@@ -432,11 +455,24 @@ async function edgeSynthesize(devText, voice, pitchHz, ratePct, version) {
   ws.send('Content-Type:application/json; charset=utf-8\r\nPath:speech.config\r\n\r\n'
     + JSON.stringify({ context: { synthesis: { audio: {
         metadataoptions: { sentenceBoundaryEnabled: 'false', wordBoundaryEnabled: 'false' },
-        outputFormat: 'audio-24khz-48kbitrate-mono-mp3' } } } }));
+        outputFormat: format } } } }));
   const pitch = (pitchHz >= 0 ? '+' : '') + pitchHz + 'Hz';
   const rate = (ratePct >= 0 ? '+' : '') + ratePct + '%';
+  const volume = (volumePct >= 0 ? '+' : '') + volumePct + '%';
+  // Natural thahraav: jumle ke baad halki saans, josh wale shabdon par zor —
+  // shabd saaf sunai dein, awaaz robot jaisi na lage. Rich SSML na chale to
+  // caller saada SSML dobara bhejta hai, commentary rukti nahi.
+  let spoken = xmlEsc(devText);
+  if (rich) {
+    spoken = spoken
+      .replace(/(चौका|छक्का|विकेट|हैट ट्रिक|शतक|अर्धशतक)/g, '<emphasis level="strong">$1</emphasis>')
+      .replace(/!\s+/g, '! <break time="240ms"/> ')
+      .replace(/\.\s+/g, '. <break time="170ms"/> ')
+      .replace(/—\s*/g, '<break time="140ms"/> ');
+  }
+  if (!/[.!?।]$/.test(spoken.trim())) spoken = spoken.trim() + '.';
   const ssml = `<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='hi-IN'>`
-    + `<voice name='${voice}'><prosody pitch='${pitch}' rate='${rate}' volume='+0%'>${xmlEsc(devText)}</prosody></voice></speak>`;
+    + `<voice name='${voice}'><prosody pitch='${pitch}' rate='${rate}' volume='${volume}'>${spoken}</prosody></voice></speak>`;
   ws.send(`X-RequestId:${crypto.randomUUID().replace(/-/g, '')}\r\nContent-Type:application/ssml+xml\r\nPath:ssml\r\n\r\n${ssml}`);
   try { await done; } finally { try { ws.close(); } catch { /* band ho chuka */ } }
   const total = chunks.reduce((n, c) => n + c.length, 0);
@@ -447,30 +483,49 @@ async function edgeSynthesize(devText, voice, pitchHz, ratePct, version) {
   return out;
 }
 
-// Dono commentator: Affan = Madhur (bhaari, dumdaar), Nafees = Rehaan
-// (alag, josh bhari). Dono mardana, natural Hindi.
+// Dono commentator ki tay awaaz:
+// Affan Ansari = Madhur, bhaari aur saaf, raftaar sambhali hui.
+// Mohammad Nafees = Rehaan ko gehri (deep) pitch par — bold, dumdaar,
+// bade commentator wala andaaz, Affan se saaf alag. Dono mardana, natural
+// Hindi. Josh wale pal par pitch/raftaar/volume teeno badhte hain, lekin
+// itna nahi ki shabd katne lagein — clarity sabse pehle.
 const VOICES = [
-  { voice: 'hi-IN-MadhurNeural', pitch: -6, rate: 3 },
-  { voice: 'hi-IN-RehaanNeural', pitch: 4, rate: 5 },
+  // Jaanch mein Madhur 96kbitrate par saaf chali, Rehaan sirf 48kbitrate
+  // par — isliye har awaaz ka wahi format pehle rakha hai jo chalta hai,
+  // taaki nakam koshish mein samay barbaad na ho aur awaaz jaldi aaye.
+  { voice: 'hi-IN-MadhurNeural', pitch: -4, rate: 2, volume: 8,
+    formats: ['audio-24khz-96kbitrate-mono-mp3', 'audio-24khz-48kbitrate-mono-mp3'] },
+  { voice: 'hi-IN-RehaanNeural', pitch: -16, rate: 2, volume: 16,
+    formats: ['audio-24khz-48kbitrate-mono-mp3'] },
 ];
+// Awaaz ki quality: sabse saaf bitrate pehle, na chale to kam bitrate
+const AUDIO_FORMATS = ['audio-24khz-96kbitrate-mono-mp3', 'audio-24khz-48kbitrate-mono-mp3'];
 
 export async function commentaryAudio(text, who, energy) {
   const devText = romanHindiToDevanagari(text).slice(0, 900);
   if (!devText) throw new Error('bolne ke liye kuch nahi hai');
   const base = VOICES[who === 1 ? 1 : 0];
-  const boost = energy === 'high' ? { pitch: 10, rate: 6 } : energy === 'medium' ? { pitch: 5, rate: 3 } : { pitch: 0, rate: 0 };
+  const boost = energy === 'high' ? { pitch: 7, rate: 4, volume: 6 }
+    : energy === 'medium' ? { pitch: 3, rate: 2, volume: 3 }
+    : { pitch: 0, rate: 0, volume: 0 };
   const pitch = base.pitch + boost.pitch;
-  const rate = base.rate + boost.rate;
+  const rate = Math.min(10, base.rate + boost.rate);
+  const volume = Math.min(24, base.volume + boost.volume);
   let lastErr = null;
-  for (const version of EDGE_VERSIONS) {
-    try {
-      return { audio: await edgeSynthesize(devText, base.voice, pitch, rate, version), voice: base.voice };
-    } catch (e) { lastErr = e; }
+  // Pehle sabse achhi quality + rich SSML, phir saada SSML, phir kam
+  // bitrate — jo pehle chal jaye wahi, commentary kabhi ruke nahi
+  for (const format of (base.formats || AUDIO_FORMATS)) {
+    for (const rich of [true, false]) {
+      try {
+        return { audio: await edgeSynthesize(devText, base.voice, pitch, rate, volume,
+          EDGE_VERSIONS[0], format, rich), voice: base.voice };
+      } catch (e) { lastErr = e; }
+    }
   }
-  // Dusri awaaz na mile to Madhur hi alag pitch par (commentary ruke nahi)
+  // Dusri awaaz na mile to Madhur hi gehri pitch par (commentary ruke nahi)
   if (base.voice !== 'hi-IN-MadhurNeural') {
-    return { audio: await edgeSynthesize(devText, 'hi-IN-MadhurNeural', pitch + 16, rate, EDGE_VERSIONS[0]),
-      voice: 'hi-IN-MadhurNeural' };
+    return { audio: await edgeSynthesize(devText, 'hi-IN-MadhurNeural', pitch - 6, rate,
+      volume, EDGE_VERSIONS[0], AUDIO_FORMATS[1], false), voice: 'hi-IN-MadhurNeural' };
   }
   throw lastErr || new Error('awaaz nahi bani');
 }
