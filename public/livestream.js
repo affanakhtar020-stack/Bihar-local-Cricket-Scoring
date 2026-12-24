@@ -137,3 +137,56 @@ async function searchScorer(matchId) {
   } catch (e) { toast(e.message); }
 }
 
+
+// Privacy/Help page
+function viewPrivacyHelp() {
+  app.innerHTML = `<div class="privacyhelp">
+  <section class="card">
+    <h2>🔒 Privacy — Tumhara Data Surakshit Hai</h2>
+    <p>Bihar Local Cricket Scoring par tumhara data sirf cricket scoring, khiladi profile aur match record ke liye rakha jata hai. Data becha nahi jata.</p>
+    <h3>Hum kya jaankari rakhte hain?</h3>
+    <ul>
+      <li>Naam, email, Player ID, gaon/sheher, jersey number, batting/bowling style aur DP photo — jo tum khud profile mein dalte ho.</li>
+      <li>Match ka score, team, ground, tareekh-samay, toss aur khiladiyon ka performance record.</li>
+      <li>Login suraksha ke liye session cookie. Ye cookie tumhe login rakhti hai.</li>
+    </ul>
+    <h3>Kya sabko dikhta hai?</h3>
+    <ul>
+      <li>Khiladi ka naam, Player ID, DP, jersey number, team aur match performance public dikh sakta hai, taaki log live score aur record dekh sakein.</li>
+      <li><strong>Email address public nahi dikhta.</strong> Password bhi kabhi public nahi dikhta.</li>
+      <li>Password aur OTP asal roop mein save nahi hote — surakshit hash mein rakhe jate hain.</li>
+    </ul>
+    <h3>Email aur OTP kyun aata hai?</h3>
+    <p>Account pakka karne, match/team mein judne ki ijazat lene aur password badalne ke liye email par OTP bheja jata hai. Email bhejne ke liye Brevo service ka istemal hota hai. <strong>OTP ya password kisi ko mat batao</strong> — website wala bhi kabhi nahi mangega.</p>
+    <h3>Tumhari ijazat sabse pehle</h3>
+    <ul>
+      <li>Bina Player ID koi khiladi match mein add nahi hota.</li>
+      <li>Match ya team mein judne se pehle khiladi ko email OTP ya ek-tap approve karna padta hai.</li>
+      <li>Scoring sirf match banane wala ya uska tay dusra scorer kar sakta hai.</li>
+      <li>Galat ya nakli profile/match website owner hata sakta hai, taaki sabka record saaf rahe.</li>
+    </ul>
+    <p class="muted">Founder &amp; Owner: Affan Ansari, Gaya (Bihar). Ye seva abhi sabke liye FREE hai.</p>
+  </section>
+  <section class="card">
+    <h2>❓ Help — Website Kaise Use Karein?</h2>
+    <ol>
+      <li><strong>Free account banao:</strong> naam aur email dalo, email par aaya OTP dal kar account pakka karo. Tumhe apni Player ID milegi.</li>
+      <li><strong>Profile sajao:</strong> DP photo, jersey number (ek baar choose karne ke baad pakka), batting/bowling style dalo.</li>
+      <li><strong>Team banao:</strong> Meri Team mein khiladiyon ko naam ya Player ID se dhundh kar jodo. Ek sticker logo kitni bhi team laga sakti hai.</li>
+      <li><strong>Match banao:</strong> dono team, overs, ground, tareekh-samay aur rules chuno. Toss teen tareeke se ho sakta hai — website mein coin toss, bahar hue toss ka result dalna, ya toss skip karke batting team chunna.</li>
+      <li><strong>Approval:</strong> har khiladi email OTP ya login karke ek tap mein approve karega, tab match shuru hoga.</li>
+      <li><strong>Scoring:</strong> bade button dabao ya bol kar score karo. Wide, no-ball, bye, wicket, catch/run-out sab hai. Net chala jaye to ball phone mein save ho jati hai aur net aate hi jud jati hai.</li>
+      <li><strong>Dusra scorer:</strong> match banane wala kisi aur khiladi ko scoring de sakta hai, taaki phone band ho jaye to match na atke.</li>
+      <li><strong>Super Over:</strong> match tie ho jaye to 1 over ka Super Over hoga — zyada se zyada 2 wicket. Phir bhi tie ho to ek aur Super Over.</li>
+      <li><strong>YouTube Live:</strong> match banane wala ya dusra scorer match page par YouTube live ka link lagaye, to score ke saath live video aur video ke neeche patla scorecard dikhega. Wahi card overlay link se stream app (OBS aadi) mein laga kar YouTube video par bhi dikhaya ja sakta hai.</li>
+      <li><strong>Share aur PDF:</strong> live link WhatsApp par bhejo, result poster banao, ya scorecard PDF download karo.</li>
+      <li><strong>Phone par app:</strong> Home screen par icon lagao — Android par Install/Add to Home screen, iPhone par Safari Share → Add to Home Screen.</li>
+    </ol>
+    <div class="row">
+      <a class="btn" href="#/register">Free Account Banao</a>
+      <a class="btn ghost" href="#/new-match">Match Banao</a>
+      <a class="btn ghost" href="#/">Home</a>
+    </div>
+  </section>
+  </div>`;
+}
