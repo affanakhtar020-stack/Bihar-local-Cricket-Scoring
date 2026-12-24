@@ -602,7 +602,7 @@ function commPick(key, ctx) {
 }
 const commReady = (async () => {
   try {
-    const res = await fetch('/commentary.xml?v=20261224-30-commentary-flow');
+    const res = await fetch('/commentary.xml?v=20261224-31-commentary-turant');
     if (!res.ok) throw new Error('commentary.xml nahi mili');
     const doc = new DOMParser().parseFromString(await res.text(), 'application/xml');
     if (doc.querySelector('parsererror')) throw new Error('commentary.xml kharab hai');
@@ -666,17 +666,35 @@ function updateSpeechWho(who) {
 speechComm.queue = [];
 speechComm.playing = null;
 speechComm.audioEl = null;
-function fetchSegmentAudio(segment) {
-  return fetch('/api/tts', {
+speechComm.ttsActive = 0;
+speechComm.ttsWaiters = [];
+function ttsGate(priority) {
+  return new Promise(resolve => {
+    const run = () => { speechComm.ttsActive++; resolve(); };
+    if (speechComm.ttsActive < 6) run();
+    else if (priority) speechComm.ttsWaiters.unshift(run);
+    else speechComm.ttsWaiters.push(run);
+  });
+}
+function ttsRelease() {
+  speechComm.ttsActive = Math.max(0, speechComm.ttsActive - 1);
+  const next = speechComm.ttsWaiters.shift();
+  if (next) next();
+}
+async function fetchSegmentAudio(segment) {
+  await ttsGate(!!segment.headline);
+  try {
+    return await fetch('/api/tts', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ text: segment.text, who: segment.who, energy: segment.energy || '' }),
-  }).then(async res => {
-    if (!res.ok) throw new Error('awaaz nahi bani');
-    const blob = await res.blob();
-    if (!blob.size) throw new Error('awaaz khaali hai');
-    return URL.createObjectURL(blob);
-  });
+    }).then(async res => {
+      if (!res.ok) throw new Error('awaaz nahi bani');
+      const blob = await res.blob();
+      if (!blob.size) throw new Error('awaaz khaali hai');
+      return URL.createObjectURL(blob);
+    });
+  } finally { ttsRelease(); }
 }
 // Turant khabar wali chhoti line (CHAUKA! WICKET! Wide!) ki awaaz pehle se
 // bana kar rakho — score dalte hi ye line bina intezaar bolegi, prediction
@@ -702,6 +720,7 @@ function prewarmHeadlines() {
       headlineAudioPromise({ who, text: line.text, energy: line.energy });
 }
 function speakFallback(segment, done) {
+  segment.started = true;
   if (!('speechSynthesis' in window)) return done();
   const who = segment.who === 1 ? 1 : 0;
   const person = COMMENTATORS[who];
@@ -755,15 +774,30 @@ function pumpSpeechQueue() {
     // wahi bolta rahe to thoda kam. Train jaisi raftaar nahi hogi aur
     // awaazein ek dusre par nahi chadhengi.
     const next = speechComm.queue[0];
-    const gap = next ? (next.who !== item.who ? 450 : 220) : 0;
+    const gap = next ? (next.segGroup !== undefined && next.segGroup === item.segGroup && next.kind === item.kind ? 100 : next.who !== item.who ? 320 : 180) : 0;
     setTimeout(pumpSpeechQueue, gap);
   };
+  let audioSettled = false;
+  if (item.headline) {
+    // Khabar ki awaaz pehle se taiyaar hoti hai; kabhi banne mein der ho
+    // jaye to khabar roko mat — phone ki mardana awaaz se turant bolo,
+    // taaki click ke 2-3 second ke andar khabar sunai de.
+    setTimeout(() => {
+      if (!audioSettled && speechComm.playing === item && speechComm.on
+          && !item.cancelled && item.generation === speechComm.generation) {
+        audioSettled = true;
+        speakFallback(item, finish);
+      }
+    }, 900);
+  }
   item.audioPromise.then(({ url, audio }) => {
+    if (audioSettled) { if (!item.cached) URL.revokeObjectURL(url); return; }
+    audioSettled = true;
     if (!speechComm.on || item.cancelled || item.generation !== speechComm.generation) {
       if (!item.cached) URL.revokeObjectURL(url);
       return finish();
     }
-    speechComm.audioEl = audio;
+    speechComm.audioEl = audio; item.started = true;
     try { audio.playbackRate = 1; } catch { /* asal raftaar hi chalegi */ }
     if (item.energy === 'high') crowdSwell();
     if (item.cached) { try { audio.currentTime = 0; } catch { /* shuru se chalegi */ } }
@@ -771,6 +805,8 @@ function pumpSpeechQueue() {
     audio.onerror = () => { if (!item.cached) URL.revokeObjectURL(url); speakFallback(item, finish); };
     audio.play().catch(() => speakFallback(item, finish));
   }).catch(() => {
+    if (audioSettled) return;
+    audioSettled = true;
     if (!speechComm.on || item.cancelled || item.generation !== speechComm.generation) return finish();
     speakFallback(item, finish);
   });
@@ -796,12 +832,11 @@ function prepareFillerPrefetch() {
   const fp = fillerFingerprint(m);
   if (speechComm.prefetch && speechComm.prefetch.fp === fp) return;
   discardFillerPrefetch();
-  const segments = situationSpeechSegments(m, speechComm.fillerIdx)
-    .filter(x => x && x.text && String(x.text).trim());
+  const segments = expandSegments(situationSpeechSegments(m, speechComm.fillerIdx));
   if (!segments.length) return;
   const items = segments.map(segment => {
     const item = { who: segment.who === 1 ? 1 : 0, text: String(segment.text),
-      energy: segment.energy || '', kind: 'filler', generation: speechComm.generation };
+      energy: segment.energy || '', kind: 'filler', segGroup: segment.segGroup, generation: speechComm.generation };
     item.audioPromise = fetchSegmentAudio(item).then(url => {
       const audio = new Audio(url);
       audio.preload = 'auto'; audio.volume = 1;
@@ -866,14 +901,27 @@ function compressSpeechBacklog() {
 }
 function prepareQueueForBall() {
   discardFillerPrefetch();
-  // Khaali samay wali na boli gayi charcha hata do — ball ki baat pehle.
-  // Bolti hui filler line bhi poori hogi, kategi nahi.
-  cancelSpeechKind('filler');
-  compressSpeechBacklog();
-  if (speechComm.playing || speechComm.queue.length) return 0; // line mein lago
-  // Abhi chuppi hai — haal hi mein baat hui ho to halka saans ka gap,
-  // lambi chuppi ke baad zyada intezaar nahi
-  return Date.now() + (Date.now() - speechComm.lastAt < 4000 ? 700 : 250);
+  const playing = speechComm.playing;
+  if (playing && !playing.started && !playing.headline) {
+    playing.cancelled = true;
+    clearTimeout(playing.watchdog);
+    speechComm.playing = null;
+    speechComm.pending = Math.max(0, speechComm.pending - 1);
+    if (!playing.cached && playing.audioPromise)
+      playing.audioPromise.then(({ url }) => URL.revokeObjectURL(url)).catch(() => {});
+  }
+  // Nayi ball ki khabar sabse upar: line mein lagi purani saari charcha
+  // (khaali-samay wali bhi, pichhli ball ki bachi hui bhi) chhod do.
+  // Sirf pehle se line mein lagi khabar (headline) rehti hai taaki tez-tez
+  // ball par koi run/wicket ki khabar chhoote nahi. Jo tukda bol raha
+  // hai woh katega nahi — woh 2-3 second ka chhota tukda hai, poora
+  // hote hi nayi khabar turant bolegi. Koi extra intezaar nahi.
+  speechComm.queue = speechComm.queue.filter(item => {
+    if (item.headline) return true;
+    dropQueuedItem(item);
+    return false;
+  });
+  return 0;
 }
 // Background mein maidan ka halka shor-gul — jaise asal match mein darshakon
 // ki awaaz peeche rehti hai, taaki sunne mein bore na lage. Ye awaaz phone
@@ -940,8 +988,55 @@ function stopCrowdNoise() {
     setTimeout(() => { try { ctx.suspend(); } catch { /* band hai */ } }, 900);
   } catch { /* ignore */ }
 }
+
+// Har line chhote tukdon mein todo (lagbhag 2-3 second ka ek tukda).
+// Affu ka pakka niyam (24 Dec raat): ball click hote hi 2-3 second ke
+// andar nayi khabar bolni shuru ho jaye, aur chalti baat beech mein kate
+// bhi nahi. Isiliye koi bhi line lambi nahi boli jati — chal raha chhota
+// tukda poora hote hi nayi khabar aa jati hai, purani bachi charcha
+// chhod di jati hai. Taaza khabar hamesha sabse upar.
+const CHUNK_MAX = 28;
+function chunkText(text) {
+  const sentences = String(text).match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [String(text)];
+  const chunks = [];
+  for (const raw of sentences) {
+    let rest = raw.trim();
+    while (rest.length > CHUNK_MAX) {
+      let cut = -1;
+      for (const sep of [', ', ' — ', ' - ', ' ']) {
+        const i = rest.lastIndexOf(sep, CHUNK_MAX);
+        if (i >= 14) { cut = i + (sep === ' ' ? 0 : sep.length - 1); break; }
+      }
+      if (cut < 14) cut = rest.lastIndexOf(' ', CHUNK_MAX);
+      if (cut < 10) cut = CHUNK_MAX;
+      chunks.push(rest.slice(0, cut).trim());
+      rest = rest.slice(cut).trim();
+    }
+    if (rest) chunks.push(rest);
+  }
+  // Bahut chhota tukda agle se jod do, taaki awaaz tukdon mein na lage
+  const merged = [];
+  for (const c of chunks) {
+    const last = merged[merged.length - 1];
+    if (last && last.length < 14 && last.length + 1 + c.length <= CHUNK_MAX)
+      merged[merged.length - 1] = last + ' ' + c;
+    else merged.push(c);
+  }
+  return merged.filter(Boolean);
+}
+function expandSegments(segments) {
+  const out = [];
+  (segments || []).forEach((segment, segIdx) => {
+    if (!segment || !segment.text || !String(segment.text).trim()) return;
+    if (segment.headline) { out.push({ ...segment, segGroup: segIdx }); return; }
+    for (const text of chunkText(segment.text))
+      out.push({ ...segment, text, segGroup: segIdx });
+  });
+  return out;
+}
+
 function speakSegments(segments, kind = 'ball', opts = {}) {
-  const clean = (segments || []).filter(x => x && x.text && String(x.text).trim());
+  const clean = expandSegments(segments);
   if (!speechComm.on || !clean.length) return;
   const joined = clean.map(x => `${x.who}:${x.text}`).join('|');
   if (kind !== 'ball' && joined === speechComm.lastLine) return;
@@ -953,6 +1048,10 @@ function speakSegments(segments, kind = 'ball', opts = {}) {
   if (kind === 'ball' && !opts.keepPlaying) notBefore = prepareQueueForBall();
   speechComm.lastAt = Date.now(); speechComm.lastLine = joined;
   clean.forEach((segment, segIdx) => {
+    if (segment.headline) {
+      const bi = segment.ballIdx !== undefined ? segment.ballIdx : opts.ballIdx;
+      if (bi !== undefined) speechComm.latestHeadlineIdx = Math.max(speechComm.latestHeadlineIdx ?? -1, bi);
+    }
     const item = {
       who: segment.who === 1 ? 1 : 0,
       text: String(segment.text),
@@ -965,6 +1064,7 @@ function speakSegments(segments, kind = 'ball', opts = {}) {
       essential: segment.essential !== undefined ? !!segment.essential : kind === 'ball',
       ballIdx: segment.ballIdx !== undefined ? segment.ballIdx : opts.ballIdx,
       generation: speechComm.generation,
+      segGroup: segment.segGroup,
       notBefore: segIdx === 0 ? notBefore : 0,
     };
     // Turant khabar wali line ki awaaz pehle se taiyaar hai — bina intezaar
@@ -1092,7 +1192,10 @@ function syncSpeechCommentary(m) {
           && Date.now() - (speechComm.instantAt || 0) < 60000) {
         speechComm.instantQueue--;
         segs = segs.filter(x => !x.headline);
-        speakSegments(segs, 'ball', { keepPlaying: true, ballIdx });
+        // Isse nayi ball ki khabar pehle hi line mein lag chuki ho to ye
+        // purani charcha chhod do — taaza khabar ke baad purani baat nahi
+        if (ballIdx >= (speechComm.latestHeadlineIdx ?? -1))
+          speakSegments(segs, 'ball', { keepPlaying: true, ballIdx });
       } else speakSegments(segs, 'ball', { ballIdx });
     });
   }
