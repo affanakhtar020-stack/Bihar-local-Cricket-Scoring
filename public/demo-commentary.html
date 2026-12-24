@@ -6,8 +6,8 @@
 <title>DEMO Commentary Check — Bihar Local Cricket Scoring</title>
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#070D1B">
-<link rel="icon" type="image/png" sizes="64x64" href="/favicon.png?v=20261224-25-blc-logo">
-<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=20261224-25-blc-logo">
+<link rel="icon" type="image/png" sizes="64x64" href="/favicon.png?v=20261224-26-4kaam">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=20261224-26-4kaam">
 <style>
 *{box-sizing:border-box}
 html{background:#070D1B}
@@ -445,7 +445,7 @@ function commPick(key, ctx) {
 }
 const commReady = (async () => {
   try {
-    const res = await fetch('/commentary.xml?v=20261224-25-blc-logo');
+    const res = await fetch('/commentary.xml?v=20261224-26-4kaam');
     if (!res.ok) throw new Error('commentary.xml nahi mili');
     const doc = new DOMParser().parseFromString(await res.text(), 'application/xml');
     if (doc.querySelector('parsererror')) throw new Error('commentary.xml kharab hai');

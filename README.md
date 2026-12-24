@@ -16,6 +16,11 @@ Bihar ke local cricket ke liye free live scoring website.
 - Live link share karo, dusre bina account ke live score dekhein (apne aap update)
 - Match khatam hote hi automatic Man of the Match, tournament par Man of the Series
 - Har khiladi ki profile par poora career record (match, run, 4s, 6s, shatak, strike rate, MOTM/MOTS)
+- Match banate waqt ground, tareekh-samay aur toss ke teen raaste: website mein coin toss,
+  bahar hue toss ka result dalna, ya toss skip karke batting team chunna
+- Match tie ho jaye to Super Over (1 over, zyada se zyada 2 wicket; phir tie ho to ek aur)
+- Dusra scorer: match banane wala kisi aur khiladi ko scoring de sakta hai
+- Scorecard PDF download aur Privacy/Help page
 
 ## Technology (sab free shuruaat)
 - Cloudflare Workers (website + API) — free plan

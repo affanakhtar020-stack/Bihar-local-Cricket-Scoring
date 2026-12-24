@@ -5,9 +5,11 @@
 //   kitne run bane, kisne catch/runout kiya (fielderId) scorecard mein dikhta hai
 // {type:'new_batsman',playerId} {type:'new_bowler',playerId} {type:'start_innings',...} handled by config.
 
-export function newInnings(battingTeam, bowlingTeam, strikerId, nonStrikerId, bowlerId) {
+export function newInnings(battingTeam, bowlingTeam, strikerId, nonStrikerId, bowlerId, opts = {}) {
   return {
     battingTeam, bowlingTeam, runs: 0, wickets: 0, legalBalls: 0,
+    phase: opts.phase || 'main', superRound: opts.superRound || 0, superPart: opts.superPart || 0,
+    maxBalls: opts.maxBalls || null, maxWickets: opts.maxWickets ?? null,
     strikerId, nonStrikerId, bowlerId, prevBowlerId: null,
     batting: {}, bowling: {}, extras: { wide: 0, noball: 0, bye: 0, legbye: 0 },
     fallOfWickets: [], overBalls: [], lastOverBalls: [], freeHit: false,
@@ -23,10 +25,15 @@ export function initState(cfg) {
   const inn = newInnings(cfg.battingFirst, cfg.battingFirst === 'A' ? 'B' : 'A',
     cfg.openers[0], cfg.openers[1], cfg.firstBowler);
   bat(inn, cfg.openers[0]); bat(inn, cfg.openers[1]); bowl(inn, cfg.firstBowler);
-  return { innings: [inn], current: 0, status: 'live', result: '', motm: null, target: null, commentary: [] };
+  return { innings: [inn], current: 0, status: 'live', result: '', winner: null, motm: null, target: null, superTarget: null, superRound: 0, commentary: [] };
 }
 
 function swap(inn) { [inn.strikerId, inn.nonStrikerId] = [inn.nonStrikerId, inn.strikerId]; }
+export function inningsTarget(state, inn = state.innings[state.current]) {
+  if (!inn) return null;
+  if (inn.phase === 'super') return inn.superPart === 2 ? state.superTarget : null;
+  return state.current === 1 ? state.target : null;
+}
 function commentaryText(ev, strikerId, bowlerId, inn, teamRuns, cfg) {
   const S = strikerId, B = bowlerId;
   if (ev.type === 'run') {
@@ -73,7 +80,7 @@ function label(ev) {
 export function applyEvent(state, cfg, ev) {
   if (state.status === 'complete') throw new Error('Match khatam ho chuka hai');
   const inn = state.innings[state.current];
-  const maxBalls = cfg.overs * 6;
+  const maxBalls = inn.maxBalls || cfg.overs * 6;
   const teamSize = cfg.playersPerTeam;
 
   if (ev.type === 'new_batsman') {
@@ -159,9 +166,10 @@ export function applyEvent(state, cfg, ev) {
   if (ev.type !== 'noball' && legal) inn.freeHit = false;
   if (crossRuns % 2 === 1) swap(inn);
 
-  const allOut = inn.wickets >= teamSize - 1;
+  const allOut = inn.wickets >= (inn.maxWickets ?? (teamSize - 1));
   const oversDone = inn.legalBalls >= maxBalls;
-  const chased = state.current === 1 && state.target && inn.runs >= state.target;
+  const chaseTarget = inningsTarget(state, inn);
+  const chased = !!chaseTarget && inn.runs >= chaseTarget;
 
   if (ev.type === 'wicket' && !allOut && !oversDone && !chased) {
     inn.needBatsman = true;
@@ -196,7 +204,9 @@ export function applyEvent(state, cfg, ev) {
     partnerId: ballStrikerId === inn.strikerId ? inn.nonStrikerId : inn.strikerId,
     partnerRuns: (inn.batting[ballStrikerId === inn.strikerId ? inn.nonStrikerId : inn.strikerId] || {}).runs ?? null,
     partnerBalls: (inn.batting[ballStrikerId === inn.strikerId ? inn.nonStrikerId : inn.strikerId] || {}).balls ?? null,
-    partnershipRuns: inn.partnership.runs });
+    partnershipRuns: inn.partnership.runs,
+    phase: inn.phase || 'main', superRound: inn.superRound || 0, superPart: inn.superPart || 0,
+    maxBalls, target: chaseTarget });
   if (legal && inn.legalBalls % 6 === 0) {
     inn.overRunsList.push(inn.currentOverRuns);
     inn.currentOverRuns = 0;
@@ -217,24 +227,57 @@ export function applyEvent(state, cfg, ev) {
 function finishInnings(state, cfg) {
   const inn = state.innings[state.current];
   inn.complete = true; inn.needBatsman = false; inn.needBowler = false;
+  const name = t => t === 'A' ? cfg.teamA : cfg.teamB;
+  if (inn.phase === 'super') {
+    if (inn.superPart === 1) {
+      state.superTarget = inn.runs + 1;
+      state.status = 'super_over_break';
+      state.result = `Super Over mein ${name(inn.battingTeam)} ne ${inn.runs} run banaye — ${name(inn.bowlingTeam)} ko jeet ke liye ${state.superTarget} run chahiye`;
+      return;
+    }
+    const firstSuper = state.innings[state.current - 1];
+    if (inn.runs > firstSuper.runs) {
+      state.winner = inn.battingTeam;
+      state.result = `Match Tie ke baad ${name(inn.battingTeam)} Super Over mein jeeta`;
+      state.status = 'complete';
+    } else if (inn.runs < firstSuper.runs) {
+      state.winner = firstSuper.battingTeam;
+      state.result = `Match Tie ke baad ${name(firstSuper.battingTeam)} Super Over mein jeeta`;
+      state.status = 'complete';
+    } else {
+      state.superRound = (state.superRound || inn.superRound || 1) + 1;
+      state.superTarget = null;
+      state.winner = null;
+      state.status = 'super_over';
+      state.result = `Super Over bhi Tie ho gaya — ek aur Super Over hoga`;
+      return;
+    }
+    state.motm = pickMotm(state, cfg);
+    return;
+  }
   if (state.current === 0) {
     state.target = inn.runs + 1;
     state.status = 'innings_break';
   } else {
-    state.status = 'complete';
     const first = state.innings[0], second = state.innings[1];
-    const name = t => t === 'A' ? cfg.teamA : cfg.teamB;
     if (second.runs >= state.target) {
       const wktsLeft = cfg.playersPerTeam - 1 - second.wickets;
       state.result = `${name(second.battingTeam)} ${wktsLeft} wicket se jeeta`;
       state.winner = second.battingTeam;
+      state.status = 'complete';
+      state.motm = pickMotm(state, cfg);
     } else if (second.runs === first.runs) {
-      state.result = 'Match Tie ho gaya'; state.winner = 'tie';
+      state.result = 'Match Tie ho gaya — faisla Super Over se hoga';
+      state.winner = null;
+      state.superRound = 1;
+      state.superTarget = null;
+      state.status = 'super_over';
     } else {
       state.result = `${name(first.battingTeam)} ${first.runs - second.runs} run se jeeta`;
       state.winner = first.battingTeam;
+      state.status = 'complete';
+      state.motm = pickMotm(state, cfg);
     }
-    state.motm = pickMotm(state, cfg);
   }
 }
 
@@ -247,11 +290,41 @@ export function startSecondInnings(state, cfg, openers, firstBowler) {
   return state;
 }
 
+export function startSuperOver(state, cfg, openers, firstBowler) {
+  if (state.status !== 'super_over' && state.status !== 'super_over_break')
+    throw new Error('Abhi Super Over shuru nahi ho sakta');
+  const prev = state.innings[state.current];
+  let battingTeam, superPart;
+  if (state.status === 'super_over_break') {
+    battingTeam = prev.bowlingTeam;
+    superPart = 2;
+  } else {
+    // Pehle Super Over mein dusri innings wali team pehle batting karti hai.
+    // Dobara Super Over ho to pichhle Super Over mein dusri batting karne wali team pehle aati hai.
+    battingTeam = prev.phase === 'super' ? prev.battingTeam : prev.battingTeam;
+    superPart = 1;
+    state.superRound = state.superRound || 1;
+  }
+  const bowlingTeam = battingTeam === 'A' ? 'B' : 'A';
+  const inn = newInnings(battingTeam, bowlingTeam, openers[0], openers[1], firstBowler, {
+    phase: 'super', superRound: state.superRound || 1, superPart,
+    maxBalls: 6, maxWickets: Math.min(2, Math.max(1, cfg.playersPerTeam - 1)),
+  });
+  bat(inn, openers[0]); bat(inn, openers[1]); bowl(inn, firstBowler);
+  state.innings.push(inn);
+  state.current = state.innings.length - 1;
+  state.status = 'live';
+  state.result = superPart === 2
+    ? `Super Over — jeet ke liye ${state.superTarget} run chahiye`
+    : `Match Tie — Super Over ${state.superRound > 1 ? state.superRound + ' ' : ''}shuru`;
+  return state;
+}
+
 // Man of the Match: run + wicket*25 + boundary bonus + strike-rate/economy asar + jeetne wali team bonus
 export function playerPoints(state, cfg) {
   const pts = {};
   const add = (id, p, why) => { pts[id] ??= { playerId: id, points: 0, reasons: [] }; pts[id].points += p; if (why) pts[id].reasons.push(why); };
-  state.innings.forEach(inn => {
+  state.innings.filter(inn => (inn.phase || 'main') === 'main').forEach(inn => {
     for (const [id, b] of Object.entries(inn.batting)) {
       if (b.balls === 0 && b.runs === 0) continue;
       const sr = b.balls ? b.runs / b.balls * 100 : 0;
@@ -282,6 +355,7 @@ export function replay(cfg, events) {
   const state = initState(cfg);
   for (const ev of events) {
     if (ev.type === 'start_second_innings') startSecondInnings(state, cfg, ev.openers, ev.firstBowler);
+    else if (ev.type === 'start_super_over') startSuperOver(state, cfg, ev.openers, ev.firstBowler);
     else applyEvent(state, cfg, ev);
   }
   return state;

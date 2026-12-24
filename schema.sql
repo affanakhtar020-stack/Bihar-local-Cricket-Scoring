@@ -41,6 +41,7 @@ CREATE TABLE IF NOT EXISTS otps (
 CREATE TABLE IF NOT EXISTS matches (
   id TEXT PRIMARY KEY,
   creator_id TEXT NOT NULL,
+  scorer_id TEXT,                    -- dusra tay scorer (Player ID), khaali ho sakta hai
   tournament_id TEXT,
   stage TEXT DEFAULT 'normal',       -- normal | league | semi | final
   config TEXT NOT NULL,              -- JSON
@@ -106,6 +107,7 @@ CREATE TABLE IF NOT EXISTS tournament_fixtures (
 );
 CREATE INDEX IF NOT EXISTS idx_fixtures_tournament ON tournament_fixtures(tournament_id, created_at);
 -- users.is_admin INTEGER DEFAULT 0  (sabse pehla account = website owner)
+-- matches.scorer_id TEXT  (dusra scorer, purani table mein migration se judta hai)
 CREATE TABLE IF NOT EXISTS rate_limits (
   key TEXT PRIMARY KEY, count INTEGER DEFAULT 0, window_start INTEGER NOT NULL
 );

@@ -122,3 +122,48 @@ test('commentary aur over-wise graph ka hisaab', () => {
   assert.equal(s.commentary[6].score, '15/0');
   assert.equal(inn.partnership.runs, 15);
 });
+
+test('tie par Super Over, dusri innings wali team pehle batting, winner sahi', () => {
+  const c1 = { ...cfg, overs: 1 };
+  const tie = [run(1), run(0), run(0), run(0), run(0), run(0),
+    { type: 'start_second_innings', openers: ['b1', 'b2'], firstBowler: 'a1' },
+    run(1), run(0), run(0), run(0), run(0), run(0)];
+  let s = replay(c1, tie);
+  assert.equal(s.status, 'super_over');
+  assert.equal(s.winner, null);
+  const events = [...tie,
+    { type: 'start_super_over', openers: ['b1', 'b2'], firstBowler: 'a1' },
+    run(4), run(1), run(0), run(0), run(0), run(0), // B Super Over: 5
+    { type: 'start_super_over', openers: ['a1', 'a2'], firstBowler: 'b1' },
+    run(6)]; // A target 6 turant chase
+  s = replay(c1, events);
+  assert.equal(s.status, 'complete');
+  assert.equal(s.winner, 'A');
+  assert.match(s.result, /Super Over mein jeeta/);
+  assert.equal(s.innings.length, 4);
+  assert.equal(s.innings[2].phase, 'super');
+  // Super Over ke run Man of the Match points mein nahi judte (asal match record saaf rahe)
+  assert.ok(s.motm);
+});
+
+test('Super Over mein 2 wicket girte hi innings khatam, tie dobara ho to ek aur Super Over', () => {
+  const c1 = { ...cfg, overs: 1 };
+  const tie = [run(0), run(0), run(0), run(0), run(0), run(0),
+    { type: 'start_second_innings', openers: ['b1', 'b2'], firstBowler: 'a1' },
+    run(0), run(0), run(0), run(0), run(0), run(0)];
+  const events = [...tie,
+    { type: 'start_super_over', openers: ['b1', 'b2'], firstBowler: 'a1' },
+    { type: 'wicket', kind: 'bowled' },
+    { type: 'new_batsman', playerId: 'b3' },
+    { type: 'wicket', kind: 'bowled' }];
+  let s = replay(c1, events);
+  assert.equal(s.status, 'super_over_break');
+  assert.equal(s.superTarget, 1);
+  s = replay(c1, [...events,
+    { type: 'start_super_over', openers: ['a1', 'a2'], firstBowler: 'b1' },
+    { type: 'wicket', kind: 'bowled' },
+    { type: 'new_batsman', playerId: 'a3' },
+    { type: 'wicket', kind: 'bowled' }]);
+  assert.equal(s.status, 'super_over');
+  assert.equal(s.superRound, 2);
+});

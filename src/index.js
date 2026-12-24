@@ -61,6 +61,10 @@ async function ensureSchema(env) {
     const first = await env.DB.prepare('SELECT id FROM users ORDER BY created_at ASC LIMIT 1').first();
     if (first) await env.DB.prepare('UPDATE users SET is_admin=1 WHERE id=?').bind(first.id).run();
   }
+  // Dusra scorer — match banane wala kisi aur khiladi ko scoring de sake
+  const matchCols = await env.DB.prepare('PRAGMA table_info(matches)').all();
+  if (!matchCols.results.map(c => c.name).includes('scorer_id'))
+    await env.DB.prepare('ALTER TABLE matches ADD COLUMN scorer_id TEXT').run();
   // Spam rok — rate limit ginati
   await env.DB.prepare(`CREATE TABLE IF NOT EXISTS rate_limits (
     key TEXT PRIMARY KEY, count INTEGER DEFAULT 0, window_start INTEGER NOT NULL)`).run();
@@ -90,6 +94,67 @@ function cleanLogo(v) {
   const m = String(v).match(/^logo-(\d{2})$/);
   if (!m || +m[1] < 1 || +m[1] > LOGO_COUNT) throw new Error('Team logo sticker design mein se chuno ya gallery se apna logo lagao');
   return v;
+}
+function cleanText(v, max = 80) { return String(v || '').trim().replace(/\s+/g, ' ').slice(0, max); }
+function cleanToss(t) {
+  if (!t || typeof t !== 'object') return null;
+  const mode = ['website', 'outside', 'skip'].includes(t.mode) ? t.mode : null;
+  if (!mode) return null;
+  if (mode === 'skip') {
+    if (!['A', 'B'].includes(t.battingFirst)) throw new Error('Toss skip karna hai to pehle batting karne wali team chuno');
+    return { mode, battingFirst: t.battingFirst };
+  }
+  if (!['A', 'B'].includes(t.winner)) throw new Error(mode === 'website'
+    ? 'Pehle website mein toss karo, phir match banao'
+    : 'Bahar hue toss mein jeetne wali team chuno');
+  if (!['bat', 'bowl'].includes(t.decision)) throw new Error('Toss jeetne wali team ka decision chuno — batting ya bowling');
+  const out = { mode, winner: t.winner, decision: t.decision };
+  if (mode === 'website') {
+    if (['A', 'B'].includes(t.callingTeam)) out.callingTeam = t.callingTeam;
+    if (['heads', 'tails'].includes(t.call)) out.call = t.call;
+    if (['heads', 'tails'].includes(t.coinResult)) out.coinResult = t.coinResult;
+  }
+  return out;
+}
+function battingFirstFromToss(cfg) {
+  const t = cfg?.toss;
+  if (!t) return null;
+  if (t.mode === 'skip') return t.battingFirst;
+  if (t.winner && t.decision) return t.decision === 'bat' ? t.winner : (t.winner === 'A' ? 'B' : 'A');
+  return null;
+}
+function cleanMatchConfig(c) {
+  if (!c || typeof c !== 'object') throw new Error('Match ki jaankari chahiye');
+  const teamA = cleanText(c.teamA, 40), teamB = cleanText(c.teamB, 40);
+  if (teamA.length < 2 || teamB.length < 2) throw new Error('Dono team ke naam likho');
+  const players = v => Array.isArray(v) ? [...new Set(v.map(x => cleanText(x, 30)).filter(Boolean))] : [];
+  const teamAPlayers = players(c.teamAPlayers), teamBPlayers = players(c.teamBPlayers);
+  if (!teamAPlayers.length || !teamBPlayers.length) throw new Error('Dono team aur khiladi chahiye');
+  const overs = Math.round(Number(c.overs));
+  const playersPerTeam = Math.round(Number(c.playersPerTeam));
+  if (!Number.isInteger(overs) || overs < 1 || overs > 50) throw new Error('Overs 1 se 50 ke beech rakho');
+  if (!Number.isInteger(playersPerTeam) || playersPerTeam < 2 || playersPerTeam > 15) throw new Error('Ek team mein khiladi 2 se 15 ke beech rakho');
+  const matchDateTime = cleanText(c.matchDateTime, 30);
+  if (matchDateTime && !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(matchDateTime))
+    throw new Error('Match ki tareekh aur samay sahi chuno');
+  const rules = c.rules || {};
+  return {
+    teamA, teamB, overs, playersPerTeam,
+    ball: ['Tennis', 'Leather'].includes(c.ball) ? c.ball : 'Tennis',
+    teamAPlayers, teamBPlayers,
+    teamALogo: cleanLogo(c.teamALogo), teamBLogo: cleanLogo(c.teamBLogo),
+    venue: cleanText(c.venue, 80), matchDateTime,
+    toss: cleanToss(c.toss),
+    rules: { bye: !!rules.bye, noBallRun: !!rules.noBallRun, freeHit: !!rules.freeHit, wideRun: !!rules.wideRun },
+  };
+}
+function validateInningsPlayers(cfg, battingTeam, openers, firstBowler) {
+  const batIds = battingTeam === 'A' ? cfg.teamAPlayers : cfg.teamBPlayers;
+  const bowlIds = battingTeam === 'A' ? cfg.teamBPlayers : cfg.teamAPlayers;
+  if (!Array.isArray(openers) || openers.length !== 2 || openers[0] === openers[1]
+      || !openers.every(id => batIds.includes(id)))
+    throw new Error('Batting team ke do alag opener chuno');
+  if (!bowlIds.includes(firstBowler)) throw new Error('Bowling team ka pehla bowler chuno');
 }
 async function cleanTeamPlayers(env, ownerId, ids) {
   if (!Array.isArray(ids)) throw new Error('Team ke khiladi chuno');
@@ -255,9 +320,150 @@ function matchView(row) {
   if (row.status !== 'pending_approval') { try { state = replay(cfg, events); } catch { state = null; } }
   // Live band kiya gaya match: scorecard waisa hi rahega, lekin haalat 'band' dikhegi (scoring pad nahi khulega)
   if (state && row.status === 'band') state.status = 'band';
-  return { id: row.id, creatorId: row.creator_id, tournamentId: row.tournament_id, stage: row.stage,
+  return { id: row.id, creatorId: row.creator_id, scorerId: row.scorer_id || null, tournamentId: row.tournament_id, stage: row.stage,
     status: row.status, config: cfg, approvals, state, result: row.result, winner: row.winner,
     motmPlayerId: row.motm_player_id, updatedAt: row.updated_at };
+}
+
+
+function formatMatchDateTime(value) {
+  const m = String(value || '').match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/);
+  if (!m) return '';
+  const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  let hh = Number(m[4]); const ap = hh >= 12 ? 'PM' : 'AM'; hh = hh % 12 || 12;
+  return `${Number(m[3])} ${months[Number(m[2]) - 1]} ${m[1]}, ${hh}:${m[5]} ${ap}`;
+}
+function tossText(cfg) {
+  const t = cfg.toss;
+  if (!t) return '';
+  const name = side => side === 'A' ? cfg.teamA : cfg.teamB;
+  if (t.mode === 'skip') return `Toss skip — ${name(t.battingFirst)} pehle batting karegi`;
+  const where = t.mode === 'website' ? 'Website toss' : 'Bahar toss';
+  return `${where}: ${name(t.winner)} toss jeeta aur ${t.decision === 'bat' ? 'batting' : 'bowling'} chuna`;
+}
+function pdfSafeText(v) {
+  return String(v ?? '')
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/[—–]/g, '-')
+    .replace(/[^\x20-\x7E]/g, '?');
+}
+function buildPdf(lines) {
+  const wrapped = [];
+  for (const line of lines) {
+    const text = pdfSafeText(line.text || '');
+    const max = line.size >= 17 ? 52 : line.size >= 13 ? 72 : 94;
+    if (!text) { wrapped.push({ ...line, text: '' }); continue; }
+    let rest = text;
+    while (rest.length > max) {
+      let cut = rest.lastIndexOf(' ', max);
+      if (cut < 30) cut = max;
+      wrapped.push({ ...line, text: rest.slice(0, cut) });
+      rest = rest.slice(cut).trimStart();
+    }
+    wrapped.push({ ...line, text: rest });
+  }
+  const pages = [];
+  for (let i = 0; i < wrapped.length; i += 44) pages.push(wrapped.slice(i, i + 44));
+  if (!pages.length) pages.push([]);
+  const objects = [];
+  const addObject = content => { objects.push(content); return objects.length; };
+  const catalogId = 1, pagesId = 2, fontId = 3, boldFontId = 4;
+  objects[catalogId - 1] = `<< /Type /Catalog /Pages ${pagesId} 0 R >>`;
+  objects[fontId - 1] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>';
+  objects[boldFontId - 1] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>';
+  const pageIds = [];
+  const escapePdf = t => t.replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
+  pages.forEach((pageLines, pageIndex) => {
+    let stream = '0.027 0.051 0.106 rg 0 0 595 842 re f\n';
+    stream += '1 0.8 0.145 rg 0 782 595 60 re f\n';
+    stream += `BT /F2 17 Tf 0.027 0.051 0.106 rg 42 818 Td (BIHAR LOCAL CRICKET SCORING) Tj ET\n`;
+    stream += `BT /F1 9 Tf 0.027 0.051 0.106 rg 42 800 Td (Founder & Owner: Affan Ansari, Gaya \\(Bihar\\)) Tj ET\n`;
+    let y = 758;
+    for (const line of pageLines) {
+      const size = line.size || 10;
+      const font = line.bold ? 'F2' : 'F1';
+      const color = line.color || '0.957 0.969 1';
+      if (line.text) stream += `BT /${font} ${size} Tf ${color} rg 42 ${y} Td (${escapePdf(line.text)}) Tj ET\n`;
+      y -= line.gap || (size >= 15 ? 24 : size >= 12 ? 19 : 15);
+    }
+    stream += `BT /F1 8 Tf 0.66 0.71 0.82 rg 42 28 Td (Page ${pageIndex + 1} of ${pages.length}  |  bihar-local-cricket-scoring.affanakhtar020.workers.dev) Tj ET\n`;
+    const contentId = addObject(`<< /Length ${new TextEncoder().encode(stream).length} >>\nstream\n${stream}endstream`);
+    const pageId = addObject(`<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 ${fontId} 0 R /F2 ${boldFontId} 0 R >> >> /Contents ${contentId} 0 R >>`);
+    pageIds.push(pageId);
+  });
+  objects[pagesId - 1] = `<< /Type /Pages /Kids [${pageIds.map(id => `${id} 0 R`).join(' ')}] /Count ${pageIds.length} >>`;
+  const encPdf = new TextEncoder();
+  const chunks = [encPdf.encode('%PDF-1.4\n')];
+  const offsets = [0];
+  let length = chunks[0].length;
+  objects.forEach((content, i) => {
+    offsets[i + 1] = length;
+    const chunk = encPdf.encode(`${i + 1} 0 obj\n${content}\nendobj\n`);
+    chunks.push(chunk); length += chunk.length;
+  });
+  const xrefAt = length;
+  let xref = `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  for (let i = 1; i <= objects.length; i++) xref += `${String(offsets[i]).padStart(10, '0')} 00000 n \n`;
+  xref += `trailer\n<< /Size ${objects.length + 1} /Root ${catalogId} 0 R >>\nstartxref\n${xrefAt}\n%%EOF\n`;
+  chunks.push(encPdf.encode(xref));
+  const out = new Uint8Array(chunks.reduce((n, c) => n + c.length, 0));
+  let pos = 0;
+  for (const chunk of chunks) { out.set(chunk, pos); pos += chunk.length; }
+  return out;
+}
+async function scorecardPdf(env, row) {
+  const cfg = JSON.parse(row.config);
+  let state = null;
+  if (row.status !== 'pending_approval') { try { state = replay(cfg, JSON.parse(row.events)); } catch { state = null; } }
+  const ids = [...new Set([...(cfg.teamAPlayers || []), ...(cfg.teamBPlayers || []), row.creator_id, row.scorer_id].filter(Boolean))];
+  const names = {};
+  if (ids.length) {
+    const ph = ids.map(() => '?').join(',');
+    const rows = await env.DB.prepare(`SELECT id,name,jersey_number FROM users WHERE id IN (${ph})`).bind(...ids).all();
+    for (const u of rows.results) names[u.id] = u.name + (u.jersey_number ? ` #${u.jersey_number}` : '');
+  }
+  const nameOf = id => names[id] || id;
+  const named = text => String(text || '').replace(/BLCS-[A-Z0-9]+/g, id => nameOf(id));
+  const lines = [
+    { text: `${cfg.teamA} vs ${cfg.teamB}`, size: 18, bold: true, color: '1 0.8 0.145' },
+    { text: `${cfg.overs} over match  |  Ball: ${cfg.ball || 'Tennis'}  |  Status: ${row.status}`, size: 10 },
+  ];
+  if (cfg.venue) lines.push({ text: `Ground / Jagah: ${cfg.venue}`, size: 10 });
+  if (cfg.matchDateTime) lines.push({ text: `Tareekh aur Samay: ${formatMatchDateTime(cfg.matchDateTime)}`, size: 10 });
+  const toss = tossText(cfg);
+  if (toss) lines.push({ text: toss, size: 10 });
+  if (row.result) lines.push({ text: `Result: ${row.result}`, size: 12, bold: true, color: '0.49 0.94 0.72' });
+  if (state?.motm) lines.push({ text: `Man of the Match: ${nameOf(state.motm.playerId)} - ${state.motm.reason}`, size: 10, bold: true });
+  lines.push({ text: '', size: 10 });
+  if (!state) {
+    lines.push({ text: 'Match abhi shuru nahi hua hai. Khiladiyon ka approval baaki ho sakta hai.', size: 11 });
+  } else {
+    state.innings.forEach((inn, i) => {
+      const team = inn.battingTeam === 'A' ? cfg.teamA : cfg.teamB;
+      const title = inn.phase === 'super'
+        ? `Super Over ${inn.superRound || 1} - ${inn.superPart === 2 ? 'Dusri' : 'Pehli'} Batting: ${team}`
+        : `${i === 0 ? 'Pehli' : 'Dusri'} Innings: ${team}`;
+      lines.push({ text: `${title}  ${inn.runs}/${inn.wickets} (${Math.floor(inn.legalBalls / 6)}.${inn.legalBalls % 6} over)`, size: 13, bold: true, color: '1 0.8 0.145' });
+      lines.push({ text: 'Batsman                         R    B    4s   6s   SR', size: 9, bold: true });
+      for (const [pid, b] of Object.entries(inn.batting)) {
+        const sr = b.balls ? Math.round(b.runs / b.balls * 100) : 0;
+        lines.push({ text: `${nameOf(pid).slice(0, 28).padEnd(29)} ${String(b.runs).padStart(3)}  ${String(b.balls).padStart(3)}  ${String(b.fours).padStart(3)}  ${String(b.sixes).padStart(3)}  ${String(sr).padStart(3)}`, size: 9 });
+        lines.push({ text: `  ${b.out ? named(b.howOut || 'out') : 'not out'}`, size: 8, color: '0.66 0.71 0.82' });
+      }
+      const yet = (inn.battingTeam === 'A' ? cfg.teamAPlayers : cfg.teamBPlayers)
+        .filter(pid => !inn.batting[pid]).map(nameOf);
+      if (yet.length) lines.push({ text: `Batting baaki: ${yet.join(', ')}`, size: 9 });
+      lines.push({ text: `Extras: Wide ${inn.extras.wide}, No Ball ${inn.extras.noball}, Bye ${inn.extras.bye}, Leg Bye ${inn.extras.legbye}`, size: 9 });
+      if (inn.fallOfWickets.length) lines.push({ text: `Fall of Wickets: ${inn.fallOfWickets.map(f => `${f.runs}/${f.wicket} (${nameOf(f.playerId)}, ${f.over} ov)`).join('; ')}`, size: 9 });
+      lines.push({ text: 'Bowler                          O    M    R    W', size: 9, bold: true });
+      for (const [pid, bw] of Object.entries(inn.bowling)) {
+        lines.push({ text: `${nameOf(pid).slice(0, 28).padEnd(29)} ${`${Math.floor(bw.balls / 6)}.${bw.balls % 6}`.padStart(4)}  ${String(bw.maidens).padStart(3)}  ${String(bw.runs).padStart(3)}  ${String(bw.wickets).padStart(3)}`, size: 9 });
+      }
+      lines.push({ text: '', size: 10 });
+    });
+  }
+  lines.push({ text: 'Super Over ke run/wicket khiladi ke career record mein nahi judte.', size: 9, color: '0.66 0.71 0.82' });
+  return buildPdf(lines);
 }
 
 export default {
@@ -597,9 +803,7 @@ export default {
         const dayMatches = await env.DB.prepare('SELECT COUNT(*) c FROM matches WHERE creator_id=? AND created_at>?')
           .bind(me.id, now() - 86400e3).first();
         if (dayMatches.c >= 15) return err('Aaj ke match ki hadd poori ho gayi (15). Kal phir match banao.', 429);
-        const c = body.config;
-        if (!c?.teamA || !c?.teamB || !c.teamAPlayers?.length || !c.teamBPlayers?.length) return err('Dono team aur khiladi chahiye');
-        c.teamALogo = cleanLogo(c.teamALogo); c.teamBLogo = cleanLogo(c.teamBLogo);
+        const c = cleanMatchConfig(body.config);
         const all = [...c.teamAPlayers, ...c.teamBPlayers];
         if (new Set(all).size !== all.length) return err('Ek khiladi dono team mein nahi ho sakta');
         for (const pid of all) {
@@ -625,7 +829,18 @@ export default {
           `${me.name} ne aapko "${c.teamA} vs ${c.teamB}" match mein add karna chaha hai.`);
         return json({ ok: true, matchId: id, message: 'Har khiladi ke email par approval OTP bheja gaya hai' });
       }
-      const mRoute = path.match(/^\/api\/matches\/([\w-]+)(\/(approve|approve-self|start|ball|undo|second-innings|resend-otp|band|cancel))?$/);
+      const pdfRoute = path.match(/^\/api\/matches\/([\w-]+)\/scorecard\.pdf$/);
+      if (pdfRoute && req.method === 'GET') {
+        const row = await env.DB.prepare('SELECT * FROM matches WHERE id=?').bind(pdfRoute[1]).first();
+        if (!row || row.status === 'cancelled') return err('Match nahi mila', 404);
+        const pdf = await scorecardPdf(env, row);
+        return new Response(pdf, { headers: {
+          'content-type': 'application/pdf',
+          'content-disposition': `attachment; filename="bihar-cricket-scorecard-${row.id}.pdf"`,
+          'cache-control': 'no-cache, must-revalidate',
+        } });
+      }
+      const mRoute = path.match(/^\/api\/matches\/([\w-]+)(\/(approve|approve-self|start|ball|undo|second-innings|super-over|scorer|resend-otp|band|cancel))?$/);
       if (mRoute) {
         const row = await env.DB.prepare('SELECT * FROM matches WHERE id=?').bind(mRoute[1]).first();
         if (!row) return err('Match nahi mila', 404);
@@ -661,10 +876,34 @@ export default {
           await createApprovalOtps(env, 'match_approval', row.id, [pid], `Match "${cfg.teamA} vs ${cfg.teamB}" ke liye approval OTP dobara bheja gaya hai.`);
           return json({ ok: true, message: 'OTP dobara bhej diya gaya hai' });
         }
-        if (!me || me.id !== row.creator_id)
-          return err(action === 'band' ? 'Live sirf match banane wala band kar sakta hai'
-            : action === 'cancel' ? 'Match sirf match banane wala cancel kar sakta hai'
-            : 'Scoring sirf match banane wala kar sakta hai', 403);
+        const isCreator = !!me && me.id === row.creator_id;
+        const isScorer = !!me && !!row.scorer_id && me.id === row.scorer_id;
+        // Dusra scorer tay karna / hatana — sirf match banane wala.
+        // Scorer bhi Player ID wala asal khiladi hoga, har koi scoring nahi karega.
+        if (action === 'scorer') {
+          if (!isCreator) return err('Dusra scorer sirf match banane wala tay kar sakta hai', 403);
+          if (['complete', 'band', 'cancelled'].includes(row.status))
+            return err('Match khatam/band hai, ab scorer nahi badla ja sakta');
+          const playerId = body.playerId ? cleanText(body.playerId, 30) : null;
+          if (playerId) {
+            if (playerId === row.creator_id) return err('Match banane wala pehle se scorer hai, dusra khiladi chuno');
+            const scorer = await env.DB.prepare('SELECT id,name FROM users WHERE id=?').bind(playerId).first();
+            if (!scorer) return err(`Player ID ${playerId} nahi mili. Bina Player ID koi scorer nahi banega.`);
+            await env.DB.prepare('UPDATE matches SET scorer_id=?,updated_at=? WHERE id=?').bind(playerId, now(), row.id).run();
+            const fresh = await env.DB.prepare('SELECT * FROM matches WHERE id=?').bind(row.id).first();
+            return json({ ok: true, match: matchView(fresh), message: `${scorer.name} dusra scorer ban gaya hai` });
+          }
+          await env.DB.prepare('UPDATE matches SET scorer_id=NULL,updated_at=? WHERE id=?').bind(now(), row.id).run();
+          const fresh = await env.DB.prepare('SELECT * FROM matches WHERE id=?').bind(row.id).first();
+          return json({ ok: true, match: matchView(fresh), message: 'Dusra scorer hata diya gaya hai' });
+        }
+        if (action === 'band' || action === 'cancel') {
+          if (!isCreator) return err(action === 'band'
+            ? 'Live sirf match banane wala band kar sakta hai'
+            : 'Match sirf match banane wala cancel kar sakta hai', 403);
+        } else if (!isCreator && !isScorer) {
+          return err('Scoring sirf match banane wala ya tay dusra scorer kar sakta hai', 403);
+        }
         // Match Cancel Karo — sirf match banane wala. Cancel matlab match radd:
         // live list aur ginati mein nahi dikhega, khiladiyon ke record mein nahi judega.
         if (action === 'cancel') {
@@ -679,7 +918,8 @@ export default {
         if (action === 'band') {
           if (row.status === 'band') return err('Match pehle se band hai');
           if (row.status === 'complete') return err('Match khatam ho chuka hai, band karne ki zaroorat nahi');
-          if (row.status !== 'live' && row.status !== 'innings_break') return err('Match abhi shuru nahi hua hai, live band nahi ho sakta');
+          if (!['live', 'innings_break', 'super_over', 'super_over_break'].includes(row.status))
+            return err('Match abhi shuru nahi hua hai, live band nahi ho sakta');
           await env.DB.prepare("UPDATE matches SET status='band',updated_at=? WHERE id=?").bind(now(), row.id).run();
           const freshBand = await env.DB.prepare('SELECT * FROM matches WHERE id=?').bind(row.id).first();
           return json({ ok: true, match: matchView(freshBand), message: 'Live band ho gaya hai' });
@@ -692,21 +932,60 @@ export default {
           const all = [...cfg.teamAPlayers, ...cfg.teamBPlayers];
           const pending = all.filter(pid => !approvals[pid]);
           if (pending.length) return err(`Abhi ${pending.length} khiladiyon ka OTP approval baaki hai`);
-          cfg.openers = body.openers; cfg.firstBowler = body.firstBowler; cfg.battingFirst = body.battingFirst || 'A';
+          // Toss match banate waqt tay hua ho to wahi batting team pakki hai —
+          // website toss, bahar ka toss, ya toss skip karke chuni team.
+          cfg.battingFirst = battingFirstFromToss(cfg)
+            || (['A', 'B'].includes(body.battingFirst) ? body.battingFirst : 'A');
+          cfg.openers = body.openers; cfg.firstBowler = body.firstBowler;
+          validateInningsPlayers(cfg, cfg.battingFirst, cfg.openers, cfg.firstBowler);
           replay(cfg, []); // validate
           await env.DB.prepare("UPDATE matches SET config=?,status='live',updated_at=? WHERE id=?").bind(JSON.stringify(cfg), now(), row.id).run();
-          return json({ ok: true });
+          const fresh = await env.DB.prepare('SELECT * FROM matches WHERE id=?').bind(row.id).first();
+          return json({ ok: true, match: matchView(fresh) });
         }
-        if (row.status !== 'live' && row.status !== 'innings_break')
-          return err(row.status === 'complete' ? 'Match khatam ho chuka hai' : 'Match abhi shuru nahi hua hai');
         const events = JSON.parse(row.events);
-        if (action === 'ball') events.push(body.event);
+        const beforeState = replay(cfg, events);
+        if (action === 'undo' && row.status === 'complete') {
+          // Super Over ke aakhri faisle mein galti ho to undo se sudhaar ho sake.
+          if (!beforeState.innings.some(inn => inn.phase === 'super'))
+            return err('Match khatam ho chuka hai');
+        } else if (!['live', 'innings_break', 'super_over', 'super_over_break'].includes(row.status)) {
+          return err(row.status === 'complete' ? 'Match khatam ho chuka hai' : 'Match abhi shuru nahi hua hai');
+        }
+        if (action === 'ball') {
+          const ev = body.event;
+          const allowed = ['run', 'wide', 'noball', 'bye', 'legbye', 'wicket', 'new_batsman', 'new_bowler'];
+          if (!ev || !allowed.includes(ev.type)) return err('Galat ball event hai');
+          const inn = beforeState.innings[beforeState.current];
+          const batIds = inn.battingTeam === 'A' ? cfg.teamAPlayers : cfg.teamBPlayers;
+          const bowlIds = inn.bowlingTeam === 'A' ? cfg.teamAPlayers : cfg.teamBPlayers;
+          if (ev.type === 'new_batsman' && !batIds.includes(ev.playerId)) return err('Naya batsman batting team ka khiladi hona chahiye');
+          if (ev.type === 'new_bowler' && !bowlIds.includes(ev.playerId)) return err('Naya bowler bowling team ka khiladi hona chahiye');
+          if (ev.fielderId && !bowlIds.includes(ev.fielderId)) return err('Fielder bowling team ka khiladi hona chahiye');
+          if (ev.outPlayerId && ![inn.strikerId, inn.nonStrikerId].includes(ev.outPlayerId)) return err('Out hone wala khiladi crease par nahi hai');
+          if ('runs' in ev && (!Number.isInteger(ev.runs) || ev.runs < 0 || ev.runs > 7)) return err('Run ki ginati sahi dalo');
+          events.push(ev);
+        }
         else if (action === 'undo') events.pop();
-        else if (action === 'second-innings') events.push({ type: 'start_second_innings', openers: body.openers, firstBowler: body.firstBowler });
+        else if (action === 'second-innings') {
+          const battingTeam = beforeState.innings[0].bowlingTeam;
+          validateInningsPlayers(cfg, battingTeam, body.openers, body.firstBowler);
+          events.push({ type: 'start_second_innings', openers: body.openers, firstBowler: body.firstBowler });
+        }
+        else if (action === 'super-over') {
+          if (!['super_over', 'super_over_break'].includes(beforeState.status))
+            return err('Abhi Super Over shuru nahi ho sakta');
+          const prev = beforeState.innings[beforeState.current];
+          const battingTeam = beforeState.status === 'super_over_break' ? prev.bowlingTeam : prev.battingTeam;
+          validateInningsPlayers(cfg, battingTeam, body.openers, body.firstBowler);
+          events.push({ type: 'start_super_over', openers: body.openers, firstBowler: body.firstBowler });
+        }
         const state = replay(cfg, events); // galat event yahi ruk jayega
         await env.DB.prepare('UPDATE matches SET events=?,status=?,result=?,winner=?,motm_player_id=?,updated_at=? WHERE id=?')
           .bind(JSON.stringify(events), state.status, state.result || '', state.winner || null, state.motm?.playerId || null, now(), row.id).run();
         if (state.status === 'complete') await saveStats(env, row.id, cfg, state);
+        else if (row.status === 'complete')
+          await env.DB.prepare('DELETE FROM player_match_stats WHERE match_id=?').bind(row.id).run();
         const fresh = await env.DB.prepare('SELECT * FROM matches WHERE id=?').bind(row.id).first();
         return json({ ok: true, match: matchView(fresh) });
       }
@@ -930,6 +1209,16 @@ export default {
               title: `${cfg.teamA} vs ${cfg.teamB}`, waiting, createdAt: row.created_at });
           }
         }
+        // Mujhe dusra scorer banaya gaya hai
+        const scorerMatches = await env.DB.prepare(
+          "SELECT * FROM matches WHERE scorer_id=? AND status IN ('pending_approval','live','innings_break','super_over','super_over_break') ORDER BY updated_at DESC LIMIT 20")
+          .bind(me.id).all();
+        for (const row of scorerMatches.results) {
+          const cfg = JSON.parse(row.config);
+          items.push({ type: 'scorer_assigned', matchId: row.id,
+            title: `${cfg.teamA} vs ${cfg.teamB}`, byName: await nameOf(row.creator_id),
+            createdAt: row.updated_at });
+        }
         // Mere approve karne wali tournament team
         const pendingTeams = await env.DB.prepare("SELECT tt.*, t.name AS tournament_name FROM tournament_teams tt JOIN tournaments t ON t.id=tt.tournament_id WHERE tt.status='pending_approval' ORDER BY tt.created_at DESC LIMIT 50").all();
         for (const team of pendingTeams.results) {
@@ -953,7 +1242,7 @@ async function saveStats(env, matchId, cfg, state) {
   const agg = {};
   const get = id => agg[id] ??= { runs: 0, balls: 0, fours: 0, sixes: 0, out: 0, wickets: 0, conceded: 0, bowled: 0 };
   for (const pid of [...cfg.teamAPlayers, ...cfg.teamBPlayers]) get(pid);
-  state.innings.forEach(inn => {
+  state.innings.filter(inn => (inn.phase || 'main') === 'main').forEach(inn => {
     for (const [id, b] of Object.entries(inn.batting)) { const a = get(id); a.runs += b.runs; a.balls += b.balls; a.fours += b.fours; a.sixes += b.sixes; a.out += b.out ? 1 : 0; }
     for (const [id, bw] of Object.entries(inn.bowling)) { const a = get(id); a.wickets += bw.wickets; a.conceded += bw.runs; a.bowled += bw.balls; }
   });
