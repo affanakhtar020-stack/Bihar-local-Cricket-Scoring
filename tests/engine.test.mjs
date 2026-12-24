@@ -210,3 +210,16 @@ test('baarish: overs kam aur dusri innings naya target', () => {
     { type: 'rain', newOvers: 5 }]);
   assert.equal(s2.target, 31); // 60 x 5/10 + 1
 });
+
+test('The Hundred: 100 ball ki innings, overs per bowler hadd', () => {
+  const c = { ...cfg, overs: 17, matchType: 'hundred', maxBallsPerInnings: 100, oversPerBowler: 1 };
+  const ev = [run(1), run(0), run(0), run(0), run(0), run(0),
+    { type: 'new_bowler', playerId: 'b2' }, run(0), run(0), run(0), run(0), run(0), run(0)];
+  const s = replay(c, ev);
+  assert.equal(s.innings[0].legalBalls, 12);
+  assert.equal(s.innings[0].needBowler, true);
+  // b1 ka 1 over poora — dobara nahi daal sakta
+  assert.throws(() => replay(c, [...ev, { type: 'new_bowler', playerId: 'b1' }]), /over poore/);
+  // baarish Hundred mein nahi
+  assert.throws(() => replay(c, [{ type: 'rain', newOvers: 10 }]), /100 ball/);
+});

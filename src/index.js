@@ -203,13 +203,48 @@ function cleanMatchConfig(c) {
   const matchDateTime = cleanText(c.matchDateTime, 30);
   if (matchDateTime && !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(matchDateTime))
     throw new Error('Match ki tareekh aur samay sahi chuno');
+  if (teamAPlayers.length > playersPerTeam || teamBPlayers.length > playersPerTeam)
+    throw new Error('Squad mein khiladi setting se zyada hain — squad kam karo ya ek team mein khiladi badhao');
   const rules = c.rules || {};
+  // Match type: sirf wahi jo sach mein chalta hai. The Hundred = 100 ball pakki.
+  const matchType = ['limited', 'box', 'hundred'].includes(c.matchType) ? c.matchType : 'limited';
+  const cleanRole = (v, ids, label) => {
+    const id = cleanText(v, 30);
+    if (!id) return null;
+    if (!ids.includes(id)) throw new Error(label + ' usi team ke squad mein se chuno');
+    return id;
+  };
+  const teamA12thMan = cleanText(c.teamA12thMan, 30) || null;
+  const teamB12thMan = cleanText(c.teamB12thMan, 30) || null;
+  if (teamA12thMan && (teamAPlayers.includes(teamA12thMan) || teamBPlayers.includes(teamA12thMan)))
+    throw new Error('Team A ka 12th Man squad se bahar ka khiladi hona chahiye');
+  if (teamB12thMan && (teamAPlayers.includes(teamB12thMan) || teamBPlayers.includes(teamB12thMan)))
+    throw new Error('Team B ka 12th Man squad se bahar ka khiladi hona chahiye');
+  if (teamA12thMan && teamA12thMan === teamB12thMan)
+    throw new Error('Ek khiladi dono team ka 12th Man nahi ho sakta');
+  const officials = c.officials || {};
+  const oversPerBowler = Math.max(0, Math.min(50, Math.round(Number(c.oversPerBowler)) || 0));
+  const powerplayOvers = Math.max(0, Math.min(50, Math.round(Number(c.powerplayOvers)) || 0));
+  if (matchType !== 'hundred' && oversPerBowler > overs)
+    throw new Error('Overs Per Bowler kul overs se zyada nahi ho sakta');
+  if (powerplayOvers > overs) throw new Error('Powerplay kul overs se zyada nahi ho sakta');
   return {
-    teamA, teamB, overs, playersPerTeam,
-    ball: ['Tennis', 'Leather'].includes(c.ball) ? c.ball : 'Tennis',
+    teamA, teamB, overs, playersPerTeam, matchType,
+    maxBallsPerInnings: matchType === 'hundred' ? 100 : null,
+    oversPerBowler, powerplayOvers,
+    ball: ['Tennis', 'Leather', 'Other'].includes(c.ball) ? c.ball : 'Tennis',
+    pitchType: ['Rough', 'Cement', 'Turf', 'Astroturf', 'Matting'].includes(c.pitchType) ? c.pitchType : 'Cement',
+    wagonWheel: c.wagonWheel !== false,
+    city: cleanText(c.city, 40),
+    officials: { umpires: cleanText(officials.umpires, 80), scorers: cleanText(officials.scorers, 80),
+      liveStreamer: cleanText(officials.liveStreamer, 80), others: cleanText(officials.others, 80) },
+    scheduled: !!c.scheduled,
     teamAPlayers, teamBPlayers,
     teamACaptain: cleanCaptain(c.teamACaptain, teamAPlayers, 'Team A'),
     teamBCaptain: cleanCaptain(c.teamBCaptain, teamBPlayers, 'Team B'),
+    teamAWicketKeeper: cleanRole(c.teamAWicketKeeper, teamAPlayers, 'Team A ka Wicket Keeper'),
+    teamBWicketKeeper: cleanRole(c.teamBWicketKeeper, teamBPlayers, 'Team B ka Wicket Keeper'),
+    teamA12thMan, teamB12thMan,
     teamALogo: cleanLogo(c.teamALogo), teamBLogo: cleanLogo(c.teamBLogo),
     venue: cleanText(c.venue, 80), matchDateTime,
     toss: cleanToss(c.toss),
@@ -236,7 +271,7 @@ async function cleanTeamPlayers(env, ownerId, ids) {
 }
 async function careerSummaries(env, ids) {
   const out = {};
-  for (const pid of ids) out[pid] = { matches: 0, runs: 0, wickets: 0, motm: 0 };
+  for (const pid of ids) out[pid] = { matches: 0, runs: 0, wickets: 0, motm: 0, lastPlayedAt: null };
   if (!ids.length) return out;
   const ph = ids.map(() => '?').join(',');
   const stats = await env.DB.prepare(`SELECT player_id, COUNT(*) matches, COALESCE(SUM(runs),0) runs, COALESCE(SUM(wickets),0) wickets
@@ -244,6 +279,10 @@ async function careerSummaries(env, ids) {
   for (const r of stats.results) if (out[r.player_id]) Object.assign(out[r.player_id], { matches: r.matches, runs: r.runs, wickets: r.wickets });
   const motm = await env.DB.prepare(`SELECT motm_player_id pid, COUNT(*) c FROM matches WHERE motm_player_id IN (${ph}) GROUP BY motm_player_id`).bind(...ids).all();
   for (const r of motm.results) if (out[r.pid]) out[r.pid].motm = r.c;
+  const last = await env.DB.prepare(`SELECT s.player_id pid, MAX(m.created_at) last_at
+    FROM player_match_stats s JOIN matches m ON m.id=s.match_id
+    WHERE s.player_id IN (${ph}) GROUP BY s.player_id`).bind(...ids).all();
+  for (const r of last.results) if (out[r.pid]) out[r.pid].lastPlayedAt = r.last_at;
   return out;
 }
 async function teamView(env, row) {
@@ -252,7 +291,7 @@ async function teamView(env, row) {
   const careers = await careerSummaries(env, ids);
   for (const pid of ids) {
     const u = await env.DB.prepare('SELECT id,name,city,batting_hand,bowling_hand,bowling_style,role,batting_position,jersey_number,(photo IS NOT NULL) AS has_photo FROM users WHERE id=?').bind(pid).first();
-    if (u) players.push({ ...publicUser(u), career: careers[pid] });
+    if (u) players.push({ ...publicUser(u), career: careers[pid], lastPlayedAt: careers[pid]?.lastPlayedAt || null });
   }
   const ownerRow = await env.DB.prepare('SELECT id,name,city,batting_hand,bowling_hand,bowling_style,role,batting_position,jersey_number,(photo IS NOT NULL) AS has_photo FROM users WHERE id=?').bind(row.owner_id).first();
   // Captain: save kiya hua captain team mein ho to wahi, warna team banane wala
@@ -526,7 +565,7 @@ async function scorecardPdf(env, row) {
   const cfg = JSON.parse(row.config);
   let state = null;
   if (row.status !== 'pending_approval') { try { state = replay(cfg, JSON.parse(row.events)); } catch { state = null; } }
-  const ids = [...new Set([...(cfg.teamAPlayers || []), ...(cfg.teamBPlayers || []), row.creator_id, row.scorer_id].filter(Boolean))];
+  const ids = [...new Set([...(cfg.teamAPlayers || []), ...(cfg.teamBPlayers || []), cfg.teamA12thMan, cfg.teamB12thMan, row.creator_id, row.scorer_id].filter(Boolean))];
   const names = {};
   if (ids.length) {
     const ph = ids.map(() => '?').join(',');
@@ -534,14 +573,24 @@ async function scorecardPdf(env, row) {
     for (const u of rows.results) names[u.id] = u.name + (u.jersey_number ? ` #${u.jersey_number}` : '');
   }
   const nameOf = id => (names[id] || id)
-    + (id && (id === cfg.teamACaptain || id === cfg.teamBCaptain) ? ' (C)' : '');
+    + (id && (id === cfg.teamACaptain || id === cfg.teamBCaptain) ? ' (C)' : '')
+    + (id && (id === cfg.teamAWicketKeeper || id === cfg.teamBWicketKeeper) ? ' (WK)' : '');
   const named = text => String(text || '').replace(/BLCS-[A-Z0-9]+/g, id => nameOf(id));
   const lines = [
     { text: `${cfg.teamA} vs ${cfg.teamB}`, size: 18, bold: true, color: '1 0.8 0.145' },
     { text: `${cfg.overs} over match  |  Ball: ${cfg.ball || 'Tennis'}  |  Status: ${row.status}`, size: 10 },
   ];
-  if (cfg.venue) lines.push({ text: `Ground / Jagah: ${cfg.venue}`, size: 10 });
+  lines.push({ text: `Type: ${cfg.matchType === 'hundred' ? 'The Hundred (100 ball)' : cfg.matchType === 'box' ? 'Box Cricket' : 'Limited Overs'}  |  Pitch: ${cfg.pitchType || '-'}  |  Powerplay: ${cfg.powerplayOvers ? 'pehle ' + cfg.powerplayOvers + ' over' : 'Off'}  |  Ek bowler: ${cfg.oversPerBowler ? cfg.oversPerBowler + ' over tak' : 'koi hadd nahi'}`, size: 10 });
+  if (cfg.city || cfg.venue) lines.push({ text: `Sheher / Ground: ${[cfg.city, cfg.venue].filter(Boolean).join(' - ')}`, size: 10 });
   if (cfg.matchDateTime) lines.push({ text: `Tareekh aur Samay: ${formatMatchDateTime(cfg.matchDateTime)}`, size: 10 });
+  if (cfg.teamAWicketKeeper || cfg.teamBWicketKeeper)
+    lines.push({ text: `Wicket Keeper: ${cfg.teamA} - ${nameOf(cfg.teamAWicketKeeper)}, ${cfg.teamB} - ${nameOf(cfg.teamBWicketKeeper)}`, size: 10 });
+  if (cfg.teamA12thMan || cfg.teamB12thMan)
+    lines.push({ text: `12th Man: ${cfg.teamA} - ${nameOf(cfg.teamA12thMan)}, ${cfg.teamB} - ${nameOf(cfg.teamB12thMan)}`, size: 10 });
+  const off = cfg.officials || {};
+  const offText = [['Umpires', off.umpires], ['Scorers', off.scorers], ['Live Streamer', off.liveStreamer], ['Others', off.others]]
+    .filter(([, v]) => v).map(([k, v]) => k + ': ' + v).join('  |  ');
+  if (offText) lines.push({ text: offText, size: 10 });
   const toss = tossText(cfg);
   if (toss) lines.push({ text: toss, size: 10 });
   if (cfg.teamACaptain || cfg.teamBCaptain)
@@ -878,13 +927,14 @@ export default {
             u.jersey_number,(u.photo IS NOT NULL) AS has_photo,
             COUNT(s.match_id) AS c_matches, COALESCE(SUM(s.runs),0) AS c_runs, COALESCE(SUM(s.wickets),0) AS c_wickets,
             (SELECT COUNT(*) FROM matches m WHERE m.motm_player_id=u.id) AS c_motm,
-            (SELECT COUNT(*) FROM tournaments t WHERE t.mots_player_id=u.id) AS c_mots
+            (SELECT COUNT(*) FROM tournaments t WHERE t.mots_player_id=u.id) AS c_mots,
+            (SELECT MAX(m2.created_at) FROM player_match_stats s2 JOIN matches m2 ON m2.id=s2.match_id WHERE s2.player_id=u.id) AS last_played_at
           FROM users u LEFT JOIN player_match_stats s ON s.player_id=u.id
           WHERE u.name LIKE ? ESCAPE '\\' OR u.id LIKE ? ESCAPE '\\'
           GROUP BY u.id
           ORDER BY (u.id = ? COLLATE NOCASE) DESC, (u.name LIKE ? ESCAPE '\\') DESC, u.name COLLATE NOCASE
           LIMIT 20`).bind(like, like, raw, `${raw.replace(/[\\%_]/g, c => '\\' + c)}%`).all();
-        return json({ players: rows.results.map(u => ({ ...publicUser(u),
+        return json({ players: rows.results.map(u => ({ ...publicUser(u), lastPlayedAt: u.last_played_at || null,
           careerSummary: { matches: u.c_matches, runs: u.c_runs, wickets: u.c_wickets, motm: u.c_motm, mots: u.c_mots } })) });
       }
       // Poori website ka leaderboard — sabse zyada run / wicket (asal record se)
@@ -948,7 +998,7 @@ export default {
           .bind(me.id, now() - 86400e3).first();
         if (dayMatches.c >= 15) return err('Aaj ke match ki hadd poori ho gayi (15). Kal phir match banao.', 429);
         const c = cleanMatchConfig(body.config);
-        const all = [...c.teamAPlayers, ...c.teamBPlayers];
+        const all = [...c.teamAPlayers, ...c.teamBPlayers, c.teamA12thMan, c.teamB12thMan].filter(Boolean);
         if (new Set(all).size !== all.length) return err('Ek khiladi dono team mein nahi ho sakta');
         for (const pid of all) {
           if (!(await env.DB.prepare('SELECT id FROM users WHERE id=?').bind(pid).first()))
@@ -1002,7 +1052,7 @@ export default {
         if (action === 'approve-self') {
           if (!me) return err('Pehle login karo', 401);
           if (row.status !== 'pending_approval') return err('Match pehle se shuru ho chuka hai');
-          const all = [...cfg.teamAPlayers, ...cfg.teamBPlayers];
+          const all = [...cfg.teamAPlayers, ...cfg.teamBPlayers, cfg.teamA12thMan, cfg.teamB12thMan].filter(Boolean);
           if (!all.includes(me.id)) return err('Aap is match ke khiladi nahi ho', 403);
           approvals[me.id] = 1;
           await env.DB.prepare('UPDATE otps SET used=1 WHERE ref_id=? AND player_id=? AND used=0').bind(row.id, me.id).run();
@@ -1097,7 +1147,7 @@ export default {
         if (row.status === 'cancelled') return err('Match cancel ho gaya hai, ab scoring nahi hogi');
         if (action === 'start') {
           if (row.status !== 'pending_approval') return err('Match pehle se shuru ho chuka hai');
-          const all = [...cfg.teamAPlayers, ...cfg.teamBPlayers];
+          const all = [...cfg.teamAPlayers, ...cfg.teamBPlayers, cfg.teamA12thMan, cfg.teamB12thMan].filter(Boolean);
           const pending = all.filter(pid => !approvals[pid]);
           if (pending.length) return err(`Abhi ${pending.length} khiladiyon ka OTP approval baaki hai`);
           // Toss match banate waqt tay hua ho to wahi batting team pakki hai —

@@ -119,7 +119,9 @@ const captainBadge = '<span class="captainbadge" title="Captain" aria-label="Cap
 const captainMark = (captainId, pid) => captainId && pid === captainId ? captainBadge : '';
 // Match mein dono team ke captain — naam ke aage badge lagane ke liye
 const matchCaptainMark = (m, pid) => captainMark(m?.config?.teamACaptain, pid) || captainMark(m?.config?.teamBCaptain, pid);
-const pnameCap = (m, pid) => pname(pid) + matchCaptainMark(m, pid);
+const wkMark = (m, pid) => pid && (pid === m?.config?.teamAWicketKeeper || pid === m?.config?.teamBWicketKeeper)
+  ? '<span class="wkbadge" title="Wicket Keeper">WK</span>' : '';
+const pnameCap = (m, pid) => pname(pid) + matchCaptainMark(m, pid) + wkMark(m, pid);
 // Captain chunne ki haalat har picker ke liye (teamA/teamB/myTeam/tourney)
 const captainChoice = { teamA: null, teamB: null, tourney: null, myTeam: null };
 function captainOf(id) {
@@ -921,97 +923,7 @@ function nmMatchDetails() {
 }
 async function viewNewMatch(tournamentId = null, fixtureId = null) {
   if (!me) { app.innerHTML = '<div class="card">Match karwane ke liye pehle <a href="#/login">login</a> karo. Account nahi hai to <a href="#/player-banao">Player Banao</a> se free account banao.</div>'; return; }
-  chosen.teamA = [{ id: me.id, name: me.name }]; chosen.teamB = [];
-  captainChoice.teamA = me.id; captainChoice.teamB = null;
-  matchLogos = { A: null, B: null };
-  tossChoice = { mode: 'website', winner: null, callingTeam: 'A', call: 'heads', coinResult: null };
-  await loadMyTeams();
-  let fixture = null;
-  if (tournamentId && fixtureId) {
-    try {
-      const d = await api('/api/tournaments/' + tournamentId);
-      fixture = (d.fixtures || []).find(f => f.id === fixtureId);
-      if (fixture && fixture.teamA && fixture.teamB) {
-        await loadNames([...fixture.teamA.playerIds, ...fixture.teamB.playerIds]);
-        chosen.teamA = fixture.teamA.playerIds.map(pid => ({ id: pid, name: (playerInfo[pid] || {}).name || pid }));
-        chosen.teamB = fixture.teamB.playerIds.map(pid => ({ id: pid, name: (playerInfo[pid] || {}).name || pid }));
-        captainChoice.teamA = fixture.teamA.captainId || null;
-        captainChoice.teamB = fixture.teamB.captainId || null;
-        matchLogos = { A: fixture.teamA.logoId, B: fixture.teamB.logoId };
-      }
-    } catch { fixture = null; }
-  }
-  app.innerHTML = `<div class="nm-wrap">
-  <div class="nm-header"><span class="nm-ball" aria-hidden="true"></span>
-    <div class="nm-headtext"><h2>${tournamentId ? 'Tournament Match' : 'Normal Match'} Banao</h2><p>Apne match ko aasani se create karein</p></div>
-    <span class="nm-stripes" aria-hidden="true"></span></div>
-  <form id="matchform" class="nm-form">
-  <div class="nm-teams">
-    <section class="nm-teamcard">${nmSavedTeam('A')}
-      <label class="nm-teamlabel" for="teamAname">Team A ka Naam</label>
-      <span class="nm-inputwrap"><span class="nm-person">${nmPerson}</span><input name="teamA" id="teamAname" required placeholder="Jaise: Gaya Striker" oninput="updateTossTeamLabels()"></span>
-      <div id="logoAprev" class="nm-logoprev"></div></section>
-    <section class="nm-teamcard">${nmSavedTeam('B')}
-      <label class="nm-teamlabel" for="teamBname">Team B ka Naam</label>
-      <span class="nm-inputwrap"><span class="nm-person">${nmPerson}</span><input name="teamB" id="teamBname" required placeholder="Jaise: Sherghati Ki" oninput="updateTossTeamLabels()"></span>
-      <div id="logoBprev" class="nm-logoprev"></div></section>
-  </div>
-  <div class="nm-triple">
-    <section class="nm-minicard"><div class="nm-minilabel"><span class="nm-miniball purple"></span><label for="nm-overs">Overs</label></div>
-      <select id="nm-overs" name="overs">${[5,6,8,10,12,15,20,30,50].map(n => `<option${n===10?' selected':''}>${n}</option>`).join('')}</select></section>
-    <section class="nm-minicard"><div class="nm-minilabel"><span class="nm-people green">${nmPeople}</span><label for="nm-players">Ek Team mein Khiladi</label></div>
-      <select id="nm-players" name="playersPerTeam">${[5,6,7,8,9,10,11].map(n => `<option${n===11?' selected':''}>${n}</option>`).join('')}</select></section>
-    <section class="nm-minicard"><div class="nm-minilabel"><span class="nm-miniball orange"></span><label for="nm-ball">Ball</label></div>
-      <select id="nm-ball" name="ball"><option>Tennis</option><option>Leather</option></select></section>
-  </div>
-  ${nmMatchDetails()}
-  <section class="nm-rules"><div class="nm-ruleshead"><span class="nm-gavel" aria-hidden="true">🔨</span><h3>Match ke Apne Rules</h3><span class="nm-stripes small" aria-hidden="true"></span><span class="nm-gear" aria-hidden="true">⚙</span></div>
-  ${nmRule('bye', 'Bye ka run hai?')}
-  ${nmRule('noBallRun', 'No-Ball par 1 run hai?')}
-  ${nmRule('freeHit', 'Free Hit hai?')}
-  ${nmRule('wideRun', 'Wide par 1 run hai?')}
-  </section>
-  ${nmPlayerPicker('teamA', 'Team A ke Khiladi')}
-  ${nmPlayerPicker('teamB', 'Team B ke Khiladi')}
-  <div class="nm-otpnote"><span class="nm-bulb" aria-hidden="true">💡</span><p>Match banate hi har khiladi ke email par OTP jayega. Woh approve karega tabhi add hoga — bina ijazat kisi ki profile kharab nahi hogi.</p></div>
-  <button class="nm-submit" type="submit"><span aria-hidden="true">▶</span> Match Banao, OTP Bhejo <span aria-hidden="true">→</span></button></form></div>`;
-  renderChosen('teamA'); renderChosen('teamB');
-  if (fixture && fixture.teamA && fixture.teamB) {
-    document.getElementById('teamAname').value = fixture.teamA.name;
-    document.getElementById('teamBname').value = fixture.teamB.name;
-    document.getElementById('logoAprev').innerHTML = teamLogo(fixture.teamA.logoId) + `<div class="muted">${esc(fixture.teamA.name)}</div>`;
-    document.getElementById('logoBprev').innerHTML = teamLogo(fixture.teamB.logoId) + `<div class="muted">${esc(fixture.teamB.name)}</div>`;
-    updateTossTeamLabels();
-    toast('Fixture ki dono team aa gayi — toss karke Match Banao dabao');
-  }
-  consumePendingPick('teamA'); consumePendingPick('teamB');
-  document.getElementById('matchform').onsubmit = async e => {
-    e.preventDefault();
-    const fd = new FormData(e.target);
-    let toss;
-    if (tossChoice.mode === 'website') {
-      if (!tossChoice.winner) { toast('Pehle coin par tap karke website mein toss karo, ya dusra raasta chuno'); return; }
-      toss = { mode: 'website', winner: tossChoice.winner,
-        decision: document.getElementById('toss-decision').value,
-        callingTeam: tossChoice.callingTeam, call: tossChoice.call, coinResult: tossChoice.coinResult };
-    } else if (tossChoice.mode === 'outside') {
-      toss = { mode: 'outside', winner: document.getElementById('toss-outside-winner').value,
-        decision: document.getElementById('toss-outside-decision').value };
-    } else {
-      toss = { mode: 'skip', battingFirst: document.getElementById('toss-skip-batting').value };
-    }
-    const config = { teamA: fd.get('teamA'), teamB: fd.get('teamB'), overs: +fd.get('overs'),
-      playersPerTeam: +fd.get('playersPerTeam'), ball: fd.get('ball'),
-      venue: fd.get('venue'), matchDateTime: fd.get('matchDateTime'), toss,
-      teamAPlayers: chosen.teamA.map(p => p.id), teamBPlayers: chosen.teamB.map(p => p.id),
-      teamACaptain: captainOf('teamA'), teamBCaptain: captainOf('teamB'),
-      teamALogo: matchLogos.A, teamBLogo: matchLogos.B,
-      rules: { bye: !!fd.get('bye'), noBallRun: !!fd.get('noBallRun'), freeHit: !!fd.get('freeHit'), wideRun: !!fd.get('wideRun') } };
-    try {
-      const d = await post('/api/matches', { config, tournamentId, fixtureId });
-      toast(d.message); location.hash = '#/match/' + d.matchId; route();
-    } catch (err) { toast(err.message); }
-  };
+  await mfStart(tournamentId, fixtureId);
 }
 
 // ---------- Match screen (live + scoring) ----------
@@ -1027,19 +939,19 @@ const pavatar = (id, cls = 'small') => avatar(playerInfo[id] || { id, name: id }
 let currentMatchAccess = { id: null, isCreator: false, canScore: false };
 async function viewMatch(id) {
   const { match: m } = await api('/api/matches/' + id);
-  await loadNames([...m.config.teamAPlayers, ...m.config.teamBPlayers, m.creatorId, m.scorerId].filter(Boolean));
+  await loadNames([...m.config.teamAPlayers, ...m.config.teamBPlayers, m.config.teamA12thMan, m.config.teamB12thMan, m.creatorId, m.scorerId].filter(Boolean));
   const isCreator = !!(me && me.id === m.creatorId);
   const isScorer = !!(me && m.scorerId && me.id === m.scorerId);
   const canScore = isCreator || isScorer;
   currentMatchAccess = { id: m.id, isCreator, canScore };
   if (m.status === 'pending_approval') {
-    const all = [...m.config.teamAPlayers, ...m.config.teamBPlayers];
+    const all = [...m.config.teamAPlayers, ...m.config.teamBPlayers, m.config.teamA12thMan, m.config.teamB12thMan].filter(Boolean);
     const fixedFirst = battingFirstFromToss(m.config);
     app.innerHTML = `<div class="card"><h2>${teamLogo(m.config.teamALogo)} ${esc(m.config.teamA)} vs ${teamLogo(m.config.teamBLogo)} ${esc(m.config.teamB)}</h2>
     ${matchMetaHtml(m.config)}
     ${captainsLineHtml(m)}
     <p>Har khiladi ko approve karna hai — login karke <strong>ek tap mein</strong>, ya email par aaya OTP dal kar. Sab approve karein tab match shuru hoga.</p>
-    ${all.map(pid => `<div class="switch"><span class="playerline">${pavatar(pid)}<span>${pnameCap(m, pid)} <span class="chip">${esc(pid)}</span></span></span>
+    ${all.map(pid => `<div class="switch"><span class="playerline">${pavatar(pid)}<span>${pnameCap(m, pid)} <span class="chip">${esc(pid)}</span>${pid === m.config.teamA12thMan || pid === m.config.teamB12thMan ? ' <span class="chip">12th Man</span>' : ''}</span></span>
       ${m.approvals[pid] ? '<span style="color:var(--ok);font-weight:800">✓ Approved</span>'
         : `<span style="flex:0;text-align:right">
            ${me && me.id === pid ? `<button class="btn ok" onclick="approveMatchSelf('${m.id}')">✓ Ek Tap Approve</button><br>` : ''}
@@ -1051,15 +963,8 @@ async function viewMatch(id) {
     ${typeof youtubePanel === 'function' ? youtubePanel(m, canScore) : ''}
     ${isCreator ? captainsPanel(m) : ''}
     ${scorerPanel(m, isCreator)}
-    ${canScore ? `<hr><h3>Match Shuru Karo</h3>
-      ${fixedFirst ? `<p class="matchmeta">🏏 Toss ke hisaab se pehle batting: <strong>${esc(fixedFirst === 'A' ? m.config.teamA : m.config.teamB)}</strong></p>` : ''}
-      <label>Pehle batting kaun karega?</label><select id="batfirst" ${fixedFirst ? 'disabled' : ''}><option value="A"${fixedFirst === 'A' ? ' selected' : ''}>${esc(m.config.teamA)}</option><option value="B"${fixedFirst === 'B' ? ' selected' : ''}>${esc(m.config.teamB)}</option></select>
-      <label>Opener 1 (Striker)</label><select id="op1"></select>
-      <label>Opener 2</label><select id="op2"></select>
-      <label>Pehla Bowler</label><select id="fb"></select>
-      <button class="btn ok" style="width:100%" onclick="startMatch('${m.id}')">▶ Match Shuru Karo</button>` : ''}
+    ${canScore ? startInningsHtml(m, fixedFirst) : ''}
     </div>`;
-    if (canScore) fillStartSelects(m);
     return;
   }
   renderMatch(m, canScore, isCreator);
@@ -1073,8 +978,13 @@ async function viewMatch(id) {
 }
 function captainsLineHtml(m) {
   const a = m.config.teamACaptain, b = m.config.teamBCaptain;
-  if (!a && !b) return '';
-  return `<p class="matchmeta">👑 Captain: ${esc(m.config.teamA)} — <strong>${pname(a)}</strong>${captainBadge} • ${esc(m.config.teamB)} — <strong>${pname(b)}</strong>${captainBadge}</p>`;
+  const lines = [];
+  if (a || b) lines.push(`👑 Captain: ${esc(m.config.teamA)} — <strong>${pname(a)}</strong>${captainBadge} • ${esc(m.config.teamB)} — <strong>${pname(b)}</strong>${captainBadge}`);
+  if (m.config.teamAWicketKeeper || m.config.teamBWicketKeeper)
+    lines.push(`🧤 Wicket Keeper: ${esc(m.config.teamA)} — <strong>${pname(m.config.teamAWicketKeeper)}</strong> • ${esc(m.config.teamB)} — <strong>${pname(m.config.teamBWicketKeeper)}</strong>`);
+  if (m.config.teamA12thMan || m.config.teamB12thMan)
+    lines.push(`12th Man: ${esc(m.config.teamA)} — <strong>${pname(m.config.teamA12thMan)}</strong> • ${esc(m.config.teamB)} — <strong>${pname(m.config.teamB12thMan)}</strong>`);
+  return lines.map(l => `<p class="matchmeta">${l}</p>`).join('');
 }
 function captainsPanel(m) {
   const opts = (ids, cap) => ids.map(pid => `<option value="${pid}"${pid === cap ? ' selected' : ''}>${esc((playerInfo[pid] || {}).name || pid)}</option>`).join('');
@@ -1092,16 +1002,30 @@ async function saveCaptains(id) {
     toast('Dono team ke captain tay ho gaye'); viewMatch(id);
   } catch (e) { toast(e.message); }
 }
-function fillStartSelects(m) {
-  const fill = (el, ids) => document.getElementById(el).innerHTML = ids.map(pid => `<option value="${pid}">${pname(pid)}</option>`).join('');
-  const update = () => {
-    const first = document.getElementById('batfirst').value;
-    fill('op1', first === 'A' ? m.config.teamAPlayers : m.config.teamBPlayers);
-    fill('op2', first === 'A' ? m.config.teamAPlayers : m.config.teamBPlayers);
-    fill('fb', first === 'A' ? m.config.teamBPlayers : m.config.teamAPlayers);
-    document.getElementById('op2').selectedIndex = 1;
-  };
-  document.getElementById('batfirst').onchange = update; update();
+let rulesOpenFor = null;
+function startInningsHtml(m, fixedFirst) {
+  const cur = innPick[''] || (innPick[''] = {});
+  const first = fixedFirst || cur.batFirst || 'A';
+  cur.batFirst = first;
+  const batIds = first === 'A' ? m.config.teamAPlayers : m.config.teamBPlayers;
+  const bowlIds = first === 'A' ? m.config.teamBPlayers : m.config.teamAPlayers;
+  const batName = first === 'A' ? m.config.teamA : m.config.teamB;
+  const bowlName = first === 'A' ? m.config.teamB : m.config.teamA;
+  const allApproved = [...m.config.teamAPlayers, ...m.config.teamBPlayers,
+    m.config.teamA12thMan, m.config.teamB12thMan].filter(Boolean).every(pid => m.approvals[pid]);
+  return `<hr><h3>Innings Shuru Karo</h3>
+    ${fixedFirst ? `<p class="matchmeta">🏏 Toss ke hisaab se pehle batting: <strong>${esc(batName)}</strong></p>`
+      : `<label>Pehle batting kaun karega?</label><select id="batfirst" onchange="innPick[''].batFirst=this.value;route()">
+        <option value="A"${first === 'A' ? ' selected' : ''}>${esc(m.config.teamA)}</option>
+        <option value="B"${first === 'B' ? ' selected' : ''}>${esc(m.config.teamB)}</option></select>`}
+    <input type="hidden" id="batfirst-val" value="${first}">
+    ${inningsPickerHtml('', batIds, bowlIds, batName, bowlName)}
+    ${allApproved ? '' : '<p class="mf-note">Sab khiladiyon ka OTP approval poora hote hi Start Scoring chalega.</p>'}
+    <div class="mf-bottombar">
+      <button type="button" class="mf-schedule" onclick="rulesOpenFor=rulesOpenFor==='${m.id}'?null:'${m.id}';route()">Match Rules</button>
+      <button type="button" class="mf-nextbar" onclick="startMatch('${m.id}')">Start Scoring ▶</button>
+    </div>
+    ${rulesOpenFor === m.id ? matchRulesHtml(m) : ''}`;
 }
 async function approvePlayer(matchId, pid) {
   try { await post(`/api/matches/${matchId}/approve`, { playerId: pid, code: document.getElementById('otp-' + pid).value });
@@ -1109,7 +1033,7 @@ async function approvePlayer(matchId, pid) {
 }
 async function startMatch(id) {
   try {
-    await post(`/api/matches/${id}/start`, { battingFirst: document.getElementById('batfirst').value,
+    await post(`/api/matches/${id}/start`, { battingFirst: (document.getElementById('batfirst') || document.getElementById('batfirst-val')).value,
       openers: [document.getElementById('op1').value, document.getElementById('op2').value],
       firstBowler: document.getElementById('fb').value });
     viewMatch(id);
@@ -1129,7 +1053,7 @@ function renderMatch(m, canScore, isCreator = false) {
     ? (inn.superPart === 2 ? st.superTarget : null)
     : (st.current === 1 ? st.target : null);
   const needRun = chaseTarget ? chaseTarget - inn.runs : null;
-  const maxBalls = inn.maxBalls || m.config.overs * 6;
+  const maxBalls = inn.maxBalls || m.config.maxBallsPerInnings || m.config.overs * 6;
   const ballsLeft = maxBalls - inn.legalBalls;
   // Chalti YouTube video score update par band na ho — purana iframe bacha lo
   const oldYtFrame = document.getElementById('yt-frame');
@@ -1142,7 +1066,9 @@ function renderMatch(m, canScore, isCreator = false) {
   </div>
   <div class="center" style="margin-top:10px">
     ${m.status === 'live' ? `<span class="livebadge">${inn.phase === 'super' ? 'SUPER OVER LIVE' : 'LIVE'}</span>` : ['super_over','super_over_break'].includes(m.status) ? '<span class="livebadge">SUPER OVER</span>' : ''}
-    <div class="scorebig ${scoreSmall ? 'small' : ''}">${inn.runs}/${inn.wickets} <span class="muted" style="font-size:.45em">(${overs(inn.legalBalls)}/${maxBalls / 6})</span></div>
+    <div class="scorebig ${scoreSmall ? 'small' : ''}">${inn.runs}/${inn.wickets} <span class="muted" style="font-size:.45em">(${overs(inn.legalBalls)}/${m.config.matchType === 'hundred' && inn.phase !== 'super' ? '100 ball' : maxBalls / 6})</span></div>
+    ${m.config.powerplayOvers && inn.phase !== 'super' && inn.legalBalls < m.config.powerplayOvers * 6 && st.status === 'live'
+      ? `<div class="ppwrap"><span class="livebadge" style="background:var(--orange)">POWERPLAY — pehle ${m.config.powerplayOvers} over</span></div>` : ''}
     ${matchMetaHtml(m.config)}
     ${captainsLineHtml(m)}
     <div class="muted">${teamLogo(m.config.teamALogo, 'small')} ${esc(m.config.teamA)} vs ${teamLogo(m.config.teamBLogo, 'small')} ${esc(m.config.teamB)}${inn.freeHit ? ' • <strong style="color:var(--warn)">FREE HIT</strong>' : ''}
@@ -1228,8 +1154,12 @@ function scoringPad(m, inn) {
   }
   if (inn.needBowler) {
     const team = inn.bowlingTeam === 'A' ? m.config.teamAPlayers : m.config.teamBPlayers;
-    return `<div class="card"><h3>Over khatam! Naya bowler chuno</h3>
-      ${team.filter(pid => pid !== inn.prevBowlerId).map(pid => `<button class="btn ghost" style="margin:4px" onclick="sendBall('${m.id}',{type:'new_bowler',playerId:'${pid}'})">${pname(pid)}</button>`).join('')}</div>`;
+    const limit = m.config.oversPerBowler || 0;
+    const avail = team.filter(pid => pid !== inn.prevBowlerId
+      && !(limit && (inn.bowling[pid]?.balls || 0) >= limit * 6));
+    return `<div class="card"><h3>Over khatam! Naya bowler chuno${limit ? ` (ek bowler ${limit} over tak)` : ''}</h3>
+      ${avail.length ? avail.map(pid => `<button class="btn ghost" style="margin:4px" onclick="sendBall('${m.id}',{type:'new_bowler',playerId:'${pid}'})">${pname(pid)}${inn.bowling[pid] ? ` <small>(${overs(inn.bowling[pid].balls)} over)</small>` : ''}</button>`).join('')
+        : '<p class="muted">Sab bowler ki hadd poori ho gayi hai — setting mein overs per bowler badha kar naya match banao, ya Undo karo.</p>'}</div>`;
   }
   const r = m.config.rules;
   return `<div class="pad">
@@ -1238,8 +1168,8 @@ function scoringPad(m, inn) {
     <button onclick="sendBall('${m.id}',{type:'run',runs:2})">2</button>
     <button class="undo" onclick="undoBall('${m.id}')">UNDO</button>
     <button onclick="sendBall('${m.id}',{type:'run',runs:3})">3</button>
-    <button onclick="wagonMenu('${m.id}',4)">4<small>FOUR</small></button>
-    <button onclick="wagonMenu('${m.id}',6)">6<small>SIX</small></button>
+    <button onclick="wagonMenu('${m.id}',4,${m.config.wagonWheel !== false})">4<small>FOUR</small></button>
+    <button onclick="wagonMenu('${m.id}',6,${m.config.wagonWheel !== false})">6<small>SIX</small></button>
     <button class="out" onclick="wicketMenu('${m.id}')">OUT</button>
     <button class="extra" onclick="extraMenu('${m.id}','wide')">Wide</button>
     <button class="extra" onclick="extraMenu('${m.id}','noball')">No Ball</button>
@@ -1277,7 +1207,9 @@ function wicketKind(kind) {
   const { id, inn, cfg } = wicketState;
   if (kind === 'bowled' || kind === 'lbw' || kind === 'hitwicket')
     return sendBall(id, { type: 'wicket', kind });
-  const bowlTeam = inn.bowlingTeam === 'A' ? cfg.teamAPlayers : cfg.teamBPlayers;
+  let bowlTeam = inn.bowlingTeam === 'A' ? cfg.teamAPlayers : cfg.teamBPlayers;
+  const wkId = inn.bowlingTeam === 'A' ? cfg.teamAWicketKeeper : cfg.teamBWicketKeeper;
+  if (kind === 'stumped' && wkId) bowlTeam = [wkId, ...bowlTeam.filter(pid => pid !== wkId)];
   const fielderBtns = bowlTeam.map(pid =>
     `<button class="btn ghost" style="margin:4px" onclick="wicketFielder('${kind}','${pid}')">${pavatar(pid)} ${pname(pid)}</button>`).join('');
   if (kind === 'caught') document.getElementById('wicketbox').innerHTML =
@@ -1311,12 +1243,16 @@ function secondInningsForm(m) {
   const first = m.state.innings[0];
   const batTeam = first.bowlingTeam === 'A' ? m.config.teamAPlayers : m.config.teamBPlayers;
   const bowlTeam = first.bowlingTeam === 'A' ? m.config.teamBPlayers : m.config.teamAPlayers;
-  const opts = ids => ids.map(pid => `<option value="${pid}">${pname(pid)}</option>`).join('');
+  const batName = first.bowlingTeam === 'A' ? m.config.teamA : m.config.teamB;
+  const bowlName = first.bowlingTeam === 'A' ? m.config.teamB : m.config.teamA;
   return `<div class="card"><h3>Pehli innings khatam — Target ${m.state.target}</h3>
-    <label>Opener 1</label><select id="s-op1">${opts(batTeam)}</select>
-    <label>Opener 2</label><select id="s-op2">${opts(batTeam)}</select>
-    <label>Pehla Bowler</label><select id="s-fb">${opts(bowlTeam)}</select>
-    <button class="btn ok" style="width:100%" onclick="startSecond('${m.id}')">Dusri Innings Shuru Karo</button></div>`;
+    <p class="muted">Dusri innings: <strong>${esc(batName)}</strong> batting karegi.</p>
+    ${inningsPickerHtml('s-', batTeam, bowlTeam, batName, bowlName)}
+    <div class="mf-bottombar">
+      <button type="button" class="mf-schedule" onclick="rulesOpenFor=rulesOpenFor==='${m.id}'?null:'${m.id}';route()">Match Rules</button>
+      <button type="button" class="mf-nextbar" onclick="startSecond('${m.id}')">Start Scoring ▶</button>
+    </div>
+    ${rulesOpenFor === m.id ? matchRulesHtml(m) : ''}</div>`;
 }
 async function startSecond(id) {
   const body = { openers: [document.getElementById('s-op1').value, document.getElementById('s-op2').value], firstBowler: document.getElementById('s-fb').value };
@@ -1333,16 +1269,18 @@ function superOverForm(m) {
   const batTeam = battingTeam === 'A' ? m.config.teamAPlayers : m.config.teamBPlayers;
   const bowlTeam = battingTeam === 'A' ? m.config.teamBPlayers : m.config.teamAPlayers;
   const batName = battingTeam === 'A' ? m.config.teamA : m.config.teamB;
-  const opts = ids => ids.map(pid => `<option value="${pid}">${pname(pid)}</option>`).join('');
+  const bowlName = battingTeam === 'A' ? m.config.teamB : m.config.teamA;
   const title = m.status === 'super_over_break'
     ? `Super Over — ${esc(batName)} ko jeet ke liye ${m.state.superTarget} run chahiye`
     : `⚡ Match Tie — Super Over ${m.state.superRound > 1 ? m.state.superRound + ' ' : ''}shuru karo`;
   return `<div class="card superovercard"><h3>${title}</h3>
     <p class="muted">1 over, zyada se zyada 2 wicket. Pehle batting: <strong>${esc(batName)}</strong>. Super Over ke run/wicket career record mein nahi judenge.</p>
-    <label>Opener 1</label><select id="so-op1">${opts(batTeam)}</select>
-    <label>Opener 2</label><select id="so-op2">${opts(batTeam)}</select>
-    <label>Bowler</label><select id="so-fb">${opts(bowlTeam)}</select>
-    <button class="btn ok" style="width:100%" onclick="startSuperOver('${m.id}')">⚡ Super Over Shuru Karo</button></div>`;
+    ${inningsPickerHtml('so-', batTeam, bowlTeam, batName, bowlName)}
+    <div class="mf-bottombar">
+      <button type="button" class="mf-schedule" onclick="rulesOpenFor=rulesOpenFor==='${m.id}'?null:'${m.id}';route()">Match Rules</button>
+      <button type="button" class="mf-nextbar" onclick="startSuperOver('${m.id}')">⚡ Super Over Shuru Karo</button>
+    </div>
+    ${rulesOpenFor === m.id ? matchRulesHtml(m) : ''}</div>`;
 }
 async function startSuperOver(id) {
   const op1 = document.getElementById('so-op1').value;
@@ -1471,4 +1409,4 @@ if ('serviceWorker' in navigator) {
 }
 (async () => { me = (await api('/api/me').catch(() => ({}))).user || null; route(); flushQueue(); })();
 
-// version: 20261225-35-player-banao
+// version: 20261225-36-match-flow

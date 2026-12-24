@@ -6,7 +6,8 @@
 // ---------- Wagon Wheel ----------
 // 8 disha: 0 Third Man, 1 Point, 2 Cover, 3 Long Off, 4 Long On, 5 Mid Wicket, 6 Square Leg, 7 Fine Leg
 const WAGON_ZONES = ['Third Man', 'Point', 'Cover', 'Long Off', 'Long On', 'Mid Wicket', 'Square Leg', 'Fine Leg'];
-function wagonMenu(id, runs) {
+function wagonMenu(id, runs, wagonOn = true) {
+  if (!wagonOn) return sendBall(id, { type: 'run', runs });
   const box = document.getElementById('wicketbox');
   if (!box) return sendBall(id, { type: 'run', runs });
   box.innerHTML = `<div class="card"><h3>${runs === 4 ? 'CHAUKA' : 'CHHAKKA'} kahan gaya? (Wagon Wheel)</h3>

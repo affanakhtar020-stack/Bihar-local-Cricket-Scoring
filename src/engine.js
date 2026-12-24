@@ -84,7 +84,7 @@ function label(ev) {
 export function applyEvent(state, cfg, ev) {
   if (state.status === 'complete') throw new Error('Match khatam ho chuka hai');
   const inn = state.innings[state.current];
-  const maxBalls = inn.maxBalls || cfg.overs * 6;
+  const maxBalls = inn.maxBalls || cfg.maxBallsPerInnings || cfg.overs * 6;
   const teamSize = cfg.playersPerTeam;
 
   if (ev.type === 'new_batsman') {
@@ -105,6 +105,9 @@ export function applyEvent(state, cfg, ev) {
   if (ev.type === 'new_bowler') {
     if (!inn.needBowler) throw new Error('Abhi naya bowler nahi chahiye');
     if (ev.playerId === inn.prevBowlerId) throw new Error('Ek bowler lagatar do over nahi daal sakta');
+    if (inn.phase !== 'super' && cfg.oversPerBowler > 0
+        && (inn.bowling[ev.playerId]?.balls || 0) >= cfg.oversPerBowler * 6)
+      throw new Error(`Is bowler ke ${cfg.oversPerBowler} over poore ho gaye hain — dusra bowler chuno`);
     inn.bowlerId = ev.playerId; bowl(inn, ev.playerId); inn.needBowler = false;
     return state;
   }
@@ -112,6 +115,7 @@ export function applyEvent(state, cfg, ev) {
   // naya target = pehli innings ke run x (naye overs / kul overs) + 1 (official DLS nahi)
   if (ev.type === 'rain') {
     if (inn.phase === 'super') throw new Error('Super Over mein baarish ka hisaab nahi lagega');
+    if (cfg.matchType === 'hundred') throw new Error('The Hundred mein baarish par overs kam nahi hote — 100 ball pakki hai');
     const newOvers = Math.round(Number(ev.newOvers));
     if (!Number.isInteger(newOvers) || newOvers < 1 || newOvers >= cfg.overs)
       throw new Error(`Baarish ke baad overs 1 se ${cfg.overs - 1} ke beech rakho`);

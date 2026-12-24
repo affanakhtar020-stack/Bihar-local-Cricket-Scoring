@@ -216,8 +216,17 @@ function battingFirstFromToss(cfg) {
   return t.decision === 'bat' ? t.winner : (t.winner === 'A' ? 'B' : 'A');
 }
 function matchMetaText(cfg) {
-  return [cfg.venue ? `Ground: ${cfg.venue}` : '',
+  const type = cfg.matchType === 'hundred' ? 'The Hundred (100 ball)'
+    : cfg.matchType === 'box' ? 'Box Cricket' : cfg.matchType ? 'Limited Overs' : '';
+  const off = cfg.officials || {};
+  return [type,
+    cfg.city ? cfg.city : '',
+    cfg.venue ? `Ground: ${cfg.venue}` : '',
     cfg.matchDateTime ? formatMatchDateTime(cfg.matchDateTime) : '',
+    cfg.ball ? cfg.ball + ' ball' : '',
+    cfg.pitchType ? cfg.pitchType + ' pitch' : '',
+    cfg.powerplayOvers ? `Powerplay pehle ${cfg.powerplayOvers} over` : '',
+    off.umpires ? 'Umpire: ' + off.umpires : '',
     tossText(cfg)].filter(Boolean).join(' • ');
 }
 function matchMetaHtml(cfg) {
@@ -228,7 +237,7 @@ function scoreLine(m) {
   if (!m.state) return '<span class="muted">Approval baaki hai</span>';
   const inn = m.state.innings[m.state.current];
   const team = inn.battingTeam === 'A' ? m.config.teamA : m.config.teamB;
-  const maxOvers = inn.maxBalls ? inn.maxBalls / 6 : m.config.overs;
+  const maxOvers = m.config.matchType === 'hundred' && inn.phase !== 'super' ? '100 ball' : (inn.maxBalls ? inn.maxBalls / 6 : m.config.overs);
   const target = inn.phase === 'super'
     ? (inn.superPart === 2 ? m.state.superTarget : null)
     : (m.state.current === 1 ? m.state.target : null);
@@ -254,7 +263,7 @@ const HP_TROPHY = `<svg viewBox="0 0 120 150" aria-hidden="true"><defs>
   <rect x="46" y="113" width="28" height="12" rx="2" fill="url(#hpgold)"/>
   <g fill="#3A2403"><circle cx="60" cy="34" r="5"/><path d="M60 39l-3 14 7 10 3-2-5-9 4-8 9-6-2-4-10 5z"/><path d="M66 34l14-12 3 3-13 13z"/></g>
   <path d="M34 24q-4 22 8 36" stroke="rgba(255,255,255,.75)" stroke-width="5" fill="none" stroke-linecap="round"/></svg>`;
-const HP_BATBALL = `<img src="/logo.png?v=20261225-35-player-banao" alt="Bihar Local Cricket logo" width="92" height="92">`;
+const HP_BATBALL = `<img src="/logo.png?v=20261225-36-match-flow" alt="Bihar Local Cricket logo" width="92" height="92">`;
 function homeMatchRow(m) {
   const inn = m.state ? m.state.innings[m.state.current] : null;
   const score = inn ? `${inn.runs}/${inn.wickets} <small>(${overs(inn.legalBalls)} Ov)</small>` : '<small>Approval baaki</small>';
