@@ -643,3 +643,49 @@ body{padding-bottom:calc(76px + var(--sab))}
   .tosstabs { grid-template-columns: 1fr; }
   .tosstab { text-align: left; padding: 9px 11px; }
 }
+
+/* YouTube Live + patla scorecard — demo photo jaisa, ek percent change nahi */
+.ytblock{margin:12px 0}
+.ytframewrap{position:relative;aspect-ratio:16/9;background:#000;border-radius:14px 14px 0 0;overflow:hidden}
+.ytframewrap iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.ytlive{position:absolute;top:10px;left:10px;z-index:2;background:#E62117;color:#fff;font-weight:800;
+  font-size:13px;letter-spacing:.5px;padding:5px 12px;border-radius:8px;pointer-events:none}
+.streamcard{container-type:inline-size;display:grid;grid-template-columns:37% 26% 37%;
+  font-family:Arial,Helvetica,sans-serif;color:#001A38;line-height:1.2;text-align:left}
+.sc-left,.sc-right{background:#fff;min-width:0}
+.sc-team{font-size:clamp(10px,2.4cqw,26px);font-weight:800;text-transform:uppercase;letter-spacing:.02em;
+  padding:.42em .6em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sc-team-bat{background:#001A38;color:#FFB400}
+.sc-team-bowl{background:#FFB400;color:#001A38;text-align:right}
+.sc-bat{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:.55em;align-items:baseline;
+  padding:.3em .6em;font-size:clamp(11px,2.7cqw,30px)}
+.sc-left .sc-bat:nth-child(2){border-bottom:1px solid #DCE3EE}
+.sc-name{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.sc-runs{font-weight:800;font-variant-numeric:tabular-nums}
+.sc-balls{color:#6B7A90;font-variant-numeric:tabular-nums}
+.sc-mid{background:#001A38;color:#fff;text-align:center;min-width:0;display:flex;flex-direction:column;justify-content:center;
+  clip-path:polygon(7% 0,93% 0,100% 100%,0 100%)}
+.sc-score{font-size:clamp(20px,5.2cqw,58px);font-weight:900;line-height:1.08;padding-top:.1em;
+  font-variant-numeric:tabular-nums;white-space:nowrap}
+.sc-over{color:#FFB400;font-size:clamp(9px,2.1cqw,23px);font-weight:800;padding:0 .4em .55em;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sc-bowler{display:flex;justify-content:space-between;gap:.55em;align-items:baseline;
+  padding:.3em .6em;font-size:clamp(11px,2.7cqw,30px)}
+.sc-fig{font-weight:800;font-variant-numeric:tabular-nums}
+.sc-overballs{display:flex;justify-content:space-between;align-items:center;gap:.5em;padding:.15em .6em .4em}
+.sc-ballsrow{display:flex;gap:.28em;flex-wrap:nowrap}
+.sc-ball{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;
+  width:clamp(16px,3.4cqw,36px);height:clamp(16px,3.4cqw,36px);border-radius:50%;
+  background:#001A38;color:#fff;font-size:clamp(8px,1.8cqw,20px);font-weight:800}
+.sc-ball.four{background:#159947}.sc-ball.six{background:#7B2CBF}
+.sc-ball.w{background:#E62117}.sc-ball.extra{background:#FF8A1E}
+.sc-ball.dot{background:#fff;color:#001A38;border:2px solid #9FB0C6}
+.sc-ball.empty{background:#fff;border:2px solid #9FB0C6}
+.sc-overlabel{color:#6B7A90;font-size:clamp(8px,1.8cqw,19px);white-space:nowrap}
+.sc-strip{grid-column:1/-1;background:#FFB400;color:#001A38;display:flex;justify-content:space-between;
+  align-items:center;gap:1em;padding:.32em .6em;border-radius:0 0 12px 12px;
+  font-size:clamp(10px,2.2cqw,24px)}
+.sc-brand{display:flex;align-items:center;gap:.45em;font-weight:800;white-space:nowrap;overflow:hidden}
+.sc-brand img{height:1.55em;width:auto;border-radius:3px}
+.sc-owner{font-weight:800;white-space:nowrap}
+.ytpanel{text-align:left}

@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bihar Local Cricket Scoring — Live Scorecard Overlay</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" type="image/png" href="/favicon.png">
+<style>
+/* Stream overlay: transparent background, sirf patla scorecard neeche chipka.
+   Stream app (OBS aadi) mein browser source mein ye link lagao. */
+html,body{margin:0;padding:0;background:transparent;overflow:hidden}
+#wrap{position:fixed;left:2vw;right:2vw;bottom:2.5vh}
+.streamcard{container-type:inline-size;display:grid;grid-template-columns:37% 26% 37%;
+  font-family:Arial,Helvetica,sans-serif;color:#001A38;line-height:1.2;text-align:left}
+.sc-left,.sc-right{background:#fff;min-width:0}
+.sc-team{font-size:clamp(10px,2.4cqw,26px);font-weight:800;text-transform:uppercase;letter-spacing:.02em;
+  padding:.42em .6em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sc-team-bat{background:#001A38;color:#FFB400}
+.sc-team-bowl{background:#FFB400;color:#001A38;text-align:right}
+.sc-bat{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:.55em;align-items:baseline;
+  padding:.3em .6em;font-size:clamp(11px,2.7cqw,30px)}
+.sc-left .sc-bat:nth-child(2){border-bottom:1px solid #DCE3EE}
+.sc-name{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.sc-runs{font-weight:800;font-variant-numeric:tabular-nums}
+.sc-balls{color:#6B7A90;font-variant-numeric:tabular-nums}
+.sc-mid{background:#001A38;color:#fff;text-align:center;min-width:0;display:flex;flex-direction:column;justify-content:center;
+  clip-path:polygon(7% 0,93% 0,100% 100%,0 100%)}
+.sc-score{font-size:clamp(20px,5.2cqw,58px);font-weight:900;line-height:1.08;padding-top:.1em;
+  font-variant-numeric:tabular-nums;white-space:nowrap}
+.sc-over{color:#FFB400;font-size:clamp(9px,2.1cqw,23px);font-weight:800;padding:0 .4em .55em;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sc-bowler{display:flex;justify-content:space-between;gap:.55em;align-items:baseline;
+  padding:.3em .6em;font-size:clamp(11px,2.7cqw,30px)}
+.sc-fig{font-weight:800;font-variant-numeric:tabular-nums}
+.sc-overballs{display:flex;justify-content:space-between;align-items:center;gap:.5em;padding:.15em .6em .4em}
+.sc-ballsrow{display:flex;gap:.28em;flex-wrap:nowrap}
+.sc-ball{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;
+  width:clamp(16px,3.4cqw,36px);height:clamp(16px,3.4cqw,36px);border-radius:50%;
+  background:#001A38;color:#fff;font-size:clamp(8px,1.8cqw,20px);font-weight:800}
+.sc-ball.four{background:#159947}.sc-ball.six{background:#7B2CBF}
+.sc-ball.w{background:#E62117}.sc-ball.extra{background:#FF8A1E}
+.sc-ball.dot{background:#fff;color:#001A38;border:2px solid #9FB0C6}
+.sc-ball.empty{background:#fff;border:2px solid #9FB0C6}
+.sc-overlabel{color:#6B7A90;font-size:clamp(8px,1.8cqw,19px);white-space:nowrap}
+.sc-strip{grid-column:1/-1;background:#FFB400;color:#001A38;display:flex;justify-content:space-between;
+  align-items:center;gap:1em;padding:.32em .6em;border-radius:0 0 12px 12px;
+  font-size:clamp(10px,2.2cqw,24px);font-family:Arial,Helvetica,sans-serif}
+.sc-brand{display:flex;align-items:center;gap:.45em;font-weight:800;white-space:nowrap;overflow:hidden}
+.sc-brand img{height:1.55em;width:auto;border-radius:3px}
+.sc-owner{font-weight:800;white-space:nowrap}
+.waiting{background:#001A38;color:#fff;border-radius:12px 12px 0 0;text-align:center;
+  font-family:Arial,Helvetica,sans-serif;font-weight:800;padding:.7em 1em;
+  font-size:clamp(13px,2.6cqw,28px);container-type:inline-size}
+</style>
+</head>
+<body>
+<div id="wrap"></div>
+<script>
+// Overlay: /overlay/<matchId> — score badalte hi card apne aap badalta hai (1.5 second check)
+const matchId = (location.pathname.split('/').filter(Boolean)[1] || '')
+  || new URLSearchParams(location.search).get('match') || '';
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const overs = b => Math.floor(b / 6) + '.' + (b % 6);
+const names = {};
+let lastUpdated = null;
+async function loadNames(ids) {
+  for (const id of ids) if (id && !names[id]) {
+    try { names[id] = (await (await fetch('/api/players/' + id)).json()).player.name; }
+    catch { names[id] = id; }
+  }
+}
+const plainName = id => esc(names[id] || id);
+function streamBall(b) {
+  const cls = b === 'W' ? 'w' : b === '4' ? 'four' : b === '6' ? 'six'
+    : /[A-Za-z]/.test(b) ? 'extra' : b === '0' ? 'dot' : 'run';
+  return '<span class="sc-ball ' + cls + '">' + esc(b) + '</span>';
+}
+function stripHtml() {
+  return '<div class="sc-strip"><span class="sc-brand"><img src="/logo.png" alt=""> Bihar Local Cricket Scoring</span>' +
+    '<span class="sc-owner">Owner: Affan Ansari</span></div>';
+}
+function cardHtml(m) {
+  const st = m.state;
+  if (!st) {
+    return '<div class="waiting">' + esc(m.config.teamA) + ' vs ' + esc(m.config.teamB) +
+      ' — Match shuru hone wala hai</div>' +
+      '<div class="streamcard">' + stripHtml() + '</div>';
+  }
+  const inn = st.innings[st.current];
+  const batTeam = inn.battingTeam === 'A' ? m.config.teamA : m.config.teamB;
+  const bowlTeam = inn.bowlingTeam === 'A' ? m.config.teamA : m.config.teamB;
+  const batLine = pid => {
+    const b = inn.batting[pid] || { runs: 0, balls: 0 };
+    const star = pid === inn.strikerId;
+    return '<div class="sc-bat"><span class="sc-name">' + plainName(pid) + (star ? ' *' : '') + '</span>' +
+      '<span class="sc-runs">' + b.runs + (star ? '*' : '') + '</span>' +
+      '<span class="sc-balls">(' + b.balls + ')</span></div>';
+  };
+  const bw = inn.bowling[inn.bowlerId] || { runs: 0, wickets: 0 };
+  const target = inn.phase === 'super'
+    ? (inn.superPart === 2 ? st.superTarget : null)
+    : (st.current === 1 ? st.target : null);
+  const overText = inn.phase === 'super' ? 'Super Over ' + overs(inn.legalBalls) : 'Over ' + overs(inn.legalBalls);
+  const balls = (inn.overBalls.length ? inn.overBalls : inn.lastOverBalls) || [];
+  const empties = Math.max(0, 6 - balls.length);
+  return '<div class="streamcard" aria-label="Live scorecard">' +
+    '<div class="sc-left"><div class="sc-team sc-team-bat">' + esc(batTeam) + '</div>' +
+      batLine(inn.strikerId) + batLine(inn.nonStrikerId) + '</div>' +
+    '<div class="sc-mid"><div class="sc-score">' + inn.runs + '-' + inn.wickets + '</div>' +
+      '<div class="sc-over">' + overText + (target ? ' &nbsp;•&nbsp; Target ' + target
+        : ' &nbsp;•&nbsp; ' + m.config.overs + ' Over Match') + '</div></div>' +
+    '<div class="sc-right"><div class="sc-team sc-team-bowl">' + esc(bowlTeam) + '</div>' +
+      '<div class="sc-bowler"><span class="sc-name">' + plainName(inn.bowlerId) + '</span>' +
+      '<span class="sc-fig">' + bw.wickets + '-' + bw.runs + '</span></div>' +
+      '<div class="sc-overballs"><span class="sc-ballsrow">' + balls.map(streamBall).join('') +
+      '<span class="sc-ball empty"></span>'.repeat(empties) + '</span>' +
+      '<span class="sc-overlabel">Is over ki balls</span></div></div>' +
+    stripHtml() + '</div>';
+}
+async function refresh() {
+  if (!matchId) return;
+  try {
+    const d = await (await fetch('/api/matches/' + matchId)).json();
+    const m = d.match;
+    if (!m || m.updatedAt === lastUpdated) return;
+    lastUpdated = m.updatedAt;
+    await loadNames([...m.config.teamAPlayers, ...m.config.teamBPlayers]);
+    document.getElementById('wrap').innerHTML = cardHtml(m);
+  } catch { /* net gaya to purana card waisa hi rahega */ }
+}
+refresh();
+setInterval(refresh, 1500);
+</script>
+</body>
+</html>

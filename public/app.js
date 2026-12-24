@@ -403,7 +403,7 @@ const HP_TROPHY = `<svg viewBox="0 0 120 150" aria-hidden="true"><defs>
   <rect x="46" y="113" width="28" height="12" rx="2" fill="url(#hpgold)"/>
   <g fill="#3A2403"><circle cx="60" cy="34" r="5"/><path d="M60 39l-3 14 7 10 3-2-5-9 4-8 9-6-2-4-10 5z"/><path d="M66 34l14-12 3 3-13 13z"/></g>
   <path d="M34 24q-4 22 8 36" stroke="rgba(255,255,255,.75)" stroke-width="5" fill="none" stroke-linecap="round"/></svg>`;
-const HP_BATBALL = `<img src="/logo.png?v=20261224-26-4kaam" alt="Bihar Local Cricket logo" width="92" height="92">`;
+const HP_BATBALL = `<img src="/logo.png?v=20261224-27-livestream" alt="Bihar Local Cricket logo" width="92" height="92">`;
 function homeMatchRow(m) {
   const inn = m.state ? m.state.innings[m.state.current] : null;
   const score = inn ? `${inn.runs}/${inn.wickets} <small>(${overs(inn.legalBalls)} Ov)</small>` : '<small>Approval baaki</small>';
@@ -1008,6 +1008,103 @@ async function searchScorer(matchId) {
       || '<p class="muted">Nahi mila. Bina Player ID koi scorer nahi banega.</p>';
   } catch (e) { toast(e.message); }
 }
+
+// ---------- YouTube Live + patla scorecard (demo photo jaisa) ----------
+// Card bilkul demo jaisa: left batting team + dono batsman, beech score-over-target,
+// right bowling team + bowler + is over ki balls gole mein, neeche peeli patti
+// par BLC logo ke saath Bihar Local Cricket Scoring naam.
+const plainName = id => esc((playerInfo[id] || {}).name || id);
+function streamBall(b) {
+  const cls = b === 'W' ? 'w' : b === '4' ? 'four' : b === '6' ? 'six'
+    : /[A-Za-z]/.test(b) ? 'extra' : b === '0' ? 'dot' : 'run';
+  return `<span class="sc-ball ${cls}">${esc(b)}</span>`;
+}
+function streamCardHtml(m) {
+  const st = m.state; if (!st) return '';
+  const inn = st.innings[st.current];
+  const batTeam = inn.battingTeam === 'A' ? m.config.teamA : m.config.teamB;
+  const bowlTeam = inn.bowlingTeam === 'A' ? m.config.teamA : m.config.teamB;
+  const batLine = pid => {
+    const b = inn.batting[pid] || { runs: 0, balls: 0 };
+    const star = pid === inn.strikerId;
+    return `<div class="sc-bat"><span class="sc-name">${plainName(pid)}${star ? ' *' : ''}</span>
+      <span class="sc-runs">${b.runs}${star ? '*' : ''}</span><span class="sc-balls">(${b.balls})</span></div>`;
+  };
+  const bw = inn.bowling[inn.bowlerId] || { runs: 0, wickets: 0 };
+  const target = inn.phase === 'super'
+    ? (inn.superPart === 2 ? st.superTarget : null)
+    : (st.current === 1 ? st.target : null);
+  const overText = inn.phase === 'super' ? `Super Over ${overs(inn.legalBalls)}` : `Over ${overs(inn.legalBalls)}`;
+  const balls = (inn.overBalls.length ? inn.overBalls : inn.lastOverBalls) || [];
+  const empties = Math.max(0, 6 - balls.length);
+  return `<div class="streamcard" aria-label="Live scorecard">
+    <div class="sc-left">
+      <div class="sc-team sc-team-bat">${esc(batTeam)}</div>
+      ${batLine(inn.strikerId)}${batLine(inn.nonStrikerId)}
+    </div>
+    <div class="sc-mid">
+      <div class="sc-score">${inn.runs}-${inn.wickets}</div>
+      <div class="sc-over">${overText}${target ? ` &nbsp;•&nbsp; Target ${target}` : ` &nbsp;•&nbsp; ${m.config.overs} Over Match`}</div>
+    </div>
+    <div class="sc-right">
+      <div class="sc-team sc-team-bowl">${esc(bowlTeam)}</div>
+      <div class="sc-bowler"><span class="sc-name">${plainName(inn.bowlerId)}</span>
+        <span class="sc-fig">${bw.wickets}-${bw.runs}</span></div>
+      <div class="sc-overballs"><span class="sc-ballsrow">${balls.map(streamBall).join('')}${'<span class="sc-ball empty"></span>'.repeat(empties)}</span>
+        <span class="sc-overlabel">Is over ki balls</span></div>
+    </div>
+    <div class="sc-strip"><span class="sc-brand"><img src="/logo.png" alt=""> Bihar Local Cricket Scoring</span>
+      <span class="sc-owner">Owner: Affan Ansari</span></div>
+  </div>`;
+}
+function youtubeBlockHtml(m) {
+  if (!m.youtubeVideoId) return '';
+  return `<section class="ytblock">
+    <div class="ytframewrap">
+      ${['live', 'innings_break', 'super_over', 'super_over_break'].includes(m.status) ? '<span class="ytlive">● LIVE</span>' : ''}
+      <iframe id="yt-frame" data-vid="${esc(m.youtubeVideoId)}" title="YouTube Live Video"
+        src="https://www.youtube-nocookie.com/embed/${esc(m.youtubeVideoId)}?rel=0&playsinline=1"
+        allow="accelerometer; autoplay; encrypted-media; picture-in-picture" allowfullscreen
+        referrerpolicy="strict-origin-when-cross-origin"></iframe>
+    </div>
+    ${streamCardHtml(m)}
+  </section>`;
+}
+function youtubePanel(m, canScore) {
+  if (!canScore || m.status === 'cancelled') return '';
+  const overlayUrl = location.origin + '/overlay/' + m.id;
+  return `<section class="card ytpanel"><h3>📺 YouTube Live</h3>
+    <p class="muted">Apne phone se YouTube par live karo aur us live ka link yahan lagao — match page par score ke saath live video dikhega, video ke neeche patla scorecard chipka rahega.</p>
+    <label for="yt-url-input">YouTube live link</label>
+    <div class="row"><input id="yt-url-input" inputmode="url" placeholder="https://www.youtube.com/live/..."
+      value="${esc(m.youtubeUrl || '')}">
+    <button type="button" class="btn" style="flex:0" onclick="saveYoutube('${m.id}')">${m.youtubeUrl ? 'Badlo' : 'Lagao'}</button></div>
+    ${m.youtubeUrl ? `<button type="button" class="btn ghost" onclick="removeYoutube('${m.id}')">Live Link Hatao</button>` : ''}
+    <p class="muted" style="margin-top:12px"><strong>Overlay link</strong> — live karne wala stream app (OBS aadi) mein browser source mein ye link lagaye, to YouTube video par bhi yehi patla scorecard dikhega. Score badalte hi card apne aap badlega.</p>
+    <div class="row"><input id="overlay-url" readonly value="${esc(overlayUrl)}">
+    <button type="button" class="btn ghost" style="flex:0" onclick="copyOverlayLink()">Link Copy Karo</button></div>
+    <a class="btn ghost" href="${esc(overlayUrl)}" target="_blank" rel="noopener">Overlay Kholo</a>
+  </section>`;
+}
+async function saveYoutube(matchId) {
+  const url = document.getElementById('yt-url-input').value;
+  try {
+    const d = await post(`/api/matches/${matchId}/youtube`, { url });
+    toast(d.message || 'YouTube live link lag gaya'); viewMatch(matchId);
+  } catch (e) { toast(e.message); }
+}
+async function removeYoutube(matchId) {
+  try {
+    const d = await post(`/api/matches/${matchId}/youtube`, { url: '' });
+    toast(d.message || 'Live link hata diya'); viewMatch(matchId);
+  } catch (e) { toast(e.message); }
+}
+async function copyOverlayLink() {
+  const el = document.getElementById('overlay-url');
+  try { await navigator.clipboard.writeText(el.value); toast('Overlay link copy ho gaya'); }
+  catch { el.select(); toast('Link chuna gaya hai — copy kar lo'); }
+}
+
 async function viewMatch(id) {
   const { match: m } = await api('/api/matches/' + id);
   await loadNames([...m.config.teamAPlayers, ...m.config.teamBPlayers, m.creatorId, m.scorerId].filter(Boolean));
@@ -1029,6 +1126,8 @@ async function viewMatch(id) {
            <button class="btn" onclick="approvePlayer('${m.id}','${pid}')">Approve</button></span>
            ${isCreator || (me && me.id === pid) ? `<button class="btn ghost" style="margin-top:6px" onclick="resendMatchOtp('${m.id}','${pid}')">OTP Dobara Bhejo</button>` : ''}
            </span>`}</div>`).join('')}
+    ${youtubeBlockHtml(m)}
+    ${youtubePanel(m, canScore)}
     ${scorerPanel(m, isCreator)}
     ${canScore ? `<hr><h3>Match Shuru Karo</h3>
       ${fixedFirst ? `<p class="matchmeta">🏏 Toss ke hisaab se pehle batting: <strong>${esc(fixedFirst === 'A' ? m.config.teamA : m.config.teamB)}</strong></p>` : ''}
@@ -1047,7 +1146,7 @@ async function viewMatch(id) {
     pollTimer = setInterval(async () => {
       if (!location.hash.startsWith('#/match/' + id)) return clearInterval(pollTimer);
       const fresh = (await api('/api/matches/' + id)).match;
-      if (fresh.updatedAt !== m.updatedAt) viewMatch(id);
+      if (fresh.updatedAt !== m.updatedAt && document.activeElement?.id !== 'yt-url-input') viewMatch(id);
     }, 1500);
 }
 function fillStartSelects(m) {
@@ -1089,6 +1188,8 @@ function renderMatch(m, canScore, isCreator = false) {
   const needRun = chaseTarget ? chaseTarget - inn.runs : null;
   const maxBalls = inn.maxBalls || m.config.overs * 6;
   const ballsLeft = maxBalls - inn.legalBalls;
+  // Chalti YouTube video score update par band na ho — purana iframe bacha lo
+  const oldYtFrame = document.getElementById('yt-frame');
   app.innerHTML = `<div class="scoring">
   <div class="scorehead">
     <button class="roundbtn" onclick="location.hash='#/'">‹</button>
@@ -1122,10 +1223,12 @@ function renderMatch(m, canScore, isCreator = false) {
         <span id="speechwhotext" class="muted">${speechComm.speakerName ? esc(speechComm.speakerName) + ' bol rahe hain' : 'Commentary taiyaar hai'}</span>
       </span></div>` : ''}
   </div>
+  ${youtubeBlockHtml(m)}
   <div id="queuebadge" class="queuebadge" hidden></div>
   <div class="batsmen">${batRow(inn.strikerId)}${batRow(inn.nonStrikerId)}</div>
   <div class="bowlerline"><span>${pavatar(inn.bowlerId)} ⚾ ${pname(inn.bowlerId)}</span><strong>${overs(bw.balls)}-${bw.maidens}-${bw.runs}-${bw.wickets}</strong></div>
   <div class="center">${(inn.overBalls.length ? inn.overBalls : inn.lastOverBalls).map(ballChip).join('') || '<span class="muted">Over shuru hone wala hai</span>'}</div>
+  ${youtubePanel(m, canScore)}
   ${scorerPanel(m, isCreator)}
   ${canScore && st.status === 'live' ? scoringPad(m, inn) : ''}
   ${canScore && st.status === 'innings_break' ? secondInningsForm(m) : ''}
@@ -1139,6 +1242,10 @@ function renderMatch(m, canScore, isCreator = false) {
   ${commentaryHtml(m)}
   ${scorecardHtml(m)}
   </div>`;
+  if (oldYtFrame && m.youtubeVideoId && oldYtFrame.dataset.vid === m.youtubeVideoId) {
+    const freshFrame = document.getElementById('yt-frame');
+    if (freshFrame && freshFrame !== oldYtFrame) freshFrame.replaceWith(oldYtFrame);
+  }
   updateQueueBadge();
   syncSpeechCommentary(m);
 }
@@ -1792,6 +1899,7 @@ function viewPrivacyHelp() {
       <li><strong>Scoring:</strong> bade button dabao ya bol kar score karo. Wide, no-ball, bye, wicket, catch/run-out sab hai. Net chala jaye to ball phone mein save ho jati hai aur net aate hi jud jati hai.</li>
       <li><strong>Dusra scorer:</strong> match banane wala kisi aur khiladi ko scoring de sakta hai, taaki phone band ho jaye to match na atke.</li>
       <li><strong>Super Over:</strong> match tie ho jaye to 1 over ka Super Over hoga — zyada se zyada 2 wicket. Phir bhi tie ho to ek aur Super Over.</li>
+      <li><strong>YouTube Live:</strong> match banane wala ya dusra scorer match page par YouTube live ka link lagaye, to score ke saath live video aur video ke neeche patla scorecard dikhega. Wahi card overlay link se stream app (OBS aadi) mein laga kar YouTube video par bhi dikhaya ja sakta hai.</li>
       <li><strong>Share aur PDF:</strong> live link WhatsApp par bhejo, result poster banao, ya scorecard PDF download karo.</li>
       <li><strong>Phone par app:</strong> Home screen par icon lagao — Android par Install/Add to Home screen, iPhone par Safari Share → Add to Home Screen.</li>
     </ol>
@@ -1855,4 +1963,4 @@ if ('serviceWorker' in navigator) {
 }
 (async () => { me = (await api('/api/me').catch(() => ({}))).user || null; route(); flushQueue(); })();
 
-// version: 20261224-26-4kaam
+// version: 20261224-27-livestream

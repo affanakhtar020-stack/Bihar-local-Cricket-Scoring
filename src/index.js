@@ -65,6 +65,9 @@ async function ensureSchema(env) {
   const matchCols = await env.DB.prepare('PRAGMA table_info(matches)').all();
   if (!matchCols.results.map(c => c.name).includes('scorer_id'))
     await env.DB.prepare('ALTER TABLE matches ADD COLUMN scorer_id TEXT').run();
+  // YouTube live link — match page par video + scorecard, overlay link stream app ke liye
+  if (!matchCols.results.map(c => c.name).includes('youtube_url'))
+    await env.DB.prepare('ALTER TABLE matches ADD COLUMN youtube_url TEXT').run();
   // Spam rok — rate limit ginati
   await env.DB.prepare(`CREATE TABLE IF NOT EXISTS rate_limits (
     key TEXT PRIMARY KEY, count INTEGER DEFAULT 0, window_start INTEGER NOT NULL)`).run();
@@ -96,6 +99,30 @@ function cleanLogo(v) {
   return v;
 }
 function cleanText(v, max = 80) { return String(v || '').trim().replace(/\s+/g, ' ').slice(0, max); }
+// YouTube live/video link — sirf asal YouTube ka link chalega, video ID nikaal kar
+// pakka wala link save hota hai taaki galat/ajnabi site ka video na lage.
+function youtubeVideoId(v) {
+  const raw = String(v || '').trim();
+  if (!raw) return null;
+  let u;
+  try { u = new URL(raw); } catch { return null; }
+  if (u.protocol !== 'https:' && u.protocol !== 'http:') return null;
+  const host = u.hostname.replace(/^www\./, '').replace(/^m\./, '');
+  let id = null;
+  if (host === 'youtu.be') id = u.pathname.split('/').filter(Boolean)[0];
+  else if (host === 'youtube.com' || host === 'youtube-nocookie.com') {
+    const parts = u.pathname.split('/').filter(Boolean);
+    if (parts[0] === 'watch') id = u.searchParams.get('v');
+    else if (['live', 'embed', 'shorts', 'v'].includes(parts[0])) id = parts[1];
+  }
+  return id && /^[A-Za-z0-9_-]{6,20}$/.test(id) ? id : null;
+}
+function cleanYoutubeUrl(v) {
+  if (v === null || v === undefined || String(v).trim() === '') return null;
+  const id = youtubeVideoId(v);
+  if (!id) throw new Error('Sahi YouTube live link dalo (youtube.com ya youtu.be wala)');
+  return 'https://www.youtube.com/watch?v=' + id;
+}
 function cleanToss(t) {
   if (!t || typeof t !== 'object') return null;
   const mode = ['website', 'outside', 'skip'].includes(t.mode) ? t.mode : null;
@@ -322,6 +349,7 @@ function matchView(row) {
   if (state && row.status === 'band') state.status = 'band';
   return { id: row.id, creatorId: row.creator_id, scorerId: row.scorer_id || null, tournamentId: row.tournament_id, stage: row.stage,
     status: row.status, config: cfg, approvals, state, result: row.result, winner: row.winner,
+    youtubeUrl: row.youtube_url || null, youtubeVideoId: youtubeVideoId(row.youtube_url),
     motmPlayerId: row.motm_player_id, updatedAt: row.updated_at };
 }
 
@@ -470,9 +498,14 @@ export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url), path = url.pathname;
     if (!path.startsWith('/api/')) {
-      const assetRes = await env.ASSETS.fetch(req);
+      // Stream overlay: /overlay/<matchId> par sirf patla scorecard (transparent),
+      // live karne wala stream app (OBS aadi) mein browser source laga sakta hai.
+      const overlayRoute = path.match(/^\/overlay\/[\w-]+\/?$/);
+      const assetReq = overlayRoute
+        ? new Request(new URL('/overlay.html', url), req) : req;
+      const assetRes = await env.ASSETS.fetch(assetReq);
       const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json; charset=utf-8' };
-      const ext = path.includes('.') ? path.slice(path.lastIndexOf('.')).toLowerCase() : '';
+      const ext = overlayRoute ? '.html' : (path.includes('.') ? path.slice(path.lastIndexOf('.')).toLowerCase() : '');
       const headers = new Headers(assetRes.headers);
       // Assets galat content-type (octet-stream) ke saath upload hue the, isliye
       // iPhone homepage ko file samajh raha tha. Sahi type yahan pakka lagao.
@@ -840,7 +873,7 @@ export default {
           'cache-control': 'no-cache, must-revalidate',
         } });
       }
-      const mRoute = path.match(/^\/api\/matches\/([\w-]+)(\/(approve|approve-self|start|ball|undo|second-innings|super-over|scorer|resend-otp|band|cancel))?$/);
+      const mRoute = path.match(/^\/api\/matches\/([\w-]+)(\/(approve|approve-self|start|ball|undo|second-innings|super-over|scorer|youtube|resend-otp|band|cancel))?$/);
       if (mRoute) {
         const row = await env.DB.prepare('SELECT * FROM matches WHERE id=?').bind(mRoute[1]).first();
         if (!row) return err('Match nahi mila', 404);
@@ -896,6 +929,18 @@ export default {
           await env.DB.prepare('UPDATE matches SET scorer_id=NULL,updated_at=? WHERE id=?').bind(now(), row.id).run();
           const fresh = await env.DB.prepare('SELECT * FROM matches WHERE id=?').bind(row.id).first();
           return json({ ok: true, match: matchView(fresh), message: 'Dusra scorer hata diya gaya hai' });
+        }
+        // YouTube live link lagana/hatana — sirf match banane wala ya tay dusra scorer.
+        if (action === 'youtube') {
+          if (!isCreator && !isScorer)
+            return err('YouTube live link sirf match banane wala ya tay dusra scorer laga sakta hai', 403);
+          if (row.status === 'cancelled') return err('Match cancel ho gaya hai');
+          const youtubeUrl = cleanYoutubeUrl(body.url);
+          await env.DB.prepare('UPDATE matches SET youtube_url=?,updated_at=? WHERE id=?')
+            .bind(youtubeUrl, now(), row.id).run();
+          const freshYt = await env.DB.prepare('SELECT * FROM matches WHERE id=?').bind(row.id).first();
+          return json({ ok: true, match: matchView(freshYt),
+            message: youtubeUrl ? 'YouTube live link lag gaya hai' : 'YouTube live link hata diya gaya hai' });
         }
         if (action === 'band' || action === 'cancel') {
           if (!isCreator) return err(action === 'band'

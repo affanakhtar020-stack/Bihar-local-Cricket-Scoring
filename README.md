@@ -21,6 +21,9 @@ Bihar ke local cricket ke liye free live scoring website.
 - Match tie ho jaye to Super Over (1 over, zyada se zyada 2 wicket; phir tie ho to ek aur)
 - Dusra scorer: match banane wala kisi aur khiladi ko scoring de sakta hai
 - Scorecard PDF download aur Privacy/Help page
+- YouTube Live: match banane wala/dusra scorer live link lagaye to match page par
+  video ke neeche patla scorecard chipka dikhta hai; overlay link (/overlay/<matchId>)
+  stream app (OBS aadi) mein laga kar YouTube video par bhi yehi card dikhta hai
 
 ## Technology (sab free shuruaat)
 - Cloudflare Workers (website + API) — free plan
