@@ -10,7 +10,7 @@
 <style>
 *{box-sizing:border-box}
 html{background:#070D1B}
-body{margin:0;background:#070D1B;color:#F4F7FF;font-family:Inter,ui-sans-serif,system-ui,sans-serif;padding:8px 10px 14px}
+body{margin:0;background:#070D1B;color:#F4F7FF;font-family:Inter,ui-sans-serif,system-ui,sans-serif;padding:calc(8px + env(safe-area-inset-top,0px)) calc(10px + env(safe-area-inset-right,0px)) calc(14px + env(safe-area-inset-bottom,0px)) calc(10px + env(safe-area-inset-left,0px))}
 .wrap{max-width:480px;margin:0 auto}
 .top{display:flex;align-items:center;gap:8px;margin:2px 0 8px}
 .demobadge{background:#F02D3A;color:#fff;font-weight:900;font-size:13px;padding:4px 10px;border-radius:999px;letter-spacing:.5px}
@@ -61,7 +61,7 @@ h3.sec{margin:2px 0 7px;font-size:14px}
 .log .who{color:#FFCC25;font-weight:800}
 .log .commball{color:#2C7BFF;font-weight:800;margin-right:6px}
 .log .commscore{color:#A8B6D0;float:right}
-#toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#FFCC25;color:#111;font-weight:800;font-size:13px;padding:10px 16px;border-radius:999px;display:none;max-width:92vw;text-align:center;z-index:9}
+#toast{position:fixed;left:50%;bottom:calc(22px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:#FFCC25;color:#111;font-weight:800;font-size:13px;padding:10px 16px;border-radius:999px;display:none;max-width:92vw;text-align:center;z-index:9}
 footer{text-align:center;color:#7183A3;font-size:11px;margin-top:4px}
 a{color:#2C7BFF}
 </style>
@@ -444,7 +444,7 @@ function commPick(key, ctx) {
 }
 const commReady = (async () => {
   try {
-    const res = await fetch('/commentary.xml?v=20261224-23-commentary-xml');
+    const res = await fetch('/commentary.xml?v=20261224-24-safe-area');
     if (!res.ok) throw new Error('commentary.xml nahi mili');
     const doc = new DOMParser().parseFromString(await res.text(), 'application/xml');
     if (doc.querySelector('parsererror')) throw new Error('commentary.xml kharab hai');
