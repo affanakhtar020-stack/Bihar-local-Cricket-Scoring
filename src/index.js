@@ -25,95 +25,84 @@ const json = (data, status = 200, headers = {}) => new Response(JSON.stringify(d
 const err = (msg, status = 400) => json({ error: msg }, status);
 const validEmail = e => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e || '');
 // DP (photo) aur jersey number ke column — purana data tode bina migration
-let schemaReady = false;
-async function ensureSchema(env) {
-  if (schemaReady) return;
-  const cols = await env.DB.prepare('PRAGMA table_info(users)').all();
-  const names = cols.results.map(c => c.name);
-  if (!names.includes('jersey_number')) await env.DB.prepare('ALTER TABLE users ADD COLUMN jersey_number INTEGER').run();
-  if (!names.includes('photo')) await env.DB.prepare('ALTER TABLE users ADD COLUMN photo TEXT').run();
-  // Mobile number — sirf jaankari ke liye (phone OTP nahi, usmein paisa lagta hai).
-  // Account ka pakka niyam email code wala hi hai. Number public kabhi nahi dikhta.
-  if (!names.includes('mobile')) await env.DB.prepare("ALTER TABLE users ADD COLUMN mobile TEXT DEFAULT ''").run();
-  // Meri Team (save ki hui team) — purana data tode bina migration
-  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS teams (
-    id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, name TEXT NOT NULL,
-    logo_id TEXT NOT NULL DEFAULT 'logo-01', player_ids TEXT NOT NULL DEFAULT '[]',
-    created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)`).run();
-  await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_teams_owner ON teams(owner_id, updated_at)').run();
-  const teamCols = await env.DB.prepare('PRAGMA table_info(teams)').all();
-  if (!teamCols.results.map(c => c.name).includes('logo_photo'))
-    await env.DB.prepare('ALTER TABLE teams ADD COLUMN logo_photo TEXT').run();
-  if (!teamCols.results.map(c => c.name).includes('city'))
-    await env.DB.prepare("ALTER TABLE teams ADD COLUMN city TEXT DEFAULT ''").run();
-  // Captain — team banate waqt khiladiyon mein se ek captain chuna jata hai
-  if (!teamCols.results.map(c => c.name).includes('captain_id'))
-    await env.DB.prepare('ALTER TABLE teams ADD COLUMN captain_id TEXT').run();
-  const ttCols = await env.DB.prepare('PRAGMA table_info(tournament_teams)').all();
-  if (!ttCols.results.map(c => c.name).includes('logo_id'))
-    await env.DB.prepare('ALTER TABLE tournament_teams ADD COLUMN logo_id TEXT').run();
-  // Tournament team mein captain_id asal captain hai; team jodne wala created_by mein
-  if (!ttCols.results.map(c => c.name).includes('created_by'))
-    await env.DB.prepare('ALTER TABLE tournament_teams ADD COLUMN created_by TEXT').run();
-  // Tournament fixtures (round-robin + semi/final bracket)
-  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS tournament_fixtures (
-    id TEXT PRIMARY KEY, tournament_id TEXT NOT NULL,
-    team_a_id TEXT NOT NULL, team_b_id TEXT NOT NULL,
-    stage TEXT DEFAULT 'league', match_id TEXT, created_at INTEGER NOT NULL)`).run();
-  await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_fixtures_tournament ON tournament_fixtures(tournament_id, created_at)').run();
-  // Admin (website owner) — sabse pehla account owner hai, sirf use admin panel dikhega
-  const userCols = await env.DB.prepare('PRAGMA table_info(users)').all();
-  if (!userCols.results.map(c => c.name).includes('is_admin'))
-    await env.DB.prepare('ALTER TABLE users ADD COLUMN is_admin INTEGER DEFAULT 0').run();
-  const adminCount = await env.DB.prepare('SELECT COUNT(*) c FROM users WHERE is_admin=1').first();
-  if (!adminCount.c) {
-    const first = await env.DB.prepare('SELECT id FROM users ORDER BY created_at ASC LIMIT 1').first();
-    if (first) await env.DB.prepare('UPDATE users SET is_admin=1 WHERE id=?').bind(first.id).run();
+// Speed (26 Dec 2026): pehle ye jaanch ~25 database query ek ke baad ek
+// chalati thi, isliye thande server par pehli API slow padti thi. Ab saari
+// jaanch batch mein ek saath hoti hai aur ek hi baar ka vaada sab request
+// baantti hain. Migration wahi hain, kuch hataya nahi gaya.
+let schemaPromise = null;
+function ensureSchema(env) {
+  if (!schemaPromise) {
+    schemaPromise = (async () => {
+      const P = sql => env.DB.prepare(sql);
+      // Saari table/index ek batch mein (purana data tode bina migration)
+      await env.DB.batch([
+        P(`CREATE TABLE IF NOT EXISTS teams (
+          id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, name TEXT NOT NULL,
+          logo_id TEXT NOT NULL DEFAULT 'logo-01', player_ids TEXT NOT NULL DEFAULT '[]',
+          created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)`),
+        P('CREATE INDEX IF NOT EXISTS idx_teams_owner ON teams(owner_id, updated_at)'),
+        P(`CREATE TABLE IF NOT EXISTS tournament_fixtures (
+          id TEXT PRIMARY KEY, tournament_id TEXT NOT NULL,
+          team_a_id TEXT NOT NULL, team_b_id TEXT NOT NULL,
+          stage TEXT DEFAULT 'league', match_id TEXT, created_at INTEGER NOT NULL)`),
+        P('CREATE INDEX IF NOT EXISTS idx_fixtures_tournament ON tournament_fixtures(tournament_id, created_at)'),
+        P(`CREATE TABLE IF NOT EXISTS follows (
+          follower_id TEXT NOT NULL, target_type TEXT NOT NULL, target_id TEXT NOT NULL,
+          created_at INTEGER NOT NULL, PRIMARY KEY (follower_id, target_type, target_id))`),
+        P('CREATE INDEX IF NOT EXISTS idx_follows_target ON follows(target_type,target_id)'),
+        P(`CREATE TABLE IF NOT EXISTS announcements (
+          id TEXT PRIMARY KEY, creator_id TEXT NOT NULL, team_a TEXT NOT NULL, team_b TEXT NOT NULL,
+          venue TEXT DEFAULT '', match_datetime TEXT DEFAULT '', overs INTEGER DEFAULT 10,
+          note TEXT DEFAULT '', created_at INTEGER NOT NULL)`),
+        P(`CREATE TABLE IF NOT EXISTS rate_limits (
+          key TEXT PRIMARY KEY, count INTEGER DEFAULT 0, window_start INTEGER NOT NULL)`),
+        P(`CREATE TABLE IF NOT EXISTS approval_records (
+          id TEXT PRIMARY KEY, ref_type TEXT NOT NULL, ref_id TEXT NOT NULL,
+          player_id TEXT NOT NULL, method TEXT NOT NULL, photo TEXT,
+          approved_by TEXT, disputed INTEGER DEFAULT 0, created_at INTEGER NOT NULL,
+          UNIQUE(ref_type, ref_id, player_id))`),
+        P('CREATE INDEX IF NOT EXISTS idx_approval_ref ON approval_records(ref_type, ref_id)'),
+        P(`CREATE TABLE IF NOT EXISTS match_exclusions (
+          match_id TEXT NOT NULL, player_id TEXT NOT NULL, created_at INTEGER NOT NULL,
+          PRIMARY KEY (match_id, player_id))`),
+      ]);
+      // Column jaanch ek batch mein
+      const [users, teams, tt, matches] = await env.DB.batch([
+        P('PRAGMA table_info(users)'), P('PRAGMA table_info(teams)'),
+        P('PRAGMA table_info(tournament_teams)'), P('PRAGMA table_info(matches)'),
+      ]);
+      const has = (r, col) => r.results.map(c => c.name).includes(col);
+      const alters = [];
+      const add = (r, table, col, type) => { if (!has(r, col)) alters.push(P(`ALTER TABLE ${table} ADD COLUMN ${col} ${type}`)); };
+      // DP photo, jersey number, mobile (sirf jaankari, number public kabhi nahi),
+      // admin (sabse pehla account owner), PIN approval (sirf hash save hota hai)
+      add(users, 'users', 'jersey_number', 'INTEGER');
+      add(users, 'users', 'photo', 'TEXT');
+      add(users, 'users', 'mobile', "TEXT DEFAULT ''");
+      add(users, 'users', 'is_admin', 'INTEGER DEFAULT 0');
+      add(users, 'users', 'pin_hash', 'TEXT');
+      add(users, 'users', 'pin_failed', 'INTEGER DEFAULT 0');
+      add(users, 'users', 'pin_locked_until', 'INTEGER DEFAULT 0');
+      // Meri Team: gallery logo, sheher, captain
+      add(teams, 'teams', 'logo_photo', 'TEXT');
+      add(teams, 'teams', 'city', "TEXT DEFAULT ''");
+      add(teams, 'teams', 'captain_id', 'TEXT');
+      // Tournament team: sticker logo, captain asal captain hai, jodne wala created_by
+      add(tt, 'tournament_teams', 'logo_id', 'TEXT');
+      add(tt, 'tournament_teams', 'created_by', 'TEXT');
+      // Dusra scorer aur YouTube live link
+      add(matches, 'matches', 'scorer_id', 'TEXT');
+      add(matches, 'matches', 'youtube_url', 'TEXT');
+      if (alters.length) await env.DB.batch(alters);
+      // Admin na ho to sabse pehle account ko owner banao
+      const adminCount = await P('SELECT COUNT(*) c FROM users WHERE is_admin=1').first();
+      if (!adminCount.c) {
+        const first = await P('SELECT id FROM users ORDER BY created_at ASC LIMIT 1').first();
+        if (first) await P('UPDATE users SET is_admin=1 WHERE id=?').bind(first.id).run();
+      }
+    })().catch(e => { schemaPromise = null; throw e; });
   }
-  // Dusra scorer — match banane wala kisi aur khiladi ko scoring de sake
-  const matchCols = await env.DB.prepare('PRAGMA table_info(matches)').all();
-  if (!matchCols.results.map(c => c.name).includes('scorer_id'))
-    await env.DB.prepare('ALTER TABLE matches ADD COLUMN scorer_id TEXT').run();
-  // YouTube live link — match page par video + scorecard, overlay link stream app ke liye
-  if (!matchCols.results.map(c => c.name).includes('youtube_url'))
-    await env.DB.prepare('ALTER TABLE matches ADD COLUMN youtube_url TEXT').run();
-  // Follow — khiladi/team ko follow, match shuru ho to ghanti mein khabar
-  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS follows (
-    follower_id TEXT NOT NULL, target_type TEXT NOT NULL, target_id TEXT NOT NULL,
-    created_at INTEGER NOT NULL, PRIMARY KEY (follower_id, target_type, target_id))`).run();
-  await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_follows_target ON follows(target_type,target_id)').run();
-  // Aane wale match ki ghoshna — ground, tareekh, samay pehle se sabko dikhe
-  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS announcements (
-    id TEXT PRIMARY KEY, creator_id TEXT NOT NULL, team_a TEXT NOT NULL, team_b TEXT NOT NULL,
-    venue TEXT DEFAULT '', match_datetime TEXT DEFAULT '', overs INTEGER DEFAULT 10,
-    note TEXT DEFAULT '', created_at INTEGER NOT NULL)`).run();
-  // Spam rok — rate limit ginati
-  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS rate_limits (
-    key TEXT PRIMARY KEY, count INTEGER DEFAULT 0, window_start INTEGER NOT NULL)`).run();
-  // PIN approval — khiladi ka apna 4-ank ka PIN (sirf hash, asal PIN kabhi save nahi).
-  // Ground par phone na ho to khiladi captain ke phone par PIN daal kar approve karega.
-  const pinCols = await env.DB.prepare('PRAGMA table_info(users)').all();
-  const pinNames = pinCols.results.map(c => c.name);
-  if (!pinNames.includes('pin_hash'))
-    await env.DB.prepare('ALTER TABLE users ADD COLUMN pin_hash TEXT').run();
-  if (!pinNames.includes('pin_failed'))
-    await env.DB.prepare('ALTER TABLE users ADD COLUMN pin_failed INTEGER DEFAULT 0').run();
-  if (!pinNames.includes('pin_locked_until'))
-    await env.DB.prepare('ALTER TABLE users ADD COLUMN pin_locked_until INTEGER DEFAULT 0').run();
-  // Approval ka record — kisne, kaise (email OTP / PIN / ek-tap) approve kiya,
-  // PIN approval par ground ki photo bhi yahin save hoti hai.
-  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS approval_records (
-    id TEXT PRIMARY KEY, ref_type TEXT NOT NULL, ref_id TEXT NOT NULL,
-    player_id TEXT NOT NULL, method TEXT NOT NULL, photo TEXT,
-    approved_by TEXT, disputed INTEGER DEFAULT 0, created_at INTEGER NOT NULL,
-    UNIQUE(ref_type, ref_id, player_id))`).run();
-  await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_approval_ref ON approval_records(ref_type, ref_id)').run();
-  // "Ye main nahi tha" — khiladi match ko apne career record se hataye to
-  // ye nishaan rehta hai, taaki record dobara na jude.
-  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS match_exclusions (
-    match_id TEXT NOT NULL, player_id TEXT NOT NULL, created_at INTEGER NOT NULL,
-    PRIMARY KEY (match_id, player_id))`).run();
-  schemaReady = true;
+  return schemaPromise;
 }
 function cleanJersey(v) {
   if (v === null || v === undefined || v === '') return null;
@@ -806,8 +795,17 @@ export default {
       // iPhone homepage ko file samajh raha tha. Sahi type yahan pakka lagao.
       headers.set('content-type', types[ext] || 'text/html; charset=utf-8');
       headers.delete('content-disposition');
-      // Phone purani cached file na pakde (naya button/feature turant dikhe)
-      if (['.html', '.js', '.css', '.xml'].includes(ext) || !ext) headers.set('cache-control', 'no-cache, must-revalidate');
+      // Speed (26 Dec 2026): ?v= wali file har deploy par naya URL leti hai,
+      // isliye use phone par pakka cache kar sakte hain — purani file chipkegi
+      // hi nahi, aur app turant khulega. Bina version wali code file aur
+      // sw.js hamesha taazi check hogi (naya feature turant dikhe).
+      if (url.searchParams.has('v') && path !== '/sw.js') {
+        headers.set('cache-control', 'public, max-age=31536000, immutable');
+      } else if (['.png', '.svg', '.jpg', '.jpeg', '.webp', '.ico'].includes(ext)) {
+        headers.set('cache-control', 'public, max-age=86400, stale-while-revalidate=604800');
+      } else if (['.html', '.js', '.css', '.xml', '.webmanifest'].includes(ext) || !ext) {
+        headers.set('cache-control', 'no-cache, must-revalidate');
+      }
       return new Response(assetRes.body, { status: assetRes.status, statusText: assetRes.statusText, headers });
     }
     const body = req.method === 'POST' ? await req.json().catch(() => ({})) : {};
@@ -1293,11 +1291,29 @@ export default {
         const bytes = Uint8Array.from(atob(mm[2]), c => c.charCodeAt(0));
         return new Response(bytes, { headers: { 'content-type': mm[1], 'cache-control': 'private, max-age=300' } });
       }
-      const mRoute = path.match(/^\/api\/matches\/([\w-]+)(\/(approve|approve-self|approve-pin|not-me|start|ball|undo|second-innings|super-over|scorer|youtube|captains|resend-otp|band|cancel))?$/);
+      const mRoute = path.match(/^\/api\/matches\/([\w-]+)(\/(approve|approve-self|approve-pin|not-me|start|ball|undo|second-innings|super-over|scorer|youtube|captains|resend-otp|band|cancel|wait))?$/);
       if (mRoute) {
         const row = await env.DB.prepare('SELECT * FROM matches WHERE id=?').bind(mRoute[1]).first();
         if (!row) return err('Match nahi mila', 404);
         const action = mRoute[3];
+        if (action === 'wait' && req.method === 'GET') {
+          // Live viewer ke liye long-poll (26 Dec 2026): scorer ball dalte hi
+          // viewer ko khabar mil jaye. Pehle viewer har 1.5 second mein
+          // poochhta tha aur phir poora match dobara load karta tha — deri
+          // 2-4 second padti thi. Ab server 20 second tak ruk kar score
+          // badalte hi turant jawab deta hai; request bhi bahut kam padti
+          // hain, isliye free limit par bojh nahi badhta.
+          const since = Number(url.searchParams.get('since') || 0);
+          let cur = row;
+          const deadline = now() + 20000;
+          while (cur.updated_at <= since && now() < deadline) {
+            await new Promise(r => setTimeout(r, 400));
+            const fresh = await env.DB.prepare('SELECT updated_at,status FROM matches WHERE id=?').bind(row.id).first();
+            if (!fresh) break;
+            cur = { ...cur, updated_at: fresh.updated_at, status: fresh.status };
+          }
+          return json({ changed: cur.updated_at > since, updatedAt: cur.updated_at, status: cur.status });
+        }
         if (!action) {
           // Approval ki jaankari: kaise approve hua (email OTP / PIN / ek-tap),
           // aur kiska PIN set hai — taaki screen par dono raaste saaf dikhein.

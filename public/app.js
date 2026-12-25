@@ -292,7 +292,10 @@ async function updateBellBadge() {
   } catch { badge.hidden = true; }
 }
 async function viewHome() {
-  const { matches } = await api('/api/matches').catch(() => ({ matches: [] }));
+  // Speed: homepage ka design turant dikhao, match/stats peeche se bharo.
+  // Pehle API ka intezaar hota tha, isliye app khulne mein der lagti thi.
+  const matchesP = (window.__bootMatches || api('/api/matches')).catch(() => ({ matches: [] }));
+  window.__bootMatches = null;
   app.innerHTML = `<div class="hp">
   <section class="hp-banner">
     <div class="hp-lights" aria-hidden="true"></div>
@@ -323,8 +326,7 @@ async function viewHome() {
   <section class="hp-livecard">
     <div class="hp-livehead"><span class="hp-livepill"><i></i>Live</span><h2>Live aur haal ke match</h2>
       <a class="hp-viewall" href="#/live">View All →</a></div>
-    ${matches.length ? matches.slice(0, 3).map(homeMatchRow).join('')
-      : '<div class="hp-nomatch"><span class="hp-quote">“</span> Abhi koi match nahi hai. Pehla match aap shuru karo!”</div>'}
+    <div id="homematches"><div class="hp-nomatch">Match load ho rahe hain…</div></div>
   </section>
   <div id="homeannounce"></div>
   <p class="center muted"><a href="#/privacy-help">Privacy aur Help — data suraksha aur website kaise use karein</a></p>
@@ -334,9 +336,16 @@ async function viewHome() {
     <div class="muted">Home screen par icon aa jayega, net na ho to bhi scoring chalegi.</div></div>
     <button class="btn" onclick="installApp()">App Lagao</button></section>`}
   </div>`;
+  matchesP.then(({ matches }) => {
+    const box = document.getElementById('homematches');
+    if (box) box.innerHTML = matches.length ? matches.slice(0, 3).map(homeMatchRow).join('')
+      : '<div class="hp-nomatch"><span class="hp-quote">“</span> Abhi koi match nahi hai. Pehla match aap shuru karo!”</div>';
+  });
   // Live ginati — asal database se. API fail ho to patti chhup jaye, error na dikhe.
   try {
-    const s = await api('/api/stats');
+    const statsP = window.__bootStats || api('/api/stats');
+    window.__bootStats = null;
+    const s = await statsP;
     const box = document.getElementById('homestats');
     if (box) box.innerHTML = `<div class="hp-stats">
       <div class="hp-stat gold"><span class="hp-stat-ic">👥</span><div><b>${Number(s.players) || 0}</b><span>Players Jud Chuke Hain</span></div></div>
@@ -691,7 +700,7 @@ const topRankingBtn = `<a class="toprankbtn" href="#/top-ranking"><span class="t
 // Homepage ka BLC Award card — trophy ke saath abhi ka Number 1 khiladi
 function blcAwardCardHtml() {
   const h = blcAwardData && blcAwardData.holder;
-  return `<a class="blcawardcard" href="#/blc-award">
+  return `<a class="blcawardcard" id="blcawardcard" href="#/blc-award">
     <img class="blcawardcard-trophy" src="/blc-award-badge.png" alt="BLC Award trophy">
     <span class="grow"><b>BLC Award</b><br>
     <small>${h ? `Abhi Number 1: <strong>${esc(h.name)}</strong>${h.jerseyNumber ? ' #' + h.jerseyNumber : ''} — ${h.points} pts`
@@ -1243,16 +1252,43 @@ async function viewMatch(id) {
     ${scorerPanel(m, isCreator)}
     ${canScore ? startInningsHtml(m, fixedFirst) : ''}
     </div>`;
+    startLiveWait(id, m, canScore, isCreator);
     return;
   }
   renderMatch(m, canScore, isCreator);
-  clearInterval(pollTimer);
-  if (['live', 'innings_break', 'super_over', 'super_over_break'].includes(m.status))
-    pollTimer = setInterval(async () => {
-      if (!location.hash.startsWith('#/match/' + id)) return clearInterval(pollTimer);
-      const fresh = (await api('/api/matches/' + id)).match;
-      if (fresh.updatedAt !== m.updatedAt && document.activeElement?.id !== 'yt-url-input') viewMatch(id);
-    }, 1500);
+  startLiveWait(id, m, canScore, isCreator);
+}
+// Live viewer: long-poll se score badalte hi turant naya score dikhao.
+// Pehle har 1.5 second mein poochhna + poora page dobara load hota tha.
+let liveWaitToken = 0;
+function startLiveWait(id, m, canScore, isCreator) {
+  const token = ++liveWaitToken;
+  if (!['live', 'innings_break', 'super_over', 'super_over_break', 'pending_approval'].includes(m.status)) return;
+  (async () => {
+    let cur = m;
+    while (token === liveWaitToken && location.hash.startsWith('#/match/' + id)) {
+      if (document.hidden) { await new Promise(r => setTimeout(r, 2000)); continue; }
+      try {
+        const w = await api(`/api/matches/${id}/wait?since=${cur.updatedAt || 0}`);
+        if (token !== liveWaitToken || !location.hash.startsWith('#/match/' + id)) return;
+        if (!w.changed) continue;
+        if (document.activeElement?.id === 'yt-url-input') { cur = { ...cur, updatedAt: w.updatedAt }; continue; }
+        const fresh = (await api('/api/matches/' + id)).match;
+        if (token !== liveWaitToken || !location.hash.startsWith('#/match/' + id)) return;
+        // Haalat badli ho (match shuru/khatam) to poora page, warna seedha score badlo
+        if (fresh.status !== cur.status || !fresh.state) return viewMatch(id);
+        cur = fresh;
+        // Scorer ke apne phone par yehi score pehle se dikh raha ho to
+        // dobara render mat karo — tez tap beech mein nahi rukega.
+        if (lastMatchView && lastMatchView.id === id && lastMatchView.updatedAt === fresh.updatedAt) continue;
+        loadNames([...fresh.config.teamAPlayers, ...fresh.config.teamBPlayers].filter(Boolean)).catch(() => {});
+        renderMatch(fresh, canScore, isCreator);
+      } catch {
+        // Net gaya ya purana server — thodi der ruk kar phir try karo
+        await new Promise(r => setTimeout(r, 1500));
+      }
+    }
+  })();
 }
 function captainsLineHtml(m) {
   const a = m.config.teamACaptain, b = m.config.teamBCaptain;
@@ -1339,7 +1375,9 @@ function ballChip(b) {
   const cls = b === 'W' ? 'wicket' : (b === '4' || b === '6') ? 'boundary' : /[A-Za-z]/.test(b) ? 'extra' : '';
   return `<span class="ball ${cls}">${esc(b)}</span>`;
 }
+let lastMatchView = null, optimisticScore = null;
 function renderMatch(m, canScore, isCreator = false) {
+  lastMatchView = m; optimisticScore = null;
   const st = m.state, inn = st.innings[st.current];
   const teamName = inn.battingTeam === 'A' ? m.config.teamA : m.config.teamB;
   const batRow = pid => { const b = inn.batting[pid] || { runs: 0, balls: 0 };
@@ -1590,7 +1628,37 @@ async function startSuperOver(id) {
     else toast(e.message);
   }
 }
+// Scoring click turant: bada score usi pal badal do, server peeche confirm
+// karega aur poori screen sahi kar dega. Pehle score server ke jawab ke
+// baad badalta tha, isliye click dheema lagta tha.
+function optimisticBall(id, event) {
+  const m = lastMatchView;
+  if (!m || m.id !== id || !m.state) return;
+  const inn = m.state.innings[m.state.current];
+  if (!inn) return;
+  if (!optimisticScore || optimisticScore.id !== id)
+    optimisticScore = { id, runs: inn.runs, wickets: inn.wickets, legalBalls: inn.legalBalls };
+  const r = m.config.rules || {};
+  const runs = event.runs || 0;
+  if (event.type === 'run') { optimisticScore.runs += runs; optimisticScore.legalBalls++; }
+  else if (event.type === 'wide') optimisticScore.runs += (r.wideRun ? 1 : 0) + runs;
+  else if (event.type === 'noball') optimisticScore.runs += (r.noBallRun ? 1 : 0) + runs;
+  else if (event.type === 'bye' || event.type === 'legbye') { optimisticScore.runs += runs; optimisticScore.legalBalls++; }
+  else if (event.type === 'wicket') { optimisticScore.wickets++; optimisticScore.runs += runs; optimisticScore.legalBalls++; }
+  else return;
+  const el = document.querySelector('.scorebig');
+  if (!el) return;
+  const maxBalls = inn.maxBalls || m.config.maxBallsPerInnings || m.config.overs * 6;
+  const overTxt = m.config.matchType === 'hundred' && inn.phase !== 'super'
+    ? `${overs(optimisticScore.legalBalls)}/100 ball` : `${overs(optimisticScore.legalBalls)}/${maxBalls / 6}`;
+  el.innerHTML = `${optimisticScore.runs}/${optimisticScore.wickets} <span class="muted" style="font-size:.45em">(${overTxt})</span>`;
+  el.style.transition = 'transform .12s';
+  el.style.transform = 'scale(1.07)';
+  setTimeout(() => { el.style.transform = ''; }, 130);
+  if (navigator.vibrate) navigator.vibrate(25);
+}
 async function sendBall(id, event) {
+  optimisticBall(id, event);
   // Score dalte hi khabar line mein laga do — server ke jawab ka intezaar
   // nahi. Chalti baat kabhi beech mein nahi kategi; woh poori hogi, tabhi
   // nayi ball ki khabar bolegi (2-3 second late chalega). Prediction aur
@@ -1648,6 +1716,7 @@ function shareMatch() {
 // ---------- Router ----------
 async function route() {
   clearInterval(pollTimer);
+  liveWaitToken++;
   const hash = location.hash || '#/';
   const [pathPart, query] = hash.slice(2).split('?');
   const parts = pathPart.split('/').filter(Boolean);
@@ -1655,7 +1724,12 @@ async function route() {
   nav();
   closePlayerSearch();
   closeDotMenu();
-  await loadBlcAward();
+  // Speed: BLC Award peeche load ho, page uska intezaar na kare.
+  // Aa jaye to homepage wala card wahi bhar do.
+  loadBlcAward().then(() => {
+    const card = document.getElementById('blcawardcard');
+    if (card) card.outerHTML = blcAwardCardHtml();
+  });
   try {
     if (!parts.length) return await viewHome();
     if (parts[0] === 'live') return await viewLive();
@@ -1708,6 +1782,11 @@ if ('serviceWorker' in navigator) {
       navigator.serviceWorker.getRegistration().then(r => r && r.update()).catch(() => {});
   });
 }
+// Speed: app khulte hi saari zaroori API ek saath shuru karo (pehle ek ke
+// baad ek chalti thi, isliye homepage der se banta tha).
+window.__bootMatches = api('/api/matches');
+window.__bootStats = api('/api/stats');
+window.__bootMatches.catch(() => {}); window.__bootStats.catch(() => {});
 (async () => { me = (await api('/api/me').catch(() => ({}))).user || null; route(); flushQueue(); })();
 
-// version: 20261225-40-youtube-channel
+// version: 20261226-41-speed-fast

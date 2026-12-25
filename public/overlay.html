@@ -130,7 +130,16 @@ async function refresh() {
   } catch { /* net gaya to purana card waisa hi rahega */ }
 }
 refresh();
-setInterval(refresh, 1500);
+// Long-poll: score badalte hi turant refresh, baar-baar poochhna nahi.
+// Fail ho to purani 1.5 second wali raftaar par wapas.
+(async () => {
+  while (matchId) {
+    try {
+      const w = await (await fetch('/api/matches/' + matchId + '/wait?since=' + (lastUpdated || 0))).json();
+      if (w.changed) await refresh();
+    } catch { await new Promise(r => setTimeout(r, 1500)); await refresh(); }
+  }
+})();
 </script>
 </body>
 </html>
