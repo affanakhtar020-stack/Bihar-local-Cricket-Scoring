@@ -196,6 +196,7 @@ function badgesHtml(career) {
 
 // ---------- Aane Wale Match ki Ghoshna ----------
 function announcementCard(a) {
+  announcementCache[a.id] = a;
   const when = a.matchDateTime ? formatMatchDateTime(a.matchDateTime) : '';
   const shareText = `🏏 Aane wala match: ${a.teamA} vs ${a.teamB}` +
     (when ? `\n📅 ${when}` : '') + (a.venue ? `\n📍 ${a.venue}` : '') +
@@ -206,7 +207,8 @@ function announcementCard(a) {
     ${a.note ? `<div style="font-size:13px">${esc(a.note)}</div>` : ''}
     <div class="muted" style="font-size:12px">Ghoshna: ${esc(a.creatorName || '')}</div></div>
     <div style="flex:0;text-align:right">
-      <button type="button" class="btn ghost" onclick="shareAnnouncement(this)" data-text="${esc(shareText)}">↗ Share</button>
+      <button type="button" class="btn" onclick="shareAnnouncementPoster('${a.id}')">🖼️ Poster WhatsApp Par Bhejo</button>
+      <br><button type="button" class="btn ghost" style="margin-top:6px" onclick="shareAnnouncement(this)" data-text="${esc(shareText)}">↗ Sirf Text Share</button>
       ${me && (me.id === a.creatorId || me.isAdmin) ? `<br><button type="button" class="btn danger" style="margin-top:6px" onclick="deleteAnnouncement('${a.id}')">Hatao</button>` : ''}
     </div></div></div>`;
 }

@@ -12,7 +12,7 @@ function mfDefault() {
   return { step: 'teams', side: 'A', tab: 'mine', search: '', roleTab: 'captain',
     teams: { A: null, B: null }, pool: { A: [], B: [] }, squad: { A: [], B: [] },
     captain: { A: null, B: null }, wk: { A: null, B: null }, twelfth: { A: null, B: null },
-    setting: { matchType: 'limited', overs: 10, playersPerTeam: 11, oversPerBowler: 3,
+    setting: { matchType: 'limited', overs: 10, playersPerTeam: 11, oversPerBowler: 3, followOnLead: 200,
       powerplayOvers: 0, city: '', venue: '', matchDateTime: localDateTimeValue(),
       ball: 'Tennis', pitchType: 'Cement', wagonWheel: true,
       rules: { bye: true, noBallRun: true, freeHit: true, wideRun: true },
@@ -155,6 +155,8 @@ const MF_TYPES = [
   ['limited', 'Limited Overs', ''],
   ['box', 'Box Cricket', '6 over, 6 khiladi pehle se set'],
   ['hundred', 'The Hundred', '100 ball ki innings'],
+  ['pair', 'Pair Cricket', 'Jodi batting — har jodi tay overs, out par 5 run kate, khiladi crease par rehta hai'],
+  ['test', 'Test Match', 'Dono team ki 2-2 innings, declare aur follow-on ke saath'],
 ];
 function mfSetType(type) {
   mfKeepSetting();
@@ -162,14 +164,18 @@ function mfSetType(type) {
   if (type === 'box') { mf.setting.overs = 6; mf.setting.playersPerTeam = 6; mf.setting.oversPerBowler = 2; }
   if (type === 'hundred') { mf.setting.overs = 17; mf.setting.playersPerTeam = 11; mf.setting.oversPerBowler = 4; }
   if (type === 'limited' && mf.setting.overs === 17) mf.setting.overs = 10;
+  if (type === 'pair') { mf.setting.overs = 2; mf.setting.playersPerTeam = 8; mf.setting.oversPerBowler = 0; mf.setting.powerplayOvers = 0; }
+  if (type === 'test') { mf.setting.overs = 40; mf.setting.playersPerTeam = 11; mf.setting.oversPerBowler = 0; mf.setting.powerplayOvers = 0; }
   mfRender();
 }
 function mfKeepSetting() {
   const g = id => document.getElementById(id);
   if (!g('mf-overs')) return;
   const s = mf.setting;
-  s.overs = Math.max(1, Math.min(50, +g('mf-overs').value || 10));
+  const maxOvers = s.matchType === 'test' ? 200 : s.matchType === 'pair' ? 10 : 50;
+  s.overs = Math.max(1, Math.min(maxOvers, +g('mf-overs').value || 10));
   s.playersPerTeam = Math.max(2, Math.min(15, +g('mf-players').value || 11));
+  if (g('mf-followon')) s.followOnLead = Math.max(1, Math.min(500, +g('mf-followon').value || 200));
   s.oversPerBowler = +g('mf-opb').value || 0;
   s.powerplayOvers = +g('mf-pp').value || 0;
   s.city = g('mf-city').value.trim(); s.venue = g('mf-venue').value.trim();
@@ -194,12 +200,15 @@ function mfViewSetting() {
   <div class="card mf-setcard">
     <h3>Match Type</h3>
     <div class="mf-pills">${MF_TYPES.map(([k, label]) => mfPill(s.matchType === k, label, `mfSetType('${k}')`)).join('')}</div>
-    <p class="muted" style="font-size:12px;margin:4px 0 0">${MF_TYPES.find(t => t[0] === s.matchType)[2] || 'Apne hisaab se overs rakho'}.
-    Pair Cricket aur Test Match abhi is website par sach mein nahi chalte, isliye nakli option nahi lagaya hai.</p>
+    <p class="muted" style="font-size:12px;margin:4px 0 0">${MF_TYPES.find(t => t[0] === s.matchType)[2] || 'Apne hisaab se overs rakho'}.</p>
+    ${s.matchType === 'pair' ? '<p class="muted" style="font-size:12px;margin:4px 0 0">Pair niyam: ek team mein khiladi jod sankhya (4, 6, 8, 10, 12, 14) rakho, dono team mein poore khiladi chahiye. Overs ka matlab hai har jodi ke overs. Out hone par 5 run katega, khiladi crease par rahega aur chhor badal jayega. Dusri team bhi poore overs khelegi.</p>' : ''}
+    ${s.matchType === 'test' ? '<p class="muted" style="font-size:12px;margin:4px 0 0">Test niyam: dono team 2-2 innings khelegi. Overs ka matlab hai ek innings ki overs hadd — hadd khatam aur match adhoora ho to Draw. Declare kabhi bhi ho sakta hai.</p>' : ''}
     <div class="mf-grid3">
-      <div><label>No. of Overs*</label><input id="mf-overs" type="number" min="1" max="50" value="${s.matchType === 'hundred' ? 17 : s.overs}" ${s.matchType === 'hundred' ? 'disabled' : ''}>
+      <div><label>${s.matchType === 'pair' ? 'Har Jodi Ke Overs*' : s.matchType === 'test' ? 'Ek Innings Ki Overs Hadd*' : 'No. of Overs*'}</label><input id="mf-overs" type="number" min="1" max="${s.matchType === 'test' ? 200 : s.matchType === 'pair' ? 10 : 50}" value="${s.matchType === 'hundred' ? 17 : s.overs}" ${s.matchType === 'hundred' ? 'disabled' : ''}>
       ${s.matchType === 'hundred' ? '<small class="muted">100 ball pakki</small>' : ''}</div>
-      <div><label>Ek Team Mein Khiladi</label><input id="mf-players" type="number" min="2" max="15" value="${s.playersPerTeam}"></div>
+      <div><label>Ek Team Mein Khiladi</label><input id="mf-players" type="number" min="2" max="15" step="${s.matchType === 'pair' ? 2 : 1}" value="${s.playersPerTeam}"></div>
+      ${s.matchType === 'test' ? `<div><label>Follow-On Hadd (run)</label><input id="mf-followon" type="number" min="1" max="500" value="${s.followOnLead || 200}">
+      <small class="muted">Itni badhat par follow-on milega</small></div>` : ''}
       <div><label>Overs Per Bowler</label><select id="mf-opb">
         <option value="0" ${!s.oversPerBowler ? 'selected' : ''}>Koi hadd nahi</option>
         ${[1,2,3,4,5,6,8,10].map(n => `<option value="${n}" ${s.oversPerBowler === n ? 'selected' : ''}>${n} over tak</option>`).join('')}</select></div>
@@ -251,8 +260,15 @@ function mfValidateSquads() {
   if (new Set(all).size !== all.length) return 'Ek khiladi dono team (ya 12th Man) mein nahi ho sakta — squad check karo';
   if (!s.city) return 'City / Town likho';
   if (!s.venue) return 'Ground ka naam likho';
-  if (s.oversPerBowler > s.overs && s.matchType !== 'hundred') return 'Overs Per Bowler kul overs se zyada nahi ho sakta';
-  if (s.powerplayOvers > s.overs) return 'Powerplay kul overs se zyada nahi ho sakta';
+  if (s.matchType === 'pair') {
+    if (s.playersPerTeam % 2 !== 0 || s.playersPerTeam < 4 || s.playersPerTeam > 14)
+      return 'Pair Cricket mein ek team mein khiladi jod sankhya (4, 6, 8, 10, 12 ya 14) rakho';
+    for (const side of ['A', 'B'])
+      if (mf.squad[side].length !== s.playersPerTeam)
+        return 'Pair Cricket mein ' + mfTeamName(side) + ' mein poore ' + s.playersPerTeam + ' khiladi chahiye (abhi ' + mf.squad[side].length + ' hain) — har jodi ke 2 khiladi pakke hone chahiye';
+  }
+  if (s.oversPerBowler > s.overs && !['hundred', 'pair'].includes(s.matchType)) return 'Overs Per Bowler kul overs se zyada nahi ho sakta';
+  if (s.powerplayOvers > s.overs && s.matchType !== 'pair') return 'Powerplay kul overs se zyada nahi ho sakta';
   return null;
 }
 async function mfSchedule() {
@@ -460,7 +476,7 @@ async function mfCreateMatch() {
   const logoRef = side => mf.teams[side].hasLogoPhoto && mf.teams[side].id
     ? 'photo:' + mf.teams[side].id : mf.teams[side].logoId;
   const config = { teamA: mfTeamName('A'), teamB: mfTeamName('B'),
-    matchType: s.matchType, overs: s.matchType === 'hundred' ? 17 : s.overs,
+    matchType: s.matchType, overs: s.matchType === 'hundred' ? 17 : s.overs, followOnLead: s.followOnLead || 200,
     playersPerTeam: s.playersPerTeam, oversPerBowler: s.oversPerBowler,
     powerplayOvers: s.powerplayOvers, city: s.city, venue: s.venue,
     matchDateTime: s.matchDateTime, ball: s.ball, pitchType: s.pitchType,
@@ -558,8 +574,8 @@ function matchRulesHtml(m) {
   const yn = v => v ? 'Hai' : 'Nahi hai';
   const off = c.officials || {};
   const rows = [
-    ['Match Type', c.matchType === 'hundred' ? 'The Hundred (100 ball)' : c.matchType === 'box' ? 'Box Cricket' : 'Limited Overs'],
-    ['Overs', c.matchType === 'hundred' ? '100 ball' : c.overs + ' over'],
+    ['Match Type', matchTypeLabelHi(c)],
+    ['Overs', c.matchType === 'hundred' ? '100 ball' : c.matchType === 'pair' ? 'Har jodi ' + c.overs + ' over' : c.matchType === 'test' ? 'Ek innings ' + c.overs + ' over ki hadd' : c.overs + ' over'],
     ['Ek Bowler Ke Overs', c.oversPerBowler ? c.oversPerBowler + ' over tak' : 'Koi hadd nahi'],
     ['Powerplay', c.powerplayOvers ? 'Pehle ' + c.powerplayOvers + ' over' : 'Off'],
     ['Ball / Pitch', (c.ball || 'Tennis') + ' / ' + (c.pitchType || '—')],

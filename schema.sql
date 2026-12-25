@@ -138,3 +138,12 @@ CREATE TABLE IF NOT EXISTS announcements (
   venue TEXT DEFAULT '', match_datetime TEXT DEFAULT '', overs INTEGER DEFAULT 10,
   note TEXT DEFAULT '', created_at INTEGER NOT NULL
 );
+-- 26 Dec 2026 ke 9 naye feature
+CREATE TABLE IF NOT EXISTS match_photos (
+  id TEXT PRIMARY KEY, match_id TEXT NOT NULL, uploader_id TEXT NOT NULL,
+  photo TEXT NOT NULL, caption TEXT DEFAULT '', created_at INTEGER NOT NULL
+);
+-- tournaments.format: league | group | playoff
+-- tournament_teams.group_name: A | B (group format)
+-- tournament_fixtures.group_name: A | B, stage: league|group|semi|qualifier1|eliminator|qualifier2|final
+-- player_match_stats.dismissals: Pair Cricket mein kitni baar out hua

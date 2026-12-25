@@ -974,3 +974,20 @@ body{padding-bottom:calc(76px + var(--sab))}
 .dotmenu-note{color:var(--muted);font-size:12px;margin:12px 2px 0}
 body.dotmenu-open{overflow:hidden}
 @media(max-width:640px){.dotmenu-btn{font-size:20px}}
+
+/* 26 Dec 2026 naye feature — wahi navy+peela design, sab chhota */
+.weeklybest{display:flex;align-items:center;gap:12px;padding:10px 4px;color:var(--text)}
+.weeklybest .grow{flex:1;min-width:0}
+.weeklypts{flex:0;text-align:center;color:var(--yellow);font-weight:900;font-size:22px;line-height:1}
+.weeklypts small{display:block;color:var(--muted);font-weight:600;font-size:11px;margin-top:2px}
+.weeklytop{display:flex;flex-wrap:wrap;gap:6px 14px;padding:0 4px 8px;font-size:13px}
+.gallerygrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.galleryitem{margin:0}
+.galleryitem img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:12px;border:1px solid var(--border);display:block}
+.galleryitem figcaption{font-size:12px;margin-top:4px;line-height:1.35}
+.gallerydel{background:none;border:0;color:var(--live);font:inherit;font-size:12px;font-weight:700;cursor:pointer;padding:2px 0 2px 6px}
+.comparepick{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:640px){.comparepick{grid-template-columns:1fr}}
+.comparetable{width:100%;text-align:center}
+.comparetable th,.comparetable td{padding:8px 4px}
+.comparetable td.cmpwin{color:var(--ok);font-weight:800}

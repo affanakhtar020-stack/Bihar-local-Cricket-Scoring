@@ -13,11 +13,11 @@
 //    kar deta hai (index.html ka force-update), isliye purana page atka nahi rehta.
 //  - Bina version wali file (commentary.xml, manifest, tasveer): cache-first
 //    + peeche taaza (stale-while-revalidate).
-const VERSION = '20261226-41-speed-fast';
-const CACHE = 'blcs-shell-v36';
+const VERSION = '20261226-42-nau-feature';
+const CACHE = 'blcs-shell-v37';
 const SHELL = ['/', '/index.html',
   '/styles.css?v=' + VERSION, '/app.js?v=' + VERSION, '/livestream.js?v=' + VERSION,
-  '/pages.js?v=' + VERSION, '/commentary.js?v=' + VERSION, '/features.js?v=' + VERSION, '/matchflow.js?v=' + VERSION,
+  '/pages.js?v=' + VERSION, '/commentary.js?v=' + VERSION, '/features.js?v=' + VERSION, '/matchflow.js?v=' + VERSION, '/newfeatures.js?v=' + VERSION,
   '/commentary.xml', '/favicon.svg', '/logo.png?v=' + VERSION,
   '/icon-192.png', '/blc-award-badge.png', '/blc-award-trophy.png', '/manifest.webmanifest'];
 

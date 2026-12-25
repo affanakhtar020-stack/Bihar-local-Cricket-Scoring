@@ -62,14 +62,20 @@ function ensureSchema(env) {
           approved_by TEXT, disputed INTEGER DEFAULT 0, created_at INTEGER NOT NULL,
           UNIQUE(ref_type, ref_id, player_id))`),
         P('CREATE INDEX IF NOT EXISTS idx_approval_ref ON approval_records(ref_type, ref_id)'),
+        P(`CREATE TABLE IF NOT EXISTS match_photos (
+          id TEXT PRIMARY KEY, match_id TEXT NOT NULL, uploader_id TEXT NOT NULL,
+          photo TEXT NOT NULL, caption TEXT DEFAULT '', created_at INTEGER NOT NULL)`),
+        P('CREATE INDEX IF NOT EXISTS idx_match_photos ON match_photos(match_id, created_at)'),
         P(`CREATE TABLE IF NOT EXISTS match_exclusions (
           match_id TEXT NOT NULL, player_id TEXT NOT NULL, created_at INTEGER NOT NULL,
           PRIMARY KEY (match_id, player_id))`),
       ]);
       // Column jaanch ek batch mein
-      const [users, teams, tt, matches] = await env.DB.batch([
+      const [users, teams, tt, matches, tourneys, fixtures, stats] = await env.DB.batch([
         P('PRAGMA table_info(users)'), P('PRAGMA table_info(teams)'),
         P('PRAGMA table_info(tournament_teams)'), P('PRAGMA table_info(matches)'),
+        P('PRAGMA table_info(tournaments)'), P('PRAGMA table_info(tournament_fixtures)'),
+        P('PRAGMA table_info(player_match_stats)'),
       ]);
       const has = (r, col) => r.results.map(c => c.name).includes(col);
       const alters = [];
@@ -93,6 +99,12 @@ function ensureSchema(env) {
       // Dusra scorer aur YouTube live link
       add(matches, 'matches', 'scorer_id', 'TEXT');
       add(matches, 'matches', 'youtube_url', 'TEXT');
+      // 26 Dec 2026 ke 9 naye feature: tournament format (league/group/playoff),
+      // team ka group, fixture ka group, Pair Cricket ke dismissals ginati
+      add(tourneys, 'tournaments', 'format', "TEXT DEFAULT 'league'");
+      add(tt, 'tournament_teams', 'group_name', 'TEXT');
+      add(fixtures, 'tournament_fixtures', 'group_name', 'TEXT');
+      add(stats, 'player_match_stats', 'dismissals', 'INTEGER DEFAULT 0');
       if (alters.length) await env.DB.batch(alters);
       // Admin na ho to sabse pehle account ko owner banao
       const adminCount = await P('SELECT COUNT(*) c FROM users WHERE is_admin=1').first();
@@ -271,16 +283,25 @@ function cleanMatchConfig(c) {
   if (!teamAPlayers.length || !teamBPlayers.length) throw new Error('Dono team aur khiladi chahiye');
   const overs = Math.round(Number(c.overs));
   const playersPerTeam = Math.round(Number(c.playersPerTeam));
-  if (!Number.isInteger(overs) || overs < 1 || overs > 50) throw new Error('Overs 1 se 50 ke beech rakho');
-  if (!Number.isInteger(playersPerTeam) || playersPerTeam < 2 || playersPerTeam > 15) throw new Error('Ek team mein khiladi 2 se 15 ke beech rakho');
+  // Match type: sirf wahi jo sach mein chalta hai.
+  const matchType = ['limited', 'box', 'hundred', 'pair', 'test'].includes(c.matchType) ? c.matchType : 'limited';
+  if (matchType === 'pair') {
+    if (!Number.isInteger(overs) || overs < 1 || overs > 10) throw new Error('Pair Cricket mein har jodi ke overs 1 se 10 ke beech rakho');
+    if (!Number.isInteger(playersPerTeam) || playersPerTeam < 4 || playersPerTeam > 14 || playersPerTeam % 2 !== 0)
+      throw new Error('Pair Cricket mein ek team mein khiladi jod sankhya (4, 6, 8, 10, 12 ya 14) rakho — har jodi mein 2 khiladi hote hain');
+  } else if (matchType === 'test') {
+    if (!Number.isInteger(overs) || overs < 5 || overs > 200) throw new Error('Test Match mein ek innings ki overs hadd 5 se 200 ke beech rakho');
+    if (!Number.isInteger(playersPerTeam) || playersPerTeam < 2 || playersPerTeam > 15) throw new Error('Ek team mein khiladi 2 se 15 ke beech rakho');
+  } else {
+    if (!Number.isInteger(overs) || overs < 1 || overs > 50) throw new Error('Overs 1 se 50 ke beech rakho');
+    if (!Number.isInteger(playersPerTeam) || playersPerTeam < 2 || playersPerTeam > 15) throw new Error('Ek team mein khiladi 2 se 15 ke beech rakho');
+  }
   const matchDateTime = cleanText(c.matchDateTime, 30);
   if (matchDateTime && !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(matchDateTime))
     throw new Error('Match ki tareekh aur samay sahi chuno');
   if (teamAPlayers.length > playersPerTeam || teamBPlayers.length > playersPerTeam)
     throw new Error('Squad mein khiladi setting se zyada hain — squad kam karo ya ek team mein khiladi badhao');
   const rules = c.rules || {};
-  // Match type: sirf wahi jo sach mein chalta hai. The Hundred = 100 ball pakki.
-  const matchType = ['limited', 'box', 'hundred'].includes(c.matchType) ? c.matchType : 'limited';
   const cleanRole = (v, ids, label) => {
     const id = cleanText(v, 30);
     if (!id) return null;
@@ -296,13 +317,19 @@ function cleanMatchConfig(c) {
   if (teamA12thMan && teamA12thMan === teamB12thMan)
     throw new Error('Ek khiladi dono team ka 12th Man nahi ho sakta');
   const officials = c.officials || {};
-  const oversPerBowler = Math.max(0, Math.min(50, Math.round(Number(c.oversPerBowler)) || 0));
+  const oversPerBowler = Math.max(0, Math.min(200, Math.round(Number(c.oversPerBowler)) || 0));
   const powerplayOvers = Math.max(0, Math.min(50, Math.round(Number(c.powerplayOvers)) || 0));
-  if (matchType !== 'hundred' && oversPerBowler > overs)
+  if (matchType !== 'hundred' && matchType !== 'pair' && oversPerBowler > overs)
     throw new Error('Overs Per Bowler kul overs se zyada nahi ho sakta');
-  if (powerplayOvers > overs) throw new Error('Powerplay kul overs se zyada nahi ho sakta');
+  if (matchType === 'pair' && oversPerBowler > overs * (playersPerTeam / 2))
+    throw new Error('Overs Per Bowler kul overs se zyada nahi ho sakta');
+  if (powerplayOvers > overs && matchType !== 'pair') throw new Error('Powerplay kul overs se zyada nahi ho sakta');
+  // Pair mein squad poora hona chahiye (har jodi ke khiladi pakke), Test follow-on hadd
+  if (matchType === 'pair' && (teamAPlayers.length !== playersPerTeam || teamBPlayers.length !== playersPerTeam))
+    throw new Error(`Pair Cricket mein dono team mein poore ${playersPerTeam} khiladi chahiye — har jodi ke 2 khiladi pakke hone chahiye`);
+  const followOnLead = Math.max(1, Math.min(500, Math.round(Number(c.followOnLead)) || 200));
   return {
-    teamA, teamB, overs, playersPerTeam, matchType,
+    teamA, teamB, overs, playersPerTeam, matchType, followOnLead,
     maxBallsPerInnings: matchType === 'hundred' ? 100 : null,
     oversPerBowler, powerplayOvers,
     ball: ['Tennis', 'Leather', 'Other'].includes(c.ball) ? c.ball : 'Tennis',
@@ -548,7 +575,7 @@ async function hatTricks(env, playerId) {
 }
 async function career(env, playerId) {
   const s = await env.DB.prepare(`SELECT COUNT(*) matches, COALESCE(SUM(runs),0) runs, COALESCE(SUM(balls),0) balls,
-    COALESCE(SUM(fours),0) fours, COALESCE(SUM(sixes),0) sixes, COALESCE(SUM(out),0) outs,
+    COALESCE(SUM(fours),0) fours, COALESCE(SUM(sixes),0) sixes, COALESCE(SUM(out),0)+COALESCE(SUM(dismissals),0) outs,
     COALESCE(SUM(wickets),0) wickets, COALESCE(SUM(runs_conceded),0) conceded, COALESCE(SUM(balls_bowled),0) bowled,
     COALESCE(MAX(runs),0) best, SUM(CASE WHEN runs>=100 THEN 1 ELSE 0 END) hundreds, SUM(CASE WHEN runs>=50 AND runs<100 THEN 1 ELSE 0 END) fifties
     FROM player_match_stats WHERE player_id=?`).bind(playerId).first();
@@ -754,7 +781,7 @@ async function scorecardPdf(env, row) {
       const team = inn.battingTeam === 'A' ? cfg.teamA : cfg.teamB;
       const title = inn.phase === 'super'
         ? `Super Over ${inn.superRound || 1} - ${inn.superPart === 2 ? 'Dusri' : 'Pehli'} Batting: ${team}`
-        : `${i === 0 ? 'Pehli' : 'Dusri'} Innings: ${team}`;
+        : `${['Pehli','Dusri','Teesri','Chauthi'][i] || (i + 1) + 'vi'} Innings: ${team}`;
       lines.push({ text: `${title}  ${inn.runs}/${inn.wickets} (${Math.floor(inn.legalBalls / 6)}.${inn.legalBalls % 6} over)`, size: 13, bold: true, color: '1 0.8 0.145' });
       lines.push({ text: 'Batsman                         R    B    4s   6s   SR', size: 9, bold: true });
       for (const [pid, b] of Object.entries(inn.batting)) {
@@ -1198,6 +1225,25 @@ export default {
           monthly: await monthlyAwards(env),
         });
       }
+      // Har hafte ka best khiladi — pichhle 7 din ke asal match record se.
+      // Points wahi hisaab: run + (wicket x 20) + (Man of the Match x 30).
+      if (path === '/api/weekly-best' && req.method === 'GET') {
+        const since = now() - 7 * 86400e3;
+        const rows = await env.DB.prepare(`SELECT s.player_id pid, COUNT(DISTINCT s.match_id) matches,
+            COALESCE(SUM(s.runs),0) runs, COALESCE(SUM(s.wickets),0) wickets, COALESCE(SUM(s.fours),0) fours,
+            COALESCE(SUM(s.sixes),0) sixes, u.name, u.jersey_number, (u.photo IS NOT NULL) AS has_photo
+          FROM player_match_stats s JOIN matches m ON m.id=s.match_id JOIN users u ON u.id=s.player_id
+          WHERE m.status='complete' AND m.updated_at>=? GROUP BY s.player_id`).bind(since).all();
+        const motmRows = await env.DB.prepare(`SELECT motm_player_id pid, COUNT(*) c FROM matches
+          WHERE status='complete' AND updated_at>=? AND motm_player_id IS NOT NULL GROUP BY motm_player_id`).bind(since).all();
+        const motmMap = {}; for (const r of motmRows.results) motmMap[r.pid] = r.c;
+        const ranked = rows.results.map(r => ({ id: r.pid, name: r.name, jerseyNumber: r.jersey_number ?? null,
+          hasPhoto: !!r.has_photo, matches: r.matches, runs: r.runs, wickets: r.wickets,
+          fours: r.fours, sixes: r.sixes, motm: motmMap[r.pid] || 0,
+          points: r.runs + r.wickets * 20 + (motmMap[r.pid] || 0) * 30 }))
+          .filter(r => r.points > 0).sort((a, b) => b.points - a.points);
+        return json({ weeklyBest: ranked[0] || null, top5: ranked.slice(0, 5), since });
+      }
       const playerMatch = path.match(/^\/api\/players\/([\w-]+)$/);
       if (playerMatch) {
         const u = await env.DB.prepare('SELECT id,name,city,batting_hand,bowling_hand,bowling_style,role,batting_position,jersey_number,(photo IS NOT NULL) AS has_photo FROM users WHERE id=?').bind(playerMatch[1]).first();
@@ -1291,7 +1337,60 @@ export default {
         const bytes = Uint8Array.from(atob(mm[2]), c => c.charCodeAt(0));
         return new Response(bytes, { headers: { 'content-type': mm[1], 'cache-control': 'private, max-age=300' } });
       }
-      const mRoute = path.match(/^\/api\/matches\/([\w-]+)(\/(approve|approve-self|approve-pin|not-me|start|ball|undo|second-innings|super-over|scorer|youtube|captains|resend-otp|band|cancel|wait))?$/);
+      // Match photo gallery — photo dekhna sabke liye, dalna match ke logon ke liye
+      const photoRoute = path.match(/^\/api\/matches\/([\w-]+)\/photos(\/([\w-]+)\/delete)?$/);
+      if (photoRoute) {
+        const mrow = await env.DB.prepare('SELECT * FROM matches WHERE id=?').bind(photoRoute[1]).first();
+        if (!mrow) return err('Match nahi mila', 404);
+        const mcfg = JSON.parse(mrow.config);
+        const matchPeople = [mrow.creator_id, mrow.scorer_id, mcfg.teamACaptain, mcfg.teamBCaptain,
+          ...mcfg.teamAPlayers, ...mcfg.teamBPlayers].filter(Boolean);
+        if (!photoRoute[2] && req.method === 'GET') {
+          const rows = await env.DB.prepare(`SELECT mp.id, mp.caption, mp.created_at, mp.uploader_id, u.name AS uploader_name
+            FROM match_photos mp JOIN users u ON u.id=mp.uploader_id
+            WHERE mp.match_id=? ORDER BY mp.created_at DESC LIMIT 30`).bind(mrow.id).all();
+          return json({ photos: rows.results.map(r => ({ id: r.id, caption: r.caption || '',
+            uploaderId: r.uploader_id, uploaderName: r.uploader_name, createdAt: r.created_at,
+            canDelete: !!me && (me.id === r.uploader_id || me.id === mrow.creator_id || me.is_admin) })),
+            canUpload: !!me && matchPeople.includes(me.id) });
+        }
+        if (!photoRoute[2] && req.method === 'POST') {
+          if (!me) return err('Photo dalne ke liye pehle login karo', 401);
+          if (!matchPeople.includes(me.id))
+            return err('Photo sirf match banane wala, scorer, captain ya match ke khiladi dal sakte hain', 403);
+          const count = await env.DB.prepare('SELECT COUNT(*) c FROM match_photos WHERE match_id=?').bind(mrow.id).first();
+          if (count.c >= 30) return err('Ek match mein zyada se zyada 30 photo ho sakti hain');
+          const dayCount = await env.DB.prepare('SELECT COUNT(*) c FROM match_photos WHERE uploader_id=? AND created_at>?')
+            .bind(me.id, now() - 86400e3).first();
+          if (dayCount.c >= 20) return err('Ek din mein 20 se zyada photo nahi dal sakte', 429);
+          const photo = cleanPhoto(body.photo);
+          if (!photo) return err('Photo chuno');
+          const id = uid('mp_');
+          await env.DB.prepare('INSERT INTO match_photos (id,match_id,uploader_id,photo,caption,created_at) VALUES (?,?,?,?,?,?)')
+            .bind(id, mrow.id, me.id, photo, cleanText(body.caption, 80), now()).run();
+          return json({ ok: true, photoId: id, message: 'Photo gallery mein jud gayi' });
+        }
+        if (photoRoute[2] && req.method === 'POST') {
+          if (!me) return err('Pehle login karo', 401);
+          const prow = await env.DB.prepare('SELECT * FROM match_photos WHERE id=? AND match_id=?').bind(photoRoute[3], mrow.id).first();
+          if (!prow) return err('Photo nahi mili', 404);
+          if (me.id !== prow.uploader_id && me.id !== mrow.creator_id && !me.is_admin)
+            return err('Photo sirf dalne wala, match banane wala ya owner hata sakta hai', 403);
+          await env.DB.prepare('DELETE FROM match_photos WHERE id=?').bind(prow.id).run();
+          return json({ ok: true, message: 'Photo hata di' });
+        }
+        return err('Raasta nahi mila', 404);
+      }
+      const photoImgRoute = path.match(/^\/api\/match-photos\/([\w-]+)$/);
+      if (photoImgRoute && req.method === 'GET') {
+        const prow = await env.DB.prepare('SELECT photo FROM match_photos WHERE id=?').bind(photoImgRoute[1]).first();
+        if (!prow) return err('Photo nahi mili', 404);
+        const m = prow.photo.match(/^data:(image\/(?:jpeg|png|webp));base64,(.+)$/);
+        if (!m) return err('Photo nahi mili', 404);
+        const bytes = Uint8Array.from(atob(m[2]), ch => ch.charCodeAt(0));
+        return new Response(bytes, { headers: { 'content-type': m[1], 'cache-control': 'public, max-age=86400' } });
+      }
+      const mRoute = path.match(/^\/api\/matches\/([\w-]+)(\/(approve|approve-self|approve-pin|not-me|start|ball|undo|second-innings|next-innings|super-over|scorer|youtube|captains|resend-otp|band|cancel|wait))?$/);
       if (mRoute) {
         const row = await env.DB.prepare('SELECT * FROM matches WHERE id=?').bind(mRoute[1]).first();
         if (!row) return err('Match nahi mila', 404);
@@ -1524,13 +1623,15 @@ export default {
         }
         if (action === 'ball') {
           const ev = body.event;
-          const allowed = ['run', 'wide', 'noball', 'bye', 'legbye', 'wicket', 'new_batsman', 'new_bowler', 'retired', 'rain'];
+          const allowed = ['run', 'wide', 'noball', 'bye', 'legbye', 'wicket', 'new_batsman', 'new_bowler', 'retired', 'rain', 'new_pair', 'declare'];
           if (!ev || !allowed.includes(ev.type)) return err('Galat ball event hai');
           const inn = beforeState.innings[beforeState.current];
           const batIds = inn.battingTeam === 'A' ? cfg.teamAPlayers : cfg.teamBPlayers;
           const bowlIds = inn.bowlingTeam === 'A' ? cfg.teamAPlayers : cfg.teamBPlayers;
           if (ev.type === 'new_batsman' && !batIds.includes(ev.playerId)) return err('Naya batsman batting team ka khiladi hona chahiye');
           if (ev.type === 'new_bowler' && !bowlIds.includes(ev.playerId)) return err('Naya bowler bowling team ka khiladi hona chahiye');
+          if (ev.type === 'new_pair' && (!Array.isArray(ev.playerIds) || !ev.playerIds.every(id => batIds.includes(id))))
+            return err('Nayi jodi batting team ke khiladiyon ki honi chahiye');
           if (ev.fielderId && !bowlIds.includes(ev.fielderId)) return err('Fielder bowling team ka khiladi hona chahiye');
           if (ev.fielderName) ev.fielderName = cleanText(ev.fielderName, 40);
           if ('zone' in ev && (!Number.isInteger(ev.zone) || ev.zone < 0 || ev.zone > 7)) return err('Wagon Wheel ki disha sahi chuno');
@@ -1545,6 +1646,14 @@ export default {
           const battingTeam = beforeState.innings[0].bowlingTeam;
           validateInningsPlayers(cfg, battingTeam, body.openers, body.firstBowler);
           events.push({ type: 'start_second_innings', openers: body.openers, firstBowler: body.firstBowler });
+        }
+        else if (action === 'next-innings') {
+          // Test Match: agli innings (follow-on ke saath ya bina)
+          if (cfg.matchType !== 'test') return err('Agli innings wala raasta sirf Test Match ke liye hai');
+          const prev = beforeState.innings[beforeState.current];
+          const battingTeam = (beforeState.current === 1 && body.followOn) ? prev.battingTeam : prev.bowlingTeam;
+          validateInningsPlayers(cfg, battingTeam, body.openers, body.firstBowler);
+          events.push({ type: 'start_next_innings', openers: body.openers, firstBowler: body.firstBowler, followOn: !!body.followOn });
         }
         else if (action === 'super-over') {
           if (!['super_over', 'super_over_break'].includes(beforeState.status))
@@ -1577,11 +1686,12 @@ export default {
         if (!me) return err('Pehle login karo', 401);
         if (!body.name) return err('Tournament ka naam chahiye');
         const id = uid('t_');
-        await env.DB.prepare('INSERT INTO tournaments (id,creator_id,name,city,overs,created_at) VALUES (?,?,?,?,?,?)')
-          .bind(id, me.id, body.name, body.city || '', body.overs || 10, now()).run();
-        return json({ ok: true, tournamentId: id });
+        const format = ['league', 'group', 'playoff'].includes(body.format) ? body.format : 'league';
+        await env.DB.prepare('INSERT INTO tournaments (id,creator_id,name,city,overs,created_at,format) VALUES (?,?,?,?,?,?,?)')
+          .bind(id, me.id, body.name, body.city || '', body.overs || 10, now(), format).run();
+        return json({ ok: true, tournamentId: id, format });
       }
-      const tRoute = path.match(/^\/api\/tournaments\/([\w-]+)(\/(teams|approve-team|approve-team-self|approve-team-pin|resend-team-otp|captain|fixtures|bracket|finish))?$/);
+      const tRoute = path.match(/^\/api\/tournaments\/([\w-]+)(\/(teams|approve-team|approve-team-self|approve-team-pin|resend-team-otp|captain|fixtures|bracket|finish|group))?$/);
       if (tRoute) {
         const t = await env.DB.prepare('SELECT * FROM tournaments WHERE id=?').bind(tRoute[1]).first();
         if (!t) return err('Tournament nahi mila', 404);
@@ -1600,7 +1710,7 @@ export default {
           const fx = await env.DB.prepare('SELECT * FROM tournament_fixtures WHERE tournament_id=? ORDER BY created_at').bind(t.id).all();
           const matchById = {}; for (const r of ms.results) matchById[r.id] = r;
           const teamById = {}; for (const tm of teams.results) teamById[tm.id] = tm;
-          const fixtures = fx.results.map(f => ({ id: f.id, stage: f.stage, matchId: f.match_id,
+          const fixtures = fx.results.map(f => ({ id: f.id, stage: f.stage, group: f.group_name || null, matchId: f.match_id,
             teamA: teamById[f.team_a_id] ? { id: f.team_a_id, name: teamById[f.team_a_id].team_name, logoId: teamById[f.team_a_id].logo_id, captainId: teamById[f.team_a_id].captain_id, playerIds: JSON.parse(teamById[f.team_a_id].player_ids) } : null,
             teamB: teamById[f.team_b_id] ? { id: f.team_b_id, name: teamById[f.team_b_id].team_name, logoId: teamById[f.team_b_id].logo_id, captainId: teamById[f.team_b_id].captain_id, playerIds: JSON.parse(teamById[f.team_b_id].player_ids) } : null,
             matchStatus: f.match_id && matchById[f.match_id] ? matchById[f.match_id].status : null,
@@ -1627,7 +1737,14 @@ export default {
             teamsOut.push({ ...tm, approvalInfo: await approvalInfoFor(env, 'team', tm.id),
               pinSet: await pinSetFor(env, pids) });
           }
-          return json({ tournament: t, teams: teamsOut, matches: ms.results.map(matchView), pointsTable: pointsTable(teams.results, ms.results), leaderboard, fixtures, mvp });
+          const format = t.format || 'league';
+          const groupTables = format === 'group' ? {
+            A: pointsTable(teams.results, ms.results, { stages: ['group'], group: 'A' }),
+            B: pointsTable(teams.results, ms.results, { stages: ['group'], group: 'B' }),
+          } : null;
+          return json({ tournament: t, format, teams: teamsOut, matches: ms.results.map(matchView),
+            pointsTable: pointsTable(teams.results, ms.results, { stages: ['league', 'group', 'normal'] }),
+            groupTables, leaderboard, fixtures, mvp });
         }
         if (action === 'teams') {
           if (!me) return err('Pehle login karo', 401);
@@ -1637,8 +1754,9 @@ export default {
             return err(`Player ID ${pid} nahi mili. Bina Player ID koi team mein add nahi hoga.`);
           const captainId = cleanCaptain(body.captainId, ids, 'Team');
           const id = uid('tt_');
-          await env.DB.prepare(`INSERT INTO tournament_teams (id,tournament_id,captain_id,created_by,team_name,player_ids,approvals,created_at,logo_id)
-            VALUES (?,?,?,?,?,?,?,?,?)`).bind(id, t.id, captainId, me.id, body.teamName, JSON.stringify(ids), JSON.stringify({ [me.id]: 1 }), now(), cleanLogo(body.logoId)).run();
+          const groupName = (t.format === 'group' && ['A', 'B'].includes(body.groupName)) ? body.groupName : null;
+          await env.DB.prepare(`INSERT INTO tournament_teams (id,tournament_id,captain_id,created_by,team_name,player_ids,approvals,created_at,logo_id,group_name)
+            VALUES (?,?,?,?,?,?,?,?,?,?)`).bind(id, t.id, captainId, me.id, body.teamName, JSON.stringify(ids), JSON.stringify({ [me.id]: 1 }), now(), cleanLogo(body.logoId), groupName).run();
           await createApprovalOtps(env, 'team_approval', id, ids.filter(pid => pid !== me.id),
             `${me.name} ne aapko tournament "${t.name}" ki team "${body.teamName}" mein add karna chaha hai.`);
           return json({ ok: true, teamId: id });
@@ -1724,22 +1842,58 @@ export default {
           await env.DB.prepare('UPDATE tournament_teams SET captain_id=? WHERE id=?').bind(captainId, team.id).run();
           return json({ ok: true, captainId, message: 'Captain badal gaya hai' });
         }
-        // Fixtures apne aap — round robin, har team har team se ek match
+        // Group format: tournament banane wala team ko Group A/B mein rakhe
+        if (action === 'group') {
+          if (!me || me.id !== t.creator_id) return err('Sirf tournament banane wala group tay kar sakta hai', 403);
+          if ((t.format || 'league') !== 'group') return err('Ye tournament group format mein nahi hai');
+          const grp = ['A', 'B'].includes(body.groupName) ? body.groupName : null;
+          if (!grp) return err('Group A ya B chuno');
+          const team = await env.DB.prepare('SELECT id FROM tournament_teams WHERE id=? AND tournament_id=?').bind(body.teamId, t.id).first();
+          if (!team) return err('Team nahi mili', 404);
+          const fxCount = await env.DB.prepare('SELECT COUNT(*) c FROM tournament_fixtures WHERE tournament_id=?').bind(t.id).first();
+          if (fxCount.c > 0) return err('Fixtures ban chuke hain, ab group nahi badlega');
+          await env.DB.prepare('UPDATE tournament_teams SET group_name=? WHERE id=?').bind(grp, team.id).run();
+          return json({ ok: true, message: `Team Group ${grp} mein chali gayi` });
+        }
+        // Fixtures apne aap — league/playoff: round robin; group: har group ke andar round robin
         if (action === 'fixtures') {
           if (!me || me.id !== t.creator_id) return err('Sirf tournament banane wala fixtures bana sakta hai', 403);
           const existing = await env.DB.prepare('SELECT COUNT(*) c FROM tournament_fixtures WHERE tournament_id=?').bind(t.id).first();
           if (existing.c > 0) return err('Fixtures pehle se bane hue hain');
           const teams = await env.DB.prepare("SELECT * FROM tournament_teams WHERE tournament_id=? AND status='approved' ORDER BY created_at").bind(t.id).all();
-          if (teams.results.length < 2) return err('Fixtures ke liye kam se kam 2 pakki (approved) team chahiye');
-          const stmt = env.DB.prepare('INSERT INTO tournament_fixtures (id,tournament_id,team_a_id,team_b_id,stage,created_at) VALUES (?,?,?,?,?,?)');
+          const format = t.format || 'league';
+          const stmt = env.DB.prepare('INSERT INTO tournament_fixtures (id,tournament_id,team_a_id,team_b_id,stage,created_at,group_name) VALUES (?,?,?,?,?,?,?)');
           const inserts = [];
-          for (let i = 0; i < teams.results.length; i++)
-            for (let j = i + 1; j < teams.results.length; j++)
-              inserts.push(stmt.bind(uid('fx_'), t.id, teams.results[i].id, teams.results[j].id, 'league', now() + inserts.length));
+          if (format === 'group') {
+            if (teams.results.length < 4) return err('Group format ke liye kam se kam 4 pakki (approved) team chahiye — har group mein kam se kam 2');
+            // Jinki group tay nahi, unhe ek-ek karke A/B mein baanto (barabar baant)
+            let flip = teams.results.filter(tm => tm.group_name === 'A').length <= teams.results.filter(tm => tm.group_name === 'B').length ? 'A' : 'B';
+            for (const tm of teams.results) {
+              if (!['A', 'B'].includes(tm.group_name)) {
+                tm.group_name = flip; flip = flip === 'A' ? 'B' : 'A';
+                await env.DB.prepare('UPDATE tournament_teams SET group_name=? WHERE id=?').bind(tm.group_name, tm.id).run();
+              }
+            }
+            for (const grp of ['A', 'B']) {
+              const gt = teams.results.filter(tm => tm.group_name === grp);
+              if (gt.length < 2) return err(`Group ${grp} mein kam se kam 2 team chahiye`);
+              for (let i = 0; i < gt.length; i++)
+                for (let j = i + 1; j < gt.length; j++)
+                  inserts.push(stmt.bind(uid('fx_'), t.id, gt[i].id, gt[j].id, 'group', now() + inserts.length, grp));
+            }
+          } else {
+            if (teams.results.length < 2) return err('Fixtures ke liye kam se kam 2 pakki (approved) team chahiye');
+            for (let i = 0; i < teams.results.length; i++)
+              for (let j = i + 1; j < teams.results.length; j++)
+                inserts.push(stmt.bind(uid('fx_'), t.id, teams.results[i].id, teams.results[j].id, 'league', now() + inserts.length, null));
+          }
           await env.DB.batch(inserts);
           return json({ ok: true, message: `${inserts.length} fixture ban gaye`, count: inserts.length });
         }
-        // Semi-final / Final bracket apne aap — points table ke top 4 se
+        // Bracket apne aap — format ke hisaab se:
+        // league: top4 semi (1v4, 2v3) -> final
+        // group: A1 v B2, B1 v A2 semi -> final
+        // playoff (IPL jaisa): Qualifier 1 (1v2) + Eliminator (3v4) -> Qualifier 2 (Q1 haarne wala v Eliminator jeetne wala) -> Final
         if (action === 'bracket') {
           if (!me || me.id !== t.creator_id) return err('Sirf tournament banane wala bracket bana sakta hai', 403);
           const teams = await env.DB.prepare('SELECT * FROM tournament_teams WHERE tournament_id=?').bind(t.id).all();
@@ -1747,35 +1901,92 @@ export default {
           const fx = await env.DB.prepare('SELECT * FROM tournament_fixtures WHERE tournament_id=? ORDER BY created_at').bind(t.id).all();
           const matchById = {}; for (const r of ms.results) matchById[r.id] = r;
           const teamByName = {}; for (const tm of teams.results) teamByName[tm.team_name] = tm;
-          const semis = fx.results.filter(f => f.stage === 'semi');
-          const finals = fx.results.filter(f => f.stage === 'final');
-          if (finals.length) return err('Final fixture pehle se bana hai');
+          const format = t.format || 'league';
+          const byStage = st => fx.results.filter(f => f.stage === st);
+          const insertFx = async (aId, bId, stage) => {
+            await env.DB.prepare('INSERT INTO tournament_fixtures (id,tournament_id,team_a_id,team_b_id,stage,created_at) VALUES (?,?,?,?,?,?)')
+              .bind(uid('fx_'), t.id, aId, bId, stage, now()).run();
+          };
+          const winnerOf = f => {
+            const m = f.match_id && matchById[f.match_id];
+            if (!m || m.status !== 'complete') return null;
+            if (m.winner === 'tie' || !m.winner) return 'tie';
+            return m.winner === 'A' ? f.team_a_id : f.team_b_id;
+          };
+          const loserOf = f => {
+            const w = winnerOf(f);
+            if (!w || w === 'tie') return w;
+            return w === f.team_a_id ? f.team_b_id : f.team_a_id;
+          };
+          const stageLabel = { semi: 'Semi-final', qualifier1: 'Qualifier 1', eliminator: 'Eliminator', qualifier2: 'Qualifier 2', final: 'Final' };
+          if (byStage('final').length) return err('Final fixture pehle se bana hai');
+
+          if (format === 'playoff') {
+            const q1 = byStage('qualifier1')[0], elim = byStage('eliminator')[0], q2 = byStage('qualifier2')[0];
+            if (!q1 && !elim) {
+              const league = byStage('league');
+              if (!league.length) return err('Pehle league fixtures banao');
+              const pending = league.filter(f => !f.match_id || matchById[f.match_id]?.status !== 'complete');
+              if (pending.length) return err(`Abhi ${pending.length} league match baaki hain, sab khatam hone par playoff banega`);
+              const table = pointsTable(teams.results, ms.results, { stages: ['league', 'normal'] });
+              if (table.length < 4) return err('Qualifier–Eliminator playoff ke liye kam se kam 4 team chahiye');
+              const top4 = table.slice(0, 4).map(r => teamByName[r.team]);
+              if (top4.some(tm => !tm)) return err('Points table ki team nahi mili');
+              await insertFx(top4[0].id, top4[1].id, 'qualifier1');
+              await insertFx(top4[2].id, top4[3].id, 'eliminator');
+              return json({ ok: true, message: 'Playoff ban gaya: Qualifier 1 (1 vs 2) aur Eliminator (3 vs 4)' });
+            }
+            if (!q2) {
+              const q1Loser = loserOf(q1), elimWinner = winnerOf(elim);
+              if (!q1Loser || !elimWinner) return err('Qualifier 1 aur Eliminator ke match abhi baaki hain, khatam hone par Qualifier 2 banega');
+              if (q1Loser === 'tie' || elimWinner === 'tie') return err('Playoff match tie ho gaya hai — aage ke liye dobara match khelo');
+              await insertFx(q1Loser, elimWinner, 'qualifier2');
+              return json({ ok: true, message: 'Qualifier 2 ban gaya: Qualifier 1 haarne wala vs Eliminator jeetne wala' });
+            }
+            const q1Winner = winnerOf(q1), q2Winner = winnerOf(q2);
+            if (!q1Winner || !q2Winner) return err('Qualifier 2 ka match abhi baaki hai, khatam hone par Final banega');
+            if (q1Winner === 'tie' || q2Winner === 'tie') return err('Playoff match tie ho gaya hai — final ke liye dobara match khelo');
+            await insertFx(q1Winner, q2Winner, 'final');
+            return json({ ok: true, message: 'Final ban gaya — Qualifier 1 jeetne wala vs Qualifier 2 jeetne wala' });
+          }
+
+          const semis = byStage('semi');
           if (!semis.length) {
-            const league = fx.results.filter(f => f.stage === 'league');
+            if (format === 'group') {
+              const groupFx = byStage('group');
+              if (!groupFx.length) return err('Pehle group fixtures banao');
+              const pending = groupFx.filter(f => !f.match_id || matchById[f.match_id]?.status !== 'complete');
+              if (pending.length) return err(`Abhi ${pending.length} group match baaki hain, sab khatam hone par semi-final banega`);
+              const tableA = pointsTable(teams.results, ms.results, { stages: ['group'], group: 'A' });
+              const tableB = pointsTable(teams.results, ms.results, { stages: ['group'], group: 'B' });
+              if (tableA.length < 2 || tableB.length < 2) return err('Semi-final ke liye har group mein kam se kam 2 team chahiye');
+              const a1 = teamByName[tableA[0].team], a2 = teamByName[tableA[1].team];
+              const b1 = teamByName[tableB[0].team], b2 = teamByName[tableB[1].team];
+              if (!a1 || !a2 || !b1 || !b2) return err('Points table ki team nahi mili');
+              await insertFx(a1.id, b2.id, 'semi');
+              await insertFx(b1.id, a2.id, 'semi');
+              return json({ ok: true, message: 'Semi-final ban gaya: Group A Number 1 vs Group B Number 2, aur Group B Number 1 vs Group A Number 2' });
+            }
+            const league = byStage('league');
             if (!league.length) return err('Pehle league fixtures banao');
             const pending = league.filter(f => !f.match_id || matchById[f.match_id]?.status !== 'complete');
             if (pending.length) return err(`Abhi ${pending.length} league match baaki hain, sab khatam hone par semi-final banega`);
-            const table = pointsTable(teams.results, ms.results);
+            const table = pointsTable(teams.results, ms.results, { stages: ['league', 'normal'] });
             if (table.length < 4) return err('Semi-final ke liye kam se kam 4 team chahiye');
             const top4 = table.slice(0, 4).map(r => teamByName[r.team]);
             if (top4.some(tm => !tm)) return err('Points table ki team nahi mili');
-            const stmt = env.DB.prepare('INSERT INTO tournament_fixtures (id,tournament_id,team_a_id,team_b_id,stage,created_at) VALUES (?,?,?,?,?,?)');
-            await env.DB.batch([
-              stmt.bind(uid('fx_'), t.id, top4[0].id, top4[3].id, 'semi', now()),
-              stmt.bind(uid('fx_'), t.id, top4[1].id, top4[2].id, 'semi', now() + 1),
-            ]);
+            await insertFx(top4[0].id, top4[3].id, 'semi');
+            await insertFx(top4[1].id, top4[2].id, 'semi');
             return json({ ok: true, message: 'Semi-final ban gaya: 1 vs 4 aur 2 vs 3' });
           }
-          // Semi khatam hon to final jeetne walon se
           const winners = [];
           for (const f of semis) {
-            const m = f.match_id && matchById[f.match_id];
-            if (!m || m.status !== 'complete') return err('Semi-final match abhi baaki hain, khatam hone par final banega');
-            if (m.winner === 'tie' || !m.winner) return err('Semi-final tie ho gaya hai — final ke liye dobara match khelo');
-            winners.push(m.winner === 'A' ? f.team_a_id : f.team_b_id);
+            const w = winnerOf(f);
+            if (!w) return err('Semi-final match abhi baaki hain, khatam hone par final banega');
+            if (w === 'tie') return err('Semi-final tie ho gaya hai — final ke liye dobara match khelo');
+            winners.push(w);
           }
-          await env.DB.prepare('INSERT INTO tournament_fixtures (id,tournament_id,team_a_id,team_b_id,stage,created_at) VALUES (?,?,?,?,?,?)')
-            .bind(uid('fx_'), t.id, winners[0], winners[1], 'final', now()).run();
+          await insertFx(winners[0], winners[1], 'final');
           return json({ ok: true, message: 'Final ban gaya — dono semi-final jeetne wale aamne-saamne' });
         }
         if (action === 'finish') {
@@ -2011,36 +2222,44 @@ async function saveStats(env, matchId, cfg, state) {
   const exclRows = await env.DB.prepare('SELECT player_id FROM match_exclusions WHERE match_id=?').bind(matchId).all();
   const excluded = new Set(exclRows.results.map(r => r.player_id));
   const agg = {};
-  const get = id => agg[id] ??= { runs: 0, balls: 0, fours: 0, sixes: 0, out: 0, wickets: 0, conceded: 0, bowled: 0 };
+  const get = id => agg[id] ??= { runs: 0, balls: 0, fours: 0, sixes: 0, out: 0, dismissals: 0, wickets: 0, conceded: 0, bowled: 0 };
   for (const pid of [...cfg.teamAPlayers, ...cfg.teamBPlayers]) get(pid);
   state.innings.filter(inn => (inn.phase || 'main') === 'main').forEach(inn => {
-    for (const [id, b] of Object.entries(inn.batting)) { const a = get(id); a.runs += b.runs; a.balls += b.balls; a.fours += b.fours; a.sixes += b.sixes; a.out += b.out ? 1 : 0; }
+    for (const [id, b] of Object.entries(inn.batting)) { const a = get(id); a.runs += b.runs; a.balls += b.balls; a.fours += b.fours; a.sixes += b.sixes; a.out += b.out ? 1 : 0; a.dismissals += b.dismissals || 0; }
     for (const [id, bw] of Object.entries(inn.bowling)) { const a = get(id); a.wickets += bw.wickets; a.conceded += bw.runs; a.bowled += bw.balls; }
   });
-  const stmt = env.DB.prepare(`INSERT INTO player_match_stats (match_id,player_id,runs,balls,fours,sixes,out,wickets,runs_conceded,balls_bowled)
-    VALUES (?,?,?,?,?,?,?,?,?,?)`);
+  const stmt = env.DB.prepare(`INSERT INTO player_match_stats (match_id,player_id,runs,balls,fours,sixes,out,wickets,runs_conceded,balls_bowled,dismissals)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?)`);
   const inserts = Object.entries(agg).filter(([id]) => !excluded.has(id))
-    .map(([id, a]) => stmt.bind(matchId, id, a.runs, a.balls, a.fours, a.sixes, a.out, a.wickets, a.conceded, a.bowled));
+    .map(([id, a]) => stmt.bind(matchId, id, a.runs, a.balls, a.fours, a.sixes, a.out, a.wickets, a.conceded, a.bowled, a.dismissals));
   if (inserts.length) await env.DB.batch(inserts);
 }
 
-function pointsTable(teams, matchRows) {
+function pointsTable(teams, matchRows, opts = {}) {
+  // opts.stages: sirf in stage ke match gino (league/group). opts.group: sirf us group ki team.
+  const list = opts.group ? teams.filter(t => (t.group_name || '') === opts.group) : teams;
   const table = {};
-  for (const t of teams) table[t.team_name] = { team: t.team_name, logoId: t.logo_id || null, played: 0, won: 0, lost: 0, tied: 0, points: 0, runsFor: 0, ballsFor: 0, runsAgainst: 0, ballsAgainst: 0 };
+  for (const t of list) table[t.team_name] = { team: t.team_name, teamId: t.id, group: t.group_name || null, logoId: t.logo_id || null, played: 0, won: 0, lost: 0, tied: 0, points: 0, runsFor: 0, ballsFor: 0, runsAgainst: 0, ballsAgainst: 0 };
   for (const r of matchRows) {
     if (r.status !== 'complete') continue;
+    if (opts.stages && !opts.stages.includes(r.stage || 'league')) continue;
     const cfg = JSON.parse(r.config);
     if (!table[cfg.teamA] || !table[cfg.teamB]) continue;
     const state = replay(cfg, JSON.parse(r.events));
-    const [i1, i2] = state.innings;
+    const mains = state.innings.filter(i => (i.phase || 'main') === 'main');
+    if (mains.length < 2) continue;
     const A = table[cfg.teamA], B = table[cfg.teamB];
     A.played++; B.played++;
-    const maxBalls = cfg.overs * 6;
-    const adj = inn => inn.wickets >= cfg.playersPerTeam - 1 ? maxBalls : inn.legalBalls;
-    const first = i1.battingTeam === 'A' ? A : B, second = i1.battingTeam === 'A' ? B : A;
-    first.runsFor += i1.runs; first.ballsFor += adj(i1); first.runsAgainst += i2.runs; first.ballsAgainst += adj(i2);
-    second.runsFor += i2.runs; second.ballsFor += adj(i2); second.runsAgainst += i1.runs; second.ballsAgainst += adj(i1);
-    if (r.winner === 'tie') { A.tied++; B.tied++; A.points++; B.points++; }
+    // NRR: saari main innings ke kul run/ball (Test/Pair mein bhi hisaab sahi rahe)
+    const maxBalls = cfg.matchType === 'pair' ? (cfg.playersPerTeam / 2) * cfg.overs * 6
+      : cfg.matchType === 'hundred' ? 100 : cfg.overs * 6;
+    for (const inn of mains) {
+      const batT = inn.battingTeam === 'A' ? A : B, bowlT = inn.battingTeam === 'A' ? B : A;
+      const balls = (cfg.matchType !== 'pair' && inn.wickets >= cfg.playersPerTeam - 1) ? maxBalls : inn.legalBalls;
+      batT.runsFor += inn.runs; batT.ballsFor += balls;
+      bowlT.runsAgainst += inn.runs; bowlT.ballsAgainst += balls;
+    }
+    if (r.winner === 'tie' || !r.winner) { A.tied++; B.tied++; A.points++; B.points++; }
     else { const w = r.winner === 'A' ? A : B, l = r.winner === 'A' ? B : A; w.won++; w.points += 2; l.lost++; }
   }
   return Object.values(table).map(t => ({ ...t, nrr: +(((t.runsFor / Math.max(t.ballsFor, 1)) - (t.runsAgainst / Math.max(t.ballsAgainst, 1))) * 6).toFixed(3) }))

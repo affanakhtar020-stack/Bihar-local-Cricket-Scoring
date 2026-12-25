@@ -18,6 +18,8 @@ export function newInnings(battingTeam, bowlingTeam, strikerId, nonStrikerId, bo
     batting: {}, bowling: {}, extras: { wide: 0, noball: 0, bye: 0, legbye: 0 },
     fallOfWickets: [], overBalls: [], lastOverBalls: [], freeHit: false,
     needBatsman: false, needBatsmanEnd: 'striker', needBowler: false, complete: false, partnership: { runs: 0, balls: 0 },
+    // Pair Cricket: jodi ka number, jodi kab shuru hui, agli jodi chahiye ya nahi
+    pairIndex: 0, pairStartBall: 0, needPair: false, declared: false, followOn: false,
     overRunsList: [], currentOverRuns: 0,
   };
 }
@@ -25,17 +27,26 @@ function bat(inn, id) { return inn.batting[id] ??= { runs: 0, balls: 0, fours: 0
 function bowl(inn, id) { return inn.bowling[id] ??= { balls: 0, maidens: 0, runs: 0, wickets: 0, overRuns: 0 }; }
 export function oversText(legalBalls) { return `${Math.floor(legalBalls / 6)}.${legalBalls % 6}`; }
 
+export function maxBallsFor(cfg) {
+  if (cfg.matchType === 'hundred') return 100;
+  if (cfg.matchType === 'pair') return (cfg.playersPerTeam / 2) * cfg.overs * 6; // overs = har jodi ke overs
+  return cfg.overs * 6; // limited / box / test (test mein ek innings ki overs hadd)
+}
 export function initState(cfg) {
   const inn = newInnings(cfg.battingFirst, cfg.battingFirst === 'A' ? 'B' : 'A',
-    cfg.openers[0], cfg.openers[1], cfg.firstBowler);
+    cfg.openers[0], cfg.openers[1], cfg.firstBowler, { maxBalls: maxBallsFor(cfg) });
   bat(inn, cfg.openers[0]); bat(inn, cfg.openers[1]); bowl(inn, cfg.firstBowler);
-  return { innings: [inn], current: 0, status: 'live', result: '', winner: null, motm: null, target: null, superTarget: null, superRound: 0, commentary: [] };
+  return { innings: [inn], current: 0, status: 'live', result: '', winner: null, motm: null, target: null, superTarget: null, superRound: 0, commentary: [],
+    matchType: cfg.matchType || 'limited', draw: false, followOnTaken: false };
 }
 
+function cfgTypeOf(state) { return state.matchType || 'limited'; }
 function swap(inn) { [inn.strikerId, inn.nonStrikerId] = [inn.nonStrikerId, inn.strikerId]; }
 export function inningsTarget(state, inn = state.innings[state.current]) {
   if (!inn) return null;
   if (inn.phase === 'super') return inn.superPart === 2 ? state.superTarget : null;
+  if (cfgTypeOf(state) === 'test') return state.current === 3 ? state.target : null;
+  if (cfgTypeOf(state) === 'pair') return null; // Pair mein dusri team poore overs khelti hai
   return state.current === 1 ? state.target : null;
 }
 function commentaryText(ev, strikerId, bowlerId, inn, teamRuns, cfg) {
@@ -68,7 +79,8 @@ function commentaryText(ev, strikerId, bowlerId, inn, teamRuns, cfg) {
       ev.kind === 'stumped' ? `WICKET! ${outId} stump out${ev.fielderId ? `, keeper ${ev.fielderId}` : ev.fielderName ? `, keeper substitute ${ev.fielderName}` : ''}, bowler ${B}!` :
       ev.kind === 'hitwicket' ? `WICKET! ${outId} hit wicket out!` :
       `WICKET! ${outId} run out${ev.fielderId ? `, ${ev.fielderId} ne kiya` : ev.fielderName ? `, substitute fielder ${ev.fielderName} ne kiya` : ''}!`;
-    return ev.runs > 0 ? base + ` Usse pehle ${ev.runs} run bane.` : base;
+    const pairNote = cfg && cfg.matchType === 'pair' ? ' Pair Cricket mein out hone par 5 run kat gaye, khiladi crease par hi rahega.' : '';
+    return (ev.runs > 0 ? base + ` Usse pehle ${ev.runs} run bane.` : base) + pairNote;
   }
   return '';
 }
@@ -87,6 +99,41 @@ export function applyEvent(state, cfg, ev) {
   const maxBalls = inn.maxBalls || cfg.maxBallsPerInnings || cfg.overs * 6;
   const teamSize = cfg.playersPerTeam;
 
+  if (ev.type === 'new_pair') {
+    if (cfg.matchType !== 'pair') throw new Error('Nayi jodi sirf Pair Cricket mein aati hai');
+    if (!inn.needPair) throw new Error('Abhi nayi jodi nahi chahiye');
+    const ids = ev.playerIds || [];
+    const squad = inn.battingTeam === 'A' ? cfg.teamAPlayers : cfg.teamBPlayers;
+    if (!Array.isArray(ids) || ids.length !== 2 || ids[0] === ids[1] || !ids.every(id => squad.includes(id)))
+      throw new Error('Batting team ki do alag khiladiyon ki jodi chuno');
+    if (ids.some(id => inn.batting[id])) throw new Error('Ye khiladi pehle wali jodi mein khel chuka hai — nayi jodi mein naye khiladi chuno');
+    inn.strikerId = ids[0]; inn.nonStrikerId = ids[1];
+    bat(inn, ids[0]); bat(inn, ids[1]);
+    inn.pairIndex++; inn.pairStartBall = inn.legalBalls; inn.needPair = false;
+    inn.partnership = { runs: 0, balls: 0 };
+    inn.needBowler = true; // nayi jodi ke saath naya over, naya bowler
+    state.commentary.push({ innings: state.current, ball: oversText(inn.legalBalls),
+      text: `Nayi jodi crease par aayi — jodi number ${inn.pairIndex + 1}.`,
+      score: `${inn.runs}/${inn.wickets}`, type: 'new_pair', runs: 0, teamRuns: 0, kind: '',
+      strikerId: inn.strikerId, bowlerId: inn.bowlerId, outId: null,
+      legalBalls: inn.legalBalls, teamScore: inn.runs, wicketsDown: inn.wickets,
+      phase: 'main', maxBalls, target: null });
+    return state;
+  }
+  if (ev.type === 'declare') {
+    if (cfg.matchType !== 'test') throw new Error('Declare sirf Test Match mein hota hai');
+    if (inn.complete) throw new Error('Innings khatam hai');
+    if (inn.legalBalls === 0) throw new Error('Pehle kuch ball kheli jayein, phir declare karo');
+    inn.declared = true;
+    state.commentary.push({ innings: state.current, ball: oversText(inn.legalBalls),
+      text: `${inn.battingTeam === 'A' ? cfg.teamA : cfg.teamB} ne innings declare kar di — score ${inn.runs}/${inn.wickets}.`,
+      score: `${inn.runs}/${inn.wickets}`, type: 'declare', runs: 0, teamRuns: 0, kind: '',
+      strikerId: inn.strikerId, bowlerId: inn.bowlerId, outId: null,
+      legalBalls: inn.legalBalls, teamScore: inn.runs, wicketsDown: inn.wickets,
+      phase: 'main', maxBalls, target: inningsTarget(state, inn) });
+    finishInnings(state, cfg);
+    return state;
+  }
   if (ev.type === 'new_batsman') {
     if (!inn.needBatsman) throw new Error('Abhi naya batsman nahi chahiye');
     if (inn.batting[ev.playerId]?.out) throw new Error('Ye khiladi out ho chuka hai');
@@ -116,6 +163,7 @@ export function applyEvent(state, cfg, ev) {
   if (ev.type === 'rain') {
     if (inn.phase === 'super') throw new Error('Super Over mein baarish ka hisaab nahi lagega');
     if (cfg.matchType === 'hundred') throw new Error('The Hundred mein baarish par overs kam nahi hote — 100 ball pakki hai');
+    if (cfg.matchType === 'pair' || cfg.matchType === 'test') throw new Error('Pair/Test match mein baarish par overs kam wala hisaab nahi lagega');
     const newOvers = Math.round(Number(ev.newOvers));
     if (!Number.isInteger(newOvers) || newOvers < 1 || newOvers >= cfg.overs)
       throw new Error(`Baarish ke baad overs 1 se ${cfg.overs - 1} ke beech rakho`);
@@ -141,6 +189,7 @@ export function applyEvent(state, cfg, ev) {
     return state;
   }
 
+  if (inn.needPair) throw new Error('Pehle nayi jodi chuno');
   if (inn.needBatsman) throw new Error('Pehle naya batsman chuno');
   if (inn.needBowler) throw new Error('Pehle naya bowler chuno');
   if (inn.complete) throw new Error('Innings khatam hai');
@@ -148,6 +197,7 @@ export function applyEvent(state, cfg, ev) {
   // Retired Hurt / Retired Out — ball nahi gini jati, wicket sirf retired out par
   if (ev.type === 'retired') {
     if (inn.phase === 'super') throw new Error('Super Over mein retired nahi ho sakta');
+    if (cfg.matchType === 'pair') throw new Error('Pair Cricket mein retired nahi hota — jodi apne overs poore khelegi');
     if (ev.playerId !== inn.strikerId && ev.playerId !== inn.nonStrikerId)
       throw new Error('Retired hone wala khiladi crease par nahi hai');
     const rb = bat(inn, ev.playerId);
@@ -213,7 +263,15 @@ export function applyEvent(state, cfg, ev) {
     const outId = ev.kind === 'runout' && ev.outPlayerId ? ev.outPlayerId : inn.strikerId;
     if (outId !== inn.strikerId && outId !== inn.nonStrikerId) throw new Error('Out hone wala khiladi crease par nahi hai');
     const outBat = bat(inn, outId);
-    outBat.out = true; outBat.batting = false;
+    if (cfg.matchType === 'pair') {
+      // Pair Cricket ka pakka niyam: out hone par khiladi crease par rehta hai,
+      // team ke 5 run kat jate hain, aur dono batter chhor badal lete hain.
+      outBat.dismissals = (outBat.dismissals || 0) + 1;
+      outBat.howOut = 'pair out (5 run kate)';
+      inn.pairPenalty = (inn.pairPenalty || 0) + 5;
+    } else {
+      outBat.out = true; outBat.batting = false;
+    }
     const fielder = ev.fielderId || null;
     const subName = !fielder && ev.fielderName ? String(ev.fielderName).slice(0, 40) : null;
     outBat.howOut =
@@ -226,7 +284,7 @@ export function applyEvent(state, cfg, ev) {
     outBat.fielderId = fielder;
     if (subName) outBat.subFielder = subName;
     if (ev.kind !== 'runout') bowler.wickets++;
-    inn.fallOfWickets.push({ wicket: inn.wickets, runs: inn.runs + teamRuns, playerId: outId, over: oversText(inn.legalBalls + 1) });
+    inn.fallOfWickets.push({ wicket: inn.wickets, runs: inn.runs + teamRuns - (cfg.matchType === 'pair' ? 5 : 0), playerId: outId, over: oversText(inn.legalBalls + 1) });
     inn.partnership = { runs: 0, balls: 0 };
     inn._outId = outId;
   } else throw new Error('Galat event');
@@ -238,6 +296,7 @@ export function applyEvent(state, cfg, ev) {
     z.runs += batRuns; z.balls++;
   }
   inn.runs += teamRuns;
+  if (cfg.matchType === 'pair' && ev.type === 'wicket') inn.runs -= 5; // Pair: har wicket par 5 run kate
   bowler.runs += (ev.type === 'bye' || ev.type === 'legbye') ? 0 : teamRuns;
   bowler.overRuns += (ev.type === 'bye' || ev.type === 'legbye') ? 0 : teamRuns;
   if (legal) { inn.legalBalls++; inn.partnership.balls++; }
@@ -246,12 +305,18 @@ export function applyEvent(state, cfg, ev) {
   if (ev.type !== 'noball' && legal) inn.freeHit = false;
   if (crossRuns % 2 === 1) swap(inn);
 
-  const allOut = inn.wickets >= (inn.maxWickets ?? (teamSize - 1));
+  const allOut = cfg.matchType === 'pair' ? false : inn.wickets >= (inn.maxWickets ?? (teamSize - 1));
   const oversDone = inn.legalBalls >= maxBalls;
   const chaseTarget = inningsTarget(state, inn);
   const chased = !!chaseTarget && inn.runs >= chaseTarget;
 
-  if (ev.type === 'wicket' && !allOut && !oversDone && !chased) {
+  if (ev.type === 'wicket' && cfg.matchType === 'pair' && !oversDone) {
+    // Pair niyam: out ke baad batter chhor badalte hain (run ke cross ke upar ek aur badlav)
+    // taaki dusra batter agli ball khele. Over ki aakhri ball ho to over badalne
+    // wala swap hi kaam karega, isliye wahan alag se nahi badalte.
+    if (!(legal && inn.legalBalls % 6 === 0)) swap(inn);
+  }
+  if (ev.type === 'wicket' && cfg.matchType !== 'pair' && !allOut && !oversDone && !chased) {
     inn.needBatsman = true;
     // Run ke baad out khiladi jis end par hai, naya batsman wahi aayega
     inn.needBatsmanEnd = inn._outId === inn.nonStrikerId ? 'nonStriker' : 'striker';
@@ -296,9 +361,12 @@ export function applyEvent(state, cfg, ev) {
     if (bowler.overRuns === 0) bowler.maidens++;
     bowler.overRuns = 0;
     inn.lastOverBalls = inn.overBalls; inn.overBalls = [];
-    inn.prevBowlerId = inn.bowlerId; inn.needBowler = true;
+    inn.prevBowlerId = inn.bowlerId;
     swap(inn);
     if (inn.needBatsman) inn.needBatsmanEnd = inn.needBatsmanEnd === 'striker' ? 'nonStriker' : 'striker';
+    // Pair: jodi ke overs poore hue to nayi jodi aayegi (bowler uske baad chunega)
+    if (cfg.matchType === 'pair' && inn.legalBalls - inn.pairStartBall >= cfg.overs * 6) inn.needPair = true;
+    else inn.needBowler = true;
   }
 
   if (allOut || oversDone || chased) finishInnings(state, cfg);
@@ -336,6 +404,29 @@ function finishInnings(state, cfg) {
     state.motm = pickMotm(state, cfg);
     return;
   }
+  if (cfg.matchType === 'pair') {
+    inn.needPair = false;
+    if (state.current === 0) {
+      state.status = 'innings_break';
+      state.result = `${name(inn.battingTeam)} ka score ${inn.runs} run (${inn.wickets} wicket par 5-5 run kate) — ${name(inn.bowlingTeam)} ko jeet ke liye ${inn.runs + 1} run chahiye, lekin Pair niyam se poore overs khelne honge`;
+    } else {
+      const first = state.innings[0];
+      if (inn.runs > first.runs) {
+        state.winner = inn.battingTeam;
+        state.result = `${name(inn.battingTeam)} Pair Cricket mein ${inn.runs - first.runs} run se jeeta`;
+      } else if (inn.runs < first.runs) {
+        state.winner = first.battingTeam;
+        state.result = `${name(first.battingTeam)} Pair Cricket mein ${first.runs - inn.runs} run se jeeta`;
+      } else {
+        state.winner = 'tie'; state.draw = true;
+        state.result = 'Pair Cricket match Tie ho gaya — dono team ke run barabar';
+      }
+      state.status = 'complete';
+      state.motm = pickMotm(state, cfg);
+    }
+    return;
+  }
+  if (cfg.matchType === 'test') { finishTestInnings(state, cfg); return; }
   if (state.current === 0) {
     state.target = state.rainOvers
       ? Math.floor(inn.runs * state.rainOvers / cfg.overs) + 1
@@ -364,11 +455,108 @@ function finishInnings(state, cfg) {
   }
 }
 
+function testTotals(state) {
+  const totals = { A: 0, B: 0 };
+  for (const inn of state.innings) if ((inn.phase || 'main') === 'main') totals[inn.battingTeam] += inn.runs;
+  return totals;
+}
+function finishTestInnings(state, cfg) {
+  const inn = state.innings[state.current];
+  const name = t => t === 'A' ? cfg.teamA : cfg.teamB;
+  const totals = testTotals(state);
+  const idx = state.current; // 0,1,2,3
+  const complete = (winner, result) => {
+    state.winner = winner; state.result = result; state.status = 'complete';
+    state.motm = pickMotm(state, cfg);
+  };
+  if (idx === 0) {
+    state.status = 'innings_break';
+    state.result = `${name(inn.battingTeam)} ki pehli innings ${inn.runs}/${inn.wickets}${inn.declared ? ' declare' : ''} — ab ${name(inn.bowlingTeam)} ki pehli innings`;
+    return;
+  }
+  if (idx === 1) {
+    const first = state.innings[0];
+    const lead = first.runs - inn.runs; // pehle batting wali team ki badhat
+    const followOnLead = cfg.followOnLead || 200;
+    state.followOnAvailable = lead >= followOnLead;
+    state.status = 'innings_break';
+    state.result = state.followOnAvailable
+      ? `${name(inn.battingTeam)} ${lead} run peeche hai — ${name(first.battingTeam)} follow-on de sakti hai (badhat ${lead}, follow-on hadd ${followOnLead})`
+      : `${name(first.battingTeam)} ko ${Math.abs(lead)} run ki ${lead >= 0 ? 'badhat' : 'peeche'} hai — ab ${name(first.battingTeam)} ki dusri innings`;
+    if (lead < 0) state.result = `${name(inn.battingTeam)} ko ${-lead} run ki badhat hai — ab ${name(first.battingTeam)} ki dusri innings`;
+    return;
+  }
+  if (idx === 2) {
+    // Teesri innings ke baad: agar batting team kul mein peeche/barabar aur all-out/declare
+    // ho gayi aur follow-on wali haalat hai to innings se haar ho sakti hai.
+    const other = inn.battingTeam === 'A' ? 'B' : 'A';
+    if (totals[inn.battingTeam] < totals[other]) {
+      complete(other, `${name(other)} Test Match innings aur ${totals[other] - totals[inn.battingTeam]} run se jeeta`);
+      return;
+    }
+    if (totals[inn.battingTeam] === totals[other]) {
+      // Barabar — dusri team ko 1 run chahiye, chauthi innings hogi
+      state.target = 1;
+      state.status = 'innings_break';
+      state.result = `Score barabar hai — ${name(other)} ko jeet ke liye sirf 1 run chahiye`;
+      return;
+    }
+    state.target = totals[inn.battingTeam] - totals[other] + 1;
+    state.status = 'innings_break';
+    state.result = `${name(other)} ko jeet ke liye ${state.target} run chahiye — chauthi innings shuru hogi`;
+    return;
+  }
+  // Chauthi innings khatam (all-out / overs hadd / declare)
+  const other = inn.battingTeam === 'A' ? 'B' : 'A';
+  if (totals[inn.battingTeam] > totals[other]) {
+    const wktsLeft = cfg.playersPerTeam - 1 - inn.wickets;
+    complete(inn.battingTeam, `${name(inn.battingTeam)} Test Match ${wktsLeft} wicket se jeeta`);
+  } else if (totals[inn.battingTeam] === totals[other]) {
+    state.draw = true;
+    complete('tie', 'Test Match Tie ho gaya — dono team ke kul run barabar');
+  } else if (inn.wickets >= cfg.playersPerTeam - 1 || inn.declared) {
+    complete(other, `${name(other)} Test Match ${totals[other] - totals[inn.battingTeam]} run se jeeta`);
+  } else {
+    state.draw = true;
+    complete('tie', `Test Match Draw ho gaya — ${name(inn.battingTeam)} ${totals[other] - totals[inn.battingTeam] + 1} run peeche thi lekin overs ki hadd khatam ho gayi`);
+  }
+}
+
+// Test: agli innings shuru karo. Follow-on sirf dusri innings ke baad, jab badhat
+// hadd ke barabar/zyada ho aur pehle batting wali team follow-on chune.
+export function startNextInnings(state, cfg, openers, firstBowler, opts = {}) {
+  if (cfg.matchType !== 'test') throw new Error('Agli innings wala raasta sirf Test Match ke liye hai');
+  if (state.status !== 'innings_break') throw new Error('Pichhli innings abhi khatam nahi hui');
+  const prev = state.innings[state.current];
+  let battingTeam;
+  if (state.current === 1 && opts.followOn) {
+    if (!state.followOnAvailable) throw new Error(`Follow-on nahi mil sakta — badhat ${cfg.followOnLead || 200} run se kam hai`);
+    battingTeam = prev.battingTeam; // wahi team dobara batting (follow-on)
+    state.followOnTaken = true;
+  } else {
+    battingTeam = prev.bowlingTeam;
+  }
+  const bowlingTeam = battingTeam === 'A' ? 'B' : 'A';
+  const inn = newInnings(battingTeam, bowlingTeam, openers[0], openers[1], firstBowler,
+    { maxBalls: maxBallsFor(cfg) });
+  if (state.current === 1 && opts.followOn) inn.followOn = true;
+  bat(inn, openers[0]); bat(inn, openers[1]); bowl(inn, firstBowler);
+  state.innings.push(inn);
+  state.current = state.innings.length - 1;
+  state.status = 'live';
+  state.followOnAvailable = false;
+  const name = t => t === 'A' ? cfg.teamA : cfg.teamB;
+  state.result = state.current === 3
+    ? `${name(battingTeam)} ko jeet ke liye ${state.target} run chahiye`
+    : `${name(battingTeam)} ki ${state.current === 1 ? 'pehli' : 'dusri'} innings${inn.followOn ? ' (follow-on)' : ''} shuru`;
+  return state;
+}
+
 export function startSecondInnings(state, cfg, openers, firstBowler) {
   if (state.status !== 'innings_break') throw new Error('Pehli innings abhi khatam nahi hui');
   const first = state.innings[0];
   const inn = newInnings(first.bowlingTeam, first.battingTeam, openers[0], openers[1], firstBowler,
-    state.rainOvers ? { maxBalls: state.rainOvers * 6 } : {});
+    state.rainOvers ? { maxBalls: state.rainOvers * 6 } : { maxBalls: maxBallsFor(cfg) });
   if (state.rainOvers) state.target = Math.floor(first.runs * state.rainOvers / cfg.overs) + 1;
   bat(inn, openers[0]); bat(inn, openers[1]); bowl(inn, firstBowler);
   state.innings.push(inn); state.current = 1; state.status = 'live';
@@ -443,6 +631,7 @@ export function replay(cfg, events) {
   const state = initState(cfg);
   for (const ev of events) {
     if (ev.type === 'start_second_innings') startSecondInnings(state, cfg, ev.openers, ev.firstBowler);
+    else if (ev.type === 'start_next_innings') startNextInnings(state, cfg, ev.openers, ev.firstBowler, { followOn: !!ev.followOn });
     else if (ev.type === 'start_super_over') startSuperOver(state, cfg, ev.openers, ev.firstBowler);
     else applyEvent(state, cfg, ev);
   }

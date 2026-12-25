@@ -323,6 +323,7 @@ async function viewHome() {
   </div>
   ${youtubeChannelCard}
   ${blcAwardCardHtml()}
+  <div id="homeweekly"></div>
   <section class="hp-livecard">
     <div class="hp-livehead"><span class="hp-livepill"><i></i>Live</span><h2>Live aur haal ke match</h2>
       <a class="hp-viewall" href="#/live">View All →</a></div>
@@ -357,6 +358,7 @@ async function viewHome() {
     const box = document.getElementById('homeannounce');
     if (box) box.innerHTML = html;
   }).catch(() => {});
+  loadWeeklyBest();
 }
 async function viewLive() {
   const { matches } = await api('/api/matches');
@@ -640,6 +642,7 @@ const DOT_MENU_ITEMS = [
   { icon: '🟠', label: 'Orange Cap Race', small: 'Sabse zyada run wale khiladi', href: '#/players?cap=orange' },
   { icon: '🟣', label: 'Purple Cap Race', small: 'Sabse zyada wicket wale khiladi', href: '#/players?cap=purple' },
   { icon: '👑', label: 'Captain Wale Khiladi', small: 'Teamon ke captain, asal record se', href: '#/captains' },
+  { icon: '⚖️', label: 'Khiladi Ki Tulna', small: 'Do khiladi ka record aamne-saamne', href: '#/compare' },
   { icon: '🏏', label: 'Tournament', small: 'Points table, fixtures, final', href: '#/tournament' },
   { icon: '👥', label: 'Saari Team', small: 'Sab team aur unke khiladi', href: '#/teams' },
   { icon: '🔍', label: 'Khiladi Search', small: 'Naam ya Player ID se dhundho', action: 'search' },
@@ -897,6 +900,10 @@ async function viewPlayer(id) {
     <div class="pf-career"><div class="pf-careerhead"><h3>Career Record</h3><span>asal number</span></div>
     <div class="pf-stats">
     ${stats.map(([k, v], i) => `<div class="pf-stat"><b style="color:${statColors[i % statColors.length]}">${v}</b><span>${k}</span></div>`).join('')}</div></div>
+    <div class="pf-actions">
+      <button type="button" class="btn" onclick="shareDigitalCard('${player.id}')">🪪 Digital Card Banao / Share Karo</button>
+      <a class="btn ghost" href="#/compare?a=${player.id}">⚖️ Tulna Karo</a>
+    </div>
     ${!isMe ? `<div class="pf-actions" style="align-items:center">${followBtn('player', player.id, following, followers)}
       <span class="muted" style="font-size:12px">Follow karoge to iske match ki khabar ghanti mein milegi</span></div>` : ''}
     ${badgesHtml(career)}
@@ -1385,6 +1392,8 @@ function renderMatch(m, canScore, isCreator = false) {
   const bw = inn.bowling[inn.bowlerId] || { balls: 0, maidens: 0, runs: 0, wickets: 0 };
   const chaseTarget = inn.phase === 'super'
     ? (inn.superPart === 2 ? st.superTarget : null)
+    : m.config.matchType === 'pair' ? null
+    : m.config.matchType === 'test' ? (st.current === 3 ? st.target : null)
     : (st.current === 1 ? st.target : null);
   const needRun = chaseTarget ? chaseTarget - inn.runs : null;
   const maxBalls = inn.maxBalls || m.config.maxBallsPerInnings || m.config.overs * 6;
@@ -1415,7 +1424,8 @@ function renderMatch(m, canScore, isCreator = false) {
     ${st.motm ? `<div class="card" style="border-color:var(--warn)"><div style="font-size:34px">🏆</div>
       <strong>Man of the Match: ${pnameCap(m, st.motm.playerId)}</strong><div class="muted">${esc(st.motm.reason)}</div></div>` : ''}
     <div class="row" style="margin-top:10px;justify-content:center">
-      <button class="btn" style="flex:0" onclick="sharePoster('${m.id}')">🖼️ ${m.status === 'complete' ? 'Result Poster' : 'Live Poster'} WhatsApp Par Bhejo</button>
+      <button class="btn" style="flex:0" onclick="whatsappShareMatch('${m.id}')">💬 WhatsApp Par Score Bhejo</button>
+      <button class="btn ghost" style="flex:0" onclick="sharePoster('${m.id}')">🖼️ ${m.status === 'complete' ? 'Result Poster' : 'Live Poster'}</button>
       <a class="btn ghost" style="flex:0" href="/api/matches/${m.id}/scorecard.pdf" download>⬇️ Scorecard PDF</a>
     </div>
     ${['live', 'innings_break', 'super_over', 'super_over_break', 'complete'].includes(m.status) ? `<div class="speechbar">
@@ -1435,7 +1445,8 @@ function renderMatch(m, canScore, isCreator = false) {
   ${typeof youtubePanel === 'function' ? youtubePanel(m, canScore) : ''}
   ${scorerPanel(m, isCreator)}
   ${canScore && st.status === 'live' ? scoringPad(m, inn) : ''}
-  ${canScore && st.status === 'innings_break' ? secondInningsForm(m) : ''}
+  ${canScore && st.status === 'innings_break' ? (m.config.matchType === 'test' ? nextInningsForm(m) : secondInningsForm(m)) : ''}
+  ${!canScore && st.status === 'innings_break' ? '<div class="card center"><h3>Innings Break</h3><p class="muted">Scorer agli innings shuru karega, score yahi live dikhega.</p></div>' : ''}
   ${canScore && ['super_over', 'super_over_break'].includes(st.status) ? superOverForm(m) : ''}
   ${!canScore && ['super_over', 'super_over_break'].includes(st.status) ? '<div class="card center"><h3>⚡ Match Tie — Super Over hoga</h3><p class="muted">Scorer Super Over shuru karega, score yahi live dikhega.</p></div>' : ''}
   ${isCreator && ['live', 'innings_break', 'super_over', 'super_over_break'].includes(m.status) ? `<div class="matchactions">
@@ -1448,6 +1459,7 @@ function renderMatch(m, canScore, isCreator = false) {
   ${wagonHtml(m)}
   ${commentaryHtml(m)}
   ${scorecardHtml(m)}
+  <div id="matchgallery"></div>
   </div>`;
   if (oldYtFrame && m.youtubeVideoId && oldYtFrame.dataset.vid === m.youtubeVideoId) {
     const freshFrame = document.getElementById('yt-frame');
@@ -1455,6 +1467,7 @@ function renderMatch(m, canScore, isCreator = false) {
   }
   updateQueueBadge();
   syncSpeechCommentary(m);
+  loadGallery(m.id);
 }
 // Over-wise graph (Manhattan) — har over mein kitne run bane
 function manhattanHtml(m) {
@@ -1463,7 +1476,7 @@ function manhattanHtml(m) {
     if (inn.currentOverRuns > 0 || (inn.legalBalls % 6 !== 0 && !inn.complete)) list.push(inn.currentOverRuns || 0);
     if (!list.length) return '';
     const max = Math.max(...list, 6);
-    return `<div class="manh"><div class="muted" style="font-size:12px;margin-bottom:4px">${inn.phase === 'super' ? `Super Over ${inn.superRound || 1}` : (i === 0 ? 'Pehli' : 'Dusri') + ' Innings'} — ${esc(inn.battingTeam === 'A' ? m.config.teamA : m.config.teamB)}</div>
+    return `<div class="manh"><div class="muted" style="font-size:12px;margin-bottom:4px">${inn.phase === 'super' ? `Super Over ${inn.superRound || 1}` : (['Pehli','Dusri','Teesri','Chauthi'][i] || (i + 1) + 'vi') + ' Innings'} — ${esc(inn.battingTeam === 'A' ? m.config.teamA : m.config.teamB)}</div>
     <div class="manh-bars">${list.map((r, o) => `<span class="manh-col" title="Over ${o + 1}: ${r} run">
       <b>${r}</b><i style="height:${Math.max(6, Math.round(r / max * 64))}px"></i><small>${o + 1}</small></span>`).join('')}</div></div>`;
   }).join('');
@@ -1479,6 +1492,15 @@ function commentaryHtml(m) {
       <span class="grow">${named(c.text)}</span><span class="commscore">${esc(c.score)}</span></div>`).join('')}</div>`;
 }
 function scoringPad(m, inn) {
+  if (inn.needPair) {
+    const team = inn.battingTeam === 'A' ? m.config.teamAPlayers : m.config.teamBPlayers;
+    const avail = team.filter(pid => !inn.batting[pid]);
+    return `<div class="card"><h3>👥 Jodi ${inn.pairIndex + 1} ke ${m.config.overs} over poore — nayi jodi chuno</h3>
+      <p class="muted">Do khiladi chuno jo abhi tak batting nahi kiye. Pehle chuna khiladi striker hoga.</p>
+      <div class="row"><div><label>Striker</label><select id="pair-1">${avail.map(pid => `<option value="${pid}">${esc((playerInfo[pid] || {}).name || pid)}</option>`).join('')}</select></div>
+      <div><label>Non-Striker</label><select id="pair-2">${avail.map((pid, i) => `<option value="${pid}"${i === 1 ? ' selected' : ''}>${esc((playerInfo[pid] || {}).name || pid)}</option>`).join('')}</select></div></div>
+      <button class="btn" style="width:100%" onclick="sendNewPair('${m.id}')">Nayi Jodi Shuru Karo ▶</button></div>`;
+  }
   if (inn.needBatsman) {
     const team = inn.battingTeam === 'A' ? m.config.teamAPlayers : m.config.teamBPlayers;
     const creaseAlive = [inn.strikerId, inn.nonStrikerId].filter(pid => inn.batting[pid] && !inn.batting[pid].out);
@@ -1510,8 +1532,13 @@ function scoringPad(m, inn) {
     ${r.bye ? `<button class="extra" onclick="extraMenu('${m.id}','bye')">Bye</button>` : '<button class="extra" disabled>Bye nahi hai</button>'}
     <button class="extra" onclick="extraMenu('${m.id}','legbye')">Leg Bye</button>
     <button class="mic" style="grid-column:span 4" onclick="voiceScore('${m.id}')">🎤 Bol Ke Score Karo — "chauka", "chhakka", "wicket", "wide"</button>
-    <button class="extra" style="grid-column:span 2" onclick="retiredMenu('${m.id}')">🏥 Retired Hurt/Out</button>
-    <button class="extra" style="grid-column:span 2" onclick="rainMenu('${m.id}')">🌧️ Baarish — Overs Kam</button>
+    ${m.config.matchType === 'pair'
+      ? '<button class="extra" style="grid-column:span 4" disabled>👥 Pair Cricket — out par 5 run kate, khiladi crease par rahega</button>'
+      : m.config.matchType === 'test'
+      ? `<button class="extra" style="grid-column:span 2" onclick="retiredMenu('${m.id}')">🏥 Retired Hurt/Out</button>
+         <button class="extra" style="grid-column:span 2" onclick="declareInnings('${m.id}')">🏳️ Innings Declare Karo</button>`
+      : `<button class="extra" style="grid-column:span 2" onclick="retiredMenu('${m.id}')">🏥 Retired Hurt/Out</button>
+         <button class="extra" style="grid-column:span 2" onclick="rainMenu('${m.id}')">🌧️ Baarish — Overs Kam</button>`}
   </div><div id="wicketbox"></div>`;
 }
 // Wide/No Ball/Bye/Leg Bye ke run wala menu
@@ -1644,7 +1671,7 @@ function optimisticBall(id, event) {
   else if (event.type === 'wide') optimisticScore.runs += (r.wideRun ? 1 : 0) + runs;
   else if (event.type === 'noball') optimisticScore.runs += (r.noBallRun ? 1 : 0) + runs;
   else if (event.type === 'bye' || event.type === 'legbye') { optimisticScore.runs += runs; optimisticScore.legalBalls++; }
-  else if (event.type === 'wicket') { optimisticScore.wickets++; optimisticScore.runs += runs; optimisticScore.legalBalls++; }
+  else if (event.type === 'wicket') { optimisticScore.wickets++; optimisticScore.runs += runs - (m.config.matchType === 'pair' ? 5 : 0); optimisticScore.legalBalls++; }
   else return;
   const el = document.querySelector('.scorebig');
   if (!el) return;
@@ -1744,6 +1771,7 @@ async function route() {
     if (parts[0] === 'top-ranking') return await viewTopRanking();
     if (parts[0] === 'blc-award') return await viewBlcAward();
     if (parts[0] === 'captains') return await viewCaptains();
+    if (parts[0] === 'compare') { const q = new URLSearchParams(query || ''); return await viewCompare(q.get('a'), q.get('b')); }
     if (parts[0] === 'youtube-live') return await viewYoutubeLive();
     if (parts[0] === 'player') return await viewPlayer(parts[1]);
     if (parts[0] === 'profile') return me ? await viewPlayer(me.id) : authForm(false);
@@ -1789,4 +1817,52 @@ window.__bootStats = api('/api/stats');
 window.__bootMatches.catch(() => {}); window.__bootStats.catch(() => {});
 (async () => { me = (await api('/api/me').catch(() => ({}))).user || null; route(); flushQueue(); })();
 
-// version: 20261226-41-speed-fast
+// ---------- Pair / Test ke scorer function ----------
+function sendNewPair(id) {
+  const a = document.getElementById('pair-1').value;
+  const b = document.getElementById('pair-2').value;
+  if (a === b) { toast('Jodi mein do alag khiladi chuno'); return; }
+  sendBall(id, { type: 'new_pair', playerIds: [a, b] });
+}
+function declareInnings(id) {
+  if (!confirm('Pakka innings declare karni hai?\nDeclare ke baad ye innings khatam ho jayegi aur dusri team batting karegi.')) return;
+  sendBall(id, { type: 'declare' });
+}
+let followOnChoice = false;
+function nextInningsForm(m) {
+  const st = m.state, prev = st.innings[st.current];
+  const followOnPossible = st.current === 1 && st.followOnAvailable;
+  const batSide = prev.bowlingTeam;
+  const batTeam = batSide === 'A' ? m.config.teamAPlayers : m.config.teamBPlayers;
+  const bowlTeam = batSide === 'A' ? m.config.teamBPlayers : m.config.teamAPlayers;
+  const batName = batSide === 'A' ? m.config.teamA : m.config.teamB;
+  const bowlName = batSide === 'A' ? m.config.teamB : m.config.teamA;
+  const foBatTeam = prev.battingTeam === 'A' ? m.config.teamAPlayers : m.config.teamBPlayers;
+  const foBowlTeam = prev.battingTeam === 'A' ? m.config.teamBPlayers : m.config.teamAPlayers;
+  const foBatName = prev.battingTeam === 'A' ? m.config.teamA : m.config.teamB;
+  const foBowlName = prev.battingTeam === 'A' ? m.config.teamB : m.config.teamA;
+  const innNo = st.current + 2;
+  return `<div class="card"><h3>Test Match — Innings ${innNo} Shuru Karo</h3>
+    <p class="muted">${esc(m.result || '')}</p>
+    ${followOnPossible ? `<div class="card" style="border-color:var(--warn)"><h3 style="margin-top:0">🔁 Follow-On ka mauka hai</h3>
+      <p class="muted">Badhat follow-on hadd (${m.config.followOnLead || 200} run) se zyada hai. Captain chahe to <strong>${esc(foBatName)}</strong> ko dobara batting karwa sakta hai (follow-on), ya aam tareeke se <strong>${esc(batName)}</strong> batting karegi.</p>
+      <label class="switch"><span>Follow-on dena hai?</span>
+      <input type="checkbox" id="followon-check" ${followOnChoice ? 'checked' : ''} onchange="followOnChoice=this.checked;document.getElementById('fo-box').hidden=!this.checked;document.getElementById('normal-box').hidden=this.checked"></label>
+      <div id="fo-box" ${followOnChoice ? '' : 'hidden'}><p class="muted">Follow-on: <strong>${esc(foBatName)}</strong> dobara batting karegi.</p>
+      ${inningsPickerHtml('fo-', foBatTeam, foBowlTeam, foBatName, foBowlName)}</div></div>` : ''}
+    <div id="normal-box" ${followOnPossible && followOnChoice ? 'hidden' : ''}><p class="muted">Batting: <strong>${esc(batName)}</strong>${st.current === 2 && st.target ? ` — jeet ke liye <strong>${st.target} run</strong> chahiye` : ''}</p>
+    ${inningsPickerHtml('nx-', batTeam, bowlTeam, batName, bowlName)}</div>
+    <button type="button" class="btn" style="width:100%" onclick="startNextInnings('${m.id}')">Innings Shuru Karo ▶</button></div>`;
+}
+async function startNextInnings(id) {
+  const fo = document.getElementById('followon-check');
+  const followOn = !!(fo && fo.checked);
+  const pre = followOn ? 'fo-' : 'nx-';
+  const openers = [document.getElementById(pre + 'op1').value, document.getElementById(pre + 'op2').value];
+  if (openers[0] === openers[1]) { toast('Do alag opener chuno'); return; }
+  const body = { openers, firstBowler: document.getElementById(pre + 'fb').value, followOn };
+  try { await post(`/api/matches/${id}/next-innings`, body); followOnChoice = false; viewMatch(id); }
+  catch (e) { toast(e.message); }
+}
+
+// version: 20261226-42-nau-feature

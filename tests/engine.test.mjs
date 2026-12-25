@@ -223,3 +223,97 @@ test('The Hundred: 100 ball ki innings, overs per bowler hadd', () => {
   // baarish Hundred mein nahi
   assert.throws(() => replay(c, [{ type: 'rain', newOvers: 10 }]), /100 ball/);
 });
+
+// ---------- Pair Cricket ----------
+const pairCfg = { teamA: 'Gaya', teamB: 'Sherghati', overs: 1, playersPerTeam: 4, matchType: 'pair',
+  teamAPlayers: ['a1', 'a2', 'a3', 'a4'], teamBPlayers: ['b1', 'b2', 'b3', 'b4'],
+  battingFirst: 'A', openers: ['a1', 'a2'], firstBowler: 'b1',
+  rules: { bye: true, noBallRun: true, freeHit: true, wideRun: true } };
+
+test('Pair: out par 5 run kate, khiladi crease par, chhor badle', () => {
+  const s = replay(pairCfg, [run(4), { type: 'wicket', kind: 'bowled' }]);
+  const inn = s.innings[0];
+  assert.equal(inn.runs, -1); // 4 - 5
+  assert.equal(inn.wickets, 1);
+  assert.equal(inn.needBatsman, false);
+  assert.equal(inn.batting.a1.out, false);
+  assert.equal(inn.batting.a1.dismissals, 1);
+  assert.equal(inn.strikerId, 'a2'); // chhor badal gaya
+});
+
+test('Pair: jodi ke overs poore to nayi jodi, dusri innings poore overs', () => {
+  const events = [
+    run(1), run(1), run(1), run(1), run(1), run(1), // jodi 1: 6 run, 1 over
+    { type: 'new_pair', playerIds: ['a3', 'a4'] },
+    { type: 'new_bowler', playerId: 'b2' },
+    run(2), run(2), run(2), run(2), run(2), run(2), // jodi 2: 12 run => kul 18
+    { type: 'start_second_innings', openers: ['b1', 'b2'], firstBowler: 'a1' },
+    run(4), run(4), run(4), run(4), run(4), run(0), // 20 run — target paar lekin match khatam nahi
+  ];
+  const mid = replay(pairCfg, events);
+  assert.equal(mid.status, 'live'); // Pair mein poore overs khelne hain
+  const s = replay(pairCfg, [...events,
+    { type: 'new_pair', playerIds: ['b3', 'b4'] },
+    { type: 'new_bowler', playerId: 'a2' },
+    { type: 'wicket', kind: 'bowled' }, { type: 'wicket', kind: 'bowled' },
+    { type: 'wicket', kind: 'bowled' }, run(0), run(0), run(0)]); // 20-15=5
+  assert.equal(s.status, 'complete');
+  assert.equal(s.winner, 'A');
+  assert.match(s.result, /Pair Cricket mein 13 run se jeeta/);
+});
+
+// ---------- Test Match ----------
+const testCfg = { teamA: 'Gaya', teamB: 'Sherghati', overs: 2, playersPerTeam: 3, matchType: 'test', followOnLead: 10,
+  teamAPlayers: ['a1', 'a2', 'a3'], teamBPlayers: ['b1', 'b2', 'b3'],
+  battingFirst: 'A', openers: ['a1', 'a2'], firstBowler: 'b1',
+  rules: { bye: true, noBallRun: true, freeHit: true, wideRun: true } };
+const sixes = n => Array.from({ length: n }, () => run(6));
+const dots = n => Array.from({ length: n }, () => run(0));
+
+test('Test: follow-on, innings jeet', () => {
+  const events = [
+    ...sixes(6), { type: 'new_bowler', playerId: 'b2' }, ...sixes(6), // A: 72
+    { type: 'start_next_innings', openers: ['b1', 'b2'], firstBowler: 'a1' },
+    ...dots(6), { type: 'new_bowler', playerId: 'a2' }, ...dots(6), // B: 0, badhat 72 >= 10
+  ];
+  const mid = replay(testCfg, events);
+  assert.equal(mid.followOnAvailable, true);
+  const s = replay(testCfg, [...events,
+    { type: 'start_next_innings', openers: ['b1', 'b2'], firstBowler: 'a1', followOn: true },
+    ...dots(6), { type: 'new_bowler', playerId: 'a2' }, ...dots(6)]); // B kul 0 < 72
+  assert.equal(s.status, 'complete');
+  assert.equal(s.winner, 'A');
+  assert.match(s.result, /innings aur 72 run se jeeta/);
+});
+
+test('Test: declare, chauthi innings target aur jeet', () => {
+  const events = [
+    ...sixes(6), { type: 'declare' }, // A 36 declare (1 over mein)
+    { type: 'start_next_innings', openers: ['b1', 'b2'], firstBowler: 'a1' },
+    ...sixes(6), { type: 'new_bowler', playerId: 'a2' }, ...dots(6), // B 36
+    { type: 'start_next_innings', openers: ['a1', 'a2'], firstBowler: 'b1' },
+    run(4), run(4), run(4), run(4), run(4), run(0), { type: 'declare' }, // A +20, kul 56, target 21
+    { type: 'start_next_innings', openers: ['b1', 'b2'], firstBowler: 'a1' },
+    ...sixes(4), // 24 >= 21 jeet
+  ];
+  const s = replay(testCfg, events);
+  assert.equal(s.status, 'complete');
+  assert.equal(s.winner, 'B');
+  assert.match(s.result, /wicket se jeeta/);
+});
+
+test('Test: overs hadd khatam aur peeche to Draw, tie alag', () => {
+  const events = [
+    ...sixes(6), { type: 'new_bowler', playerId: 'b2' }, ...sixes(6), // A 72
+    { type: 'start_next_innings', openers: ['b1', 'b2'], firstBowler: 'a1' },
+    ...sixes(6), { type: 'new_bowler', playerId: 'a2' }, ...sixes(6), // B 72
+    { type: 'start_next_innings', openers: ['a1', 'a2'], firstBowler: 'b1' },
+    ...sixes(6), { type: 'declare' }, // A kul 108, target 37
+    { type: 'start_next_innings', openers: ['b1', 'b2'], firstBowler: 'a1' },
+    ...dots(6), { type: 'new_bowler', playerId: 'a2' }, ...dots(6), // B 0, hadd khatam
+  ];
+  const s = replay(testCfg, events);
+  assert.equal(s.status, 'complete');
+  assert.equal(s.draw, true);
+  assert.match(s.result, /Draw/);
+});
